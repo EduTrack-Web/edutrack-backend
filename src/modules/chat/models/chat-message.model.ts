@@ -24,6 +24,8 @@ const chatMessageSchema = new Schema(
         message: `Nội dung tin nhắn không được vượt quá ${CHAT_MESSAGE_TEXT_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`,
       },
     },
+    isDeletedByAdmin: { type: Boolean, default: false },
+    deletedByAdminAt: { type: Date },
   },
   { timestamps: true, versionKey: false },
 )
