@@ -1,6 +1,7 @@
 import { Router } from 'express'
 
 import { usersRouter } from '@/modules/account/routes/account.routes.js'
+import { adminRouter } from '@/modules/admin/routes/admin.routes.js'
 import { authRouter } from '@/modules/auth/routes/auth.routes.js'
 import { calendarRouter } from '@/modules/calendar/routes/calendar.routes.js'
 import { chatRouter } from '@/modules/chat/routes/chat.routes.js'
@@ -25,3 +26,4 @@ apiRouter.use('/trash/notes', trashedNotesRouter)
 apiRouter.use('/chat', chatRouter)
 apiRouter.use('/calendar', calendarRouter)
 apiRouter.use('/notifications', notificationRouter)
+apiRouter.use('/admin', adminRouter)

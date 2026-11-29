@@ -99,6 +99,39 @@ const emailService = createEmailService({
 
 export const sendOtpEmail = emailService.sendOtpEmail
 
+const escapeHtml = (value: string): string =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+
+export const sendAccountLockedEmail = async (
+  email: string,
+  fullName: string,
+  reason: string,
+): Promise<void> => {
+  const safeName = escapeHtml(fullName)
+  const safeReason = escapeHtml(reason)
+  const subject = 'Thông báo khóa tài khoản EduTrack'
+  const text = `Xin chào ${fullName},\n\nTài khoản EduTrack của bạn đã bị quản trị viên khóa.\nLý do: ${reason}\n\nNếu bạn cho rằng đây là nhầm lẫn, vui lòng liên hệ quản trị viên để được hỗ trợ.`
+
+  await emailService.sendEmail({
+    to: email,
+    subject,
+    text,
+    html: `<div style="font-family:Arial,sans-serif;color:#021024;line-height:1.6">
+      <h2 style="color:#052659">${subject}</h2>
+      <p>Xin chào <strong>${safeName}</strong>,</p>
+      <p>Tài khoản EduTrack của bạn đã bị quản trị viên tạm khóa và toàn bộ phiên đăng nhập đã được thu hồi.</p>
+      <p><strong>Lý do:</strong> ${safeReason}</p>
+      <p>Nếu bạn cho rằng đây là nhầm lẫn, vui lòng liên hệ quản trị viên để được hỗ trợ.</p>
+    </div>`,
+    tags: [{ name: 'purpose', value: 'account-locked' }],
+  })
+}
+
 const formatDateTimeVN = (date: Date): string => {
   return new Intl.DateTimeFormat('vi-VN', {
     weekday: 'long',
