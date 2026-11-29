@@ -24,6 +24,14 @@ import {
 import { uploadNoteImage } from '@/modules/notes/middleware/note-image-upload.js'
 import { createLinkedNote, getLinkedEvents, getLinkedNotes, linkEvent, searchLinkableEvents, unlinkEvent } from '@/modules/notes/controllers/note-event-links.controller.js'
 import {
+  createNoteAccessRequest,
+  createNoteComment,
+  deleteNoteComment,
+  getNoteAccessRequests,
+  getNoteComments,
+  respondNoteAccessRequest,
+} from '@/modules/notes/controllers/note-collaboration.controller.js'
+import {
   getNoteCollaborators,
   removeNoteCollaborator,
   searchShareUsers,
@@ -55,6 +63,12 @@ notesRouter.get('/:noteId/collaborators', getNoteCollaborators)
 notesRouter.get('/:noteId/collaborator-candidates', searchShareUsers)
 notesRouter.put('/:noteId/collaborators', requireCsrf, setNoteCollaborator)
 notesRouter.delete('/:noteId/collaborators/:userId', requireCsrf, removeNoteCollaborator)
+notesRouter.get('/:noteId/comments', getNoteComments)
+notesRouter.post('/:noteId/comments', requireCsrf, createNoteComment)
+notesRouter.delete('/:noteId/comments/:commentId', requireCsrf, deleteNoteComment)
+notesRouter.get('/:noteId/access-requests', getNoteAccessRequests)
+notesRouter.post('/:noteId/access-requests', requireCsrf, createNoteAccessRequest)
+notesRouter.patch('/:noteId/access-requests/:requestId', requireCsrf, respondNoteAccessRequest)
 
 noteTagsRouter.use(authenticate)
 noteTagsRouter.get('/', getUserTags)

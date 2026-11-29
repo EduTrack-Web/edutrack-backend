@@ -13,12 +13,13 @@ export interface NoteContentNode {
   text?: string
 }
 
-export type NotePermission = 'view' | 'edit'
+export type NotePermission = 'view' | 'comment' | 'edit'
 export type NoteAccessRole = 'owner' | NotePermission
 
 export interface NoteAccess {
   role: NoteAccessRole
   canEdit: boolean
+  canComment: boolean
   canManageAccess: boolean
   isSharedWithMe: boolean
 }
@@ -63,6 +64,45 @@ export interface NoteCollaborator extends NoteShareUser {
   isCurrentUser: boolean
 }
 
+export interface NotePresenceViewer extends NoteShareUser {
+  role: NoteAccessRole
+}
+
+export interface NoteRealtimeUpdatePayload {
+  noteId: string
+  updatedBy: string
+  note: {
+    id: string
+    title: string
+    content: NoteContentNode
+    background: NoteBackground
+    version: number
+    updatedAt: string
+  }
+}
+
+export interface NoteCommentItem {
+  id: string
+  noteId: string
+  content: string
+  quote?: string
+  createdAt: string
+  author: NoteShareUser
+  canDelete: boolean
+}
+
+export type NoteAccessRequestStatus = 'pending' | 'approved' | 'rejected'
+
+export interface NoteAccessRequestItem {
+  id: string
+  noteId: string
+  requestedPermission: NotePermission
+  message: string
+  status: NoteAccessRequestStatus
+  createdAt: string
+  requester: NoteShareUser
+}
+
 export interface NoteImageUploadResult {
   src: string
   publicId: string
@@ -70,4 +110,3 @@ export interface NoteImageUploadResult {
   height: number
   format: 'jpg' | 'jpeg' | 'png' | 'webp'
 }
-

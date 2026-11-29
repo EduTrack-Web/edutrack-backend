@@ -39,7 +39,7 @@ const createDependencies = (): Parameters<typeof createNoteEventLinksService>[0]
   },
   getNoteAccess: async () => ({
     note: { _id: noteId, title: 'Bài học' },
-    access: { role: 'owner', canEdit: true, canManageAccess: true, isSharedWithMe: false },
+    access: { role: 'owner', canEdit: true, canComment: true, canManageAccess: true, isSharedWithMe: false },
   }),
   findActiveNote: async () => ({ _id: noteId }),
   getEvents: async () => [sampleEvent, sampleTask],
@@ -64,7 +64,7 @@ test('links only when note is editable and event is visible', async () => {
 
   deps.getNoteAccess = async () => ({
     note: { _id: noteId },
-    access: { role: 'view', canEdit: false, canManageAccess: false, isSharedWithMe: true },
+    access: { role: 'view', canEdit: false, canComment: false, canManageAccess: false, isSharedWithMe: true },
   })
   await assert.rejects(
     createNoteEventLinksService(deps).link(userId, noteId, eventId),
@@ -131,7 +131,7 @@ test('shows only linked notes the event viewer can access and skips event lookup
     id === noteId
       ? {
           note: { _id: noteId, title: 'Bài học' },
-          access: { role: 'view', canEdit: false, canManageAccess: false, isSharedWithMe: true },
+          access: { role: 'view', canEdit: false, canComment: false, canManageAccess: false, isSharedWithMe: true },
         }
       : null
   assert.deepEqual(await createNoteEventLinksService(deps).getForEvent(userId, eventId), [
