@@ -12,6 +12,7 @@ import {
 } from '@/modules/notes/config/notes.config.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
 import { noteTagsRepository } from '@/modules/notes/repositories/note-tags.repository.js'
+import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
 import type { NoteAccess, NoteContentNode, NoteDetail, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
@@ -87,6 +88,10 @@ export interface NoteImageCleanupContract {
 export interface NoteTagAssignmentContract {
   copyTagAssignments: (userId: string, sourceNoteId: string, targetNoteId: string) => PromiseLike<void>
   deleteAssignmentsForNote: (noteId: string) => PromiseLike<unknown>
+}
+
+export interface NoteEventLinkCleanupContract {
+  deleteByNote: (noteId: string) => PromiseLike<unknown>
 }
 
 export interface NoteAccessContract {
@@ -207,6 +212,7 @@ export const createNotesService = (
   imageCleanup: NoteImageCleanupContract = noteImageService,
   tagAssignments: NoteTagAssignmentContract = noteTagsRepository,
   accessControl: NoteAccessContract = noteSharesService,
+  linkCleanup?: NoteEventLinkCleanupContract,
 ) => ({
   async getUserNotes(
     userId: string,
@@ -339,6 +345,7 @@ export const createNotesService = (
     if (!deleted) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú trong thùng rác.')
     await tagAssignments.deleteAssignmentsForNote(noteId)
     await accessControl.deleteSharesForNote(noteId)
+    await linkCleanup?.deleteByNote(noteId)
   },
 
   async purgeExpiredNotes(now = new Date()): Promise<{ deleted: number; failed: number }> {
@@ -353,6 +360,7 @@ export const createNotesService = (
         if (removed) {
           await tagAssignments.deleteAssignmentsForNote(String(note._id))
           await accessControl.deleteSharesForNote(String(note._id))
+          await linkCleanup?.deleteByNote(String(note._id))
           deleted += 1
         }
       } catch {
@@ -363,5 +371,5 @@ export const createNotesService = (
   },
 })
 
-export const notesService = createNotesService(notesRepository)
+export const notesService = createNotesService(notesRepository, noteImageService, noteTagsRepository, noteSharesService, noteEventLinksRepository)
 

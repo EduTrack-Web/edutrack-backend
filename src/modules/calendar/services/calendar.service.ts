@@ -10,6 +10,7 @@ import { googleCalendarSyncService } from './google-calendar-sync.service.js'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
+import { noteEventLinksService } from '@/modules/notes/services/note-event-links.service.js'
 import { sendCategorySharedEmail, sendEventInvitationEmail } from '@/modules/auth/services/email.service.js'
 import type {
   CalendarCategoryResponse,
@@ -716,13 +717,52 @@ export const calendarService = {
     return results
   },
 
-  getEventById: async (userId: string, eventId: string): Promise<CalendarEventResponse> => {
+  findAccessibleEventById: async (
+    userId: string,
+    eventId: string,
+  ): Promise<CalendarEventResponse | null> => {
     const user = await UserModel.findById(userId).select('email fullName').lean()
+    const userEmail = user?.email?.trim().toLowerCase()
     const event = await calendarRepository.findEventById(userId, eventId, user?.email)
+    if (!event) return null
+    const mapped = mapEventResponse(event as unknown as RawEventDoc)
+    if (mapped.visibility === 'private' && mapped.calendarId && mapped.userId !== userId) {
+      const isGuest = (mapped.guests ?? []).some((guest) =>
+        Boolean(userEmail && guest.email.toLowerCase() === userEmail),
+      )
+      if (!isGuest) {
+        const categoryDoc = await CalendarCategoryModel.findById(mapped.calendarId)
+          .select('_id userId sharedWith settings.sharedWith')
+          .lean()
+        const role = categoryDoc
+          ? getCategoryRole(categoryDoc as unknown as RawCategoryDoc, userId, userEmail)
+          : null
+        if (role === null) return null
+      }
+    }
+    return mapped
+  },
+
+  getEventById: async (userId: string, eventId: string): Promise<CalendarEventResponse> => {
+    const event = await calendarService.findAccessibleEventById(userId, eventId)
     if (!event) {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
     }
-    return mapEventResponse(event as unknown as RawEventDoc)
+    return event
+  },
+
+  eventExists: (eventId: string) => calendarRepository.eventExists(eventId),
+
+  canModifyEventById: async (userId: string, eventId: string): Promise<boolean> => {
+    const event = await calendarService.findAccessibleEventById(userId, eventId)
+    if (!event || event.entryType !== 'event' || event.isGoogleReadOnly) return false
+    if (event.userId === userId) return true
+    const user = await UserModel.findById(userId).select('email').lean()
+    const role = await getEventCategoryRole(event.calendarId, userId, user?.email)
+    if (role === 'owner' || role === 'admin' || role === 'editor') return true
+    return Boolean(user?.email && event.guests?.some((guest) =>
+      guest.email.toLowerCase() === user.email.toLowerCase() && guest.canModify,
+    ))
   },
 
   createEvent: async (userId: string, payload: unknown): Promise<CalendarEventResponse> => {
@@ -1569,6 +1609,7 @@ export const calendarService = {
           }
           await calendarRepository.deleteEvent(rawOwnerId, eventId)
           await EventModel.deleteMany({ userId: rawOwnerId, recurringEventId: eventId })
+          await noteEventLinksService.deleteLinksForEvent(eventId)
           return
         }
         const untilDate = new Date(targetDate.getTime() - 1000)
@@ -1609,6 +1650,7 @@ export const calendarService = {
     if (existing.recurrence && existing.recurrence.frequency !== 'none') {
       await EventModel.deleteMany({ userId: rawOwnerId, recurringEventId: eventId })
     }
+    await noteEventLinksService.deleteLinksForEvent(eventId)
   },
 
   toggleTaskComplete: async (

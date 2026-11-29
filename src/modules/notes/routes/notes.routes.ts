@@ -22,6 +22,7 @@ import {
   uploadImage,
 } from '@/modules/notes/controllers/notes.controller.js'
 import { uploadNoteImage } from '@/modules/notes/middleware/note-image-upload.js'
+import { createLinkedNote, getLinkedEvents, getLinkedNotes, linkEvent, searchLinkableEvents, unlinkEvent } from '@/modules/notes/controllers/note-event-links.controller.js'
 import {
   getNoteCollaborators,
   removeNoteCollaborator,
@@ -37,7 +38,13 @@ export const trashedNotesRouter = Router()
 notesRouter.use(authenticate)
 notesRouter.get('/', getNotes)
 notesRouter.post('/', requireCsrf, createNote)
+notesRouter.get('/linkable-events', searchLinkableEvents)
+notesRouter.get('/events/:eventId/linked-notes', getLinkedNotes)
+notesRouter.post('/events/:eventId/linked-notes', requireCsrf, createLinkedNote)
 notesRouter.post('/:noteId/copies', requireCsrf, duplicateNote)
+notesRouter.get('/:noteId/events', getLinkedEvents)
+notesRouter.post('/:noteId/events', requireCsrf, linkEvent)
+notesRouter.delete('/:noteId/events/:eventId', requireCsrf, unlinkEvent)
 notesRouter.get('/:noteId', getNote)
 notesRouter.patch('/:noteId', requireCsrf, updateNote)
 notesRouter.delete('/:noteId', requireCsrf, moveNoteToTrash)
