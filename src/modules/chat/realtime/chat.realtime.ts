@@ -64,6 +64,8 @@ const socketIdsByUserId = new Map<string, Set<string>>()
 export const isChatUserOnline = (userId: string): boolean =>
   (socketIdsByUserId.get(userId)?.size ?? 0) > 0
 
+export const getOnlineChatUsersCount = (): number => socketIdsByUserId.size
+
 const registerOnlineSocket = (userId: string, socketId: string): boolean => {
   const socketIds = socketIdsByUserId.get(userId) ?? new Set<string>()
   const wasOffline = socketIds.size === 0

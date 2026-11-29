@@ -34,6 +34,7 @@ import {
   getDirectConversations,
 } from '@/modules/chat/controllers/direct-conversations.controller.js'
 import { searchChatMessages } from '@/modules/chat/controllers/chat-search.controller.js'
+import { reportChatMessage } from '@/modules/chat/controllers/chat-reports.controller.js'
 
 export const chatRouter = Router()
 const chatSearchLimiter = rateLimit({
@@ -52,6 +53,7 @@ const chatSearchLimiter = rateLimit({
 
 chatRouter.use(authenticate)
 chatRouter.get('/messages', chatSearchLimiter, searchChatMessages)
+chatRouter.post('/messages/report', requireCsrf, reportChatMessage)
 chatRouter.get('/groups', getChatGroups)
 chatRouter.post('/groups', requireCsrf, createChatGroup)
 chatRouter.get('/groups/:groupId', getChatGroup)
