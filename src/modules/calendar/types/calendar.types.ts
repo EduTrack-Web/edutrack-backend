@@ -237,6 +237,7 @@ export interface CalendarPreferences {
   showVietnameseHolidays: boolean
   showPublicHolidays: boolean
   showObservanceHolidays: boolean
+  weekStartsOn: 0 | 1
 }
 
 export type HolidayCategory = 'public_holiday' | 'observance'

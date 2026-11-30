@@ -271,6 +271,30 @@ export const googleCalendarRepository = {
   deleteMappingsByIntegrationId: (userId: string, integrationId: string) =>
     GoogleEventMappingModel.deleteMany({ userId, integrationId }),
 
+  deleteGoogleOriginEventsByIntegrationId: async (userId: string, integrationId: string) => {
+    const eventIds = await GoogleEventMappingModel.distinct('eduTrackEventId', {
+      userId,
+      integrationId,
+    })
+    if (eventIds.length === 0) return 0
+
+    const sharedWithOtherIntegrations = await GoogleEventMappingModel.distinct('eduTrackEventId', {
+      userId,
+      integrationId: { $ne: new Types.ObjectId(integrationId) },
+      eduTrackEventId: { $in: eventIds },
+    })
+    const sharedSet = new Set(sharedWithOtherIntegrations.map((id) => String(id)))
+    const deletableIds = eventIds.filter((id) => !sharedSet.has(String(id)))
+    if (deletableIds.length === 0) return 0
+
+    const result = await EventModel.deleteMany({
+      _id: { $in: deletableIds },
+      userId,
+      syncOrigin: 'google',
+    })
+    return result.deletedCount ?? 0
+  },
+
   countActiveMappingsForEventExcludingCalendar: (
     eduTrackEventId: Types.ObjectId | string,
     excludedCalendarConnectionId: string,

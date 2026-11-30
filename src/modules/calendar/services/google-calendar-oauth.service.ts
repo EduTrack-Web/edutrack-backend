@@ -3,8 +3,10 @@ import { env } from '@/config/env.js'
 import { AppError } from '@/shared/errors/app-error.js'
 import { googleCalendarRepository } from '@/modules/calendar/repositories/google-calendar.repository.js'
 import {
+  GoogleCalendarApiError,
   httpGoogleCalendarAdapter,
   resolveGoogleCalendarClientCredentials,
+  type GoogleCalendarListItemResource,
 } from '@/modules/calendar/services/google-calendar.adapter.js'
 import { encryptToken } from '@/modules/calendar/services/token-crypto.js'
 
@@ -128,6 +130,38 @@ const readJsonSafely = async (response: globalThis.Response): Promise<unknown> =
 const extractOAuthError = (body: unknown): string => {
   if (typeof body !== 'object' || body === null || !('error' in body)) return ''
   return typeof body.error === 'string' ? body.error : ''
+}
+
+const buildPrimaryFallbackCalendar = (googleEmail: string): GoogleCalendarListItemResource[] => [
+  {
+    id: 'primary',
+    summary: googleEmail,
+    description: 'Lịch Google chính',
+    backgroundColor: '#2563EB',
+    foregroundColor: '#FFFFFF',
+    timeZone: 'Asia/Ho_Chi_Minh',
+    accessRole: 'owner',
+    primary: true,
+  },
+]
+
+const fetchCalendarsWithFallback = async (
+  accessToken: string,
+  googleEmail: string,
+  hasCalendarReadScope: boolean,
+): Promise<GoogleCalendarListItemResource[]> => {
+  if (!hasCalendarReadScope) {
+    return buildPrimaryFallbackCalendar(googleEmail)
+  }
+
+  try {
+    return await httpGoogleCalendarAdapter.listCalendars(accessToken)
+  } catch (error: unknown) {
+    if (error instanceof GoogleCalendarApiError && error.reason === 'insufficientPermissions') {
+      return buildPrimaryFallbackCalendar(googleEmail)
+    }
+    throw error
+  }
 }
 
 export const googleCalendarOAuthService = {
@@ -291,6 +325,25 @@ export const googleCalendarOAuthService = {
     }
 
     const tokenRecord = tokenBody as Record<string, unknown>
+    const grantedScopes =
+      typeof tokenRecord.scope === 'string'
+        ? tokenRecord.scope.split(/\s+/).filter(Boolean)
+        : []
+    const hasCalendarReadScope =
+      grantedScopes.includes('https://www.googleapis.com/auth/calendar.readonly') ||
+      grantedScopes.includes('https://www.googleapis.com/auth/calendar')
+    const hasCalendarEventsScope =
+      grantedScopes.includes('https://www.googleapis.com/auth/calendar.events') ||
+      grantedScopes.includes('https://www.googleapis.com/auth/calendar')
+    if (grantedScopes.length > 0 && !hasCalendarReadScope && !hasCalendarEventsScope) {
+      console.warn('[GoogleCalendarOAuth] missing calendar scopes:', { grantedScopes })
+      throw new AppError(
+        401,
+        'GOOGLE_CALENDAR_PERMISSION_DENIED',
+        'Bạn chưa cấp quyền truy cập Google Calendar.',
+      )
+    }
+
     const expiresIn =
       typeof tokenRecord.expires_in === 'number' && tokenRecord.expires_in > 0
         ? tokenRecord.expires_in
@@ -334,12 +387,17 @@ export const googleCalendarOAuthService = {
         encryptedAccessToken: encryptToken(tokenBody.access_token),
         ...(refreshToken ? { encryptedRefreshToken: encryptToken(refreshToken) } : {}),
         tokenExpiresAt: new Date(Date.now() + expiresIn * 1000),
+        ...(!hasCalendarEventsScope ? { syncToGoogleEnabled: false } : {}),
         status: 'connected',
         lastError: '',
       })
 
       try {
-        const calendars = await httpGoogleCalendarAdapter.listCalendars(tokenBody.access_token)
+        const calendars = await fetchCalendarsWithFallback(
+          tokenBody.access_token,
+          profile.email.trim().toLowerCase(),
+          hasCalendarReadScope,
+        )
         await googleCalendarRepository.upsertCalendarsFromGoogle(
           parsedState.userId,
           parsedState.integrationId,
@@ -377,18 +435,23 @@ export const googleCalendarOAuthService = {
         encryptedAccessToken: encryptToken(tokenBody.access_token),
         ...(refreshToken ? { encryptedRefreshToken: encryptToken(refreshToken) } : {}),
         tokenExpiresAt: new Date(Date.now() + expiresIn * 1000),
+        ...(!hasCalendarEventsScope ? { syncToGoogleEnabled: false } : {}),
         status: 'connected',
         lastError: '',
       },
       {
         isPrimarySyncAccount: isFirstAccount,
-        syncToGoogleEnabled: isFirstAccount,
+        ...(hasCalendarEventsScope ? { syncToGoogleEnabled: isFirstAccount } : {}),
         syncFromGoogleEnabled: true,
       },
     )
 
     const integrationId = String(savedIntegration._id)
-    const calendars = await httpGoogleCalendarAdapter.listCalendars(tokenBody.access_token)
+    const calendars = await fetchCalendarsWithFallback(
+      tokenBody.access_token,
+      profile.email.trim().toLowerCase(),
+      hasCalendarReadScope,
+    )
     await googleCalendarRepository.upsertCalendarsFromGoogle(parsedState.userId, integrationId, calendars)
 
     return {
