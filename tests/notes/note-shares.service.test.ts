@@ -45,7 +45,6 @@ test('grants direct collaborators permission to manage access', async () => {
   assert.deepEqual(access?.access, {
     role: 'view',
     canEdit: false,
-    canComment: false,
     canManageAccess: true,
     isSharedWithMe: true,
   })

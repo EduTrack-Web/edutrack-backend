@@ -12,13 +12,9 @@ import {
 } from '@/modules/notes/config/notes.config.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
 import { noteTagsRepository } from '@/modules/notes/repositories/note-tags.repository.js'
-import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
-import { noteCommentsRepository } from '@/modules/notes/repositories/note-comments.repository.js'
-import { noteAccessRequestsRepository } from '@/modules/notes/repositories/note-access-requests.repository.js'
-import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
-import type { NoteAccess, NoteContentNode, NoteDetail, NoteRealtimeUpdatePayload, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
+import type { NoteAccess, NoteContentNode, NoteDetail, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
 import {
   createNoteContentPreview,
   extractNoteImagePublicIds,
@@ -93,16 +89,6 @@ export interface NoteTagAssignmentContract {
   deleteAssignmentsForNote: (noteId: string) => PromiseLike<unknown>
 }
 
-export interface NoteEventLinkCleanupContract {
-  deleteByNote: (noteId: string) => PromiseLike<unknown>
-}
-
-export interface NoteCollaborationHooksContract {
-  deleteCommentsByNote?: (noteId: string) => PromiseLike<unknown>
-  deleteAccessRequestsByNote?: (noteId: string) => PromiseLike<unknown>
-  emitNoteUpdated?: (payload: NoteRealtimeUpdatePayload) => void
-}
-
 export interface NoteAccessContract {
   getNoteAccess: (userId: string, noteId: string) => PromiseLike<ResolvedNoteAccess | null>
   getSharedNoteIds: (userId: string) => PromiseLike<string[]>
@@ -113,7 +99,6 @@ export interface NoteAccessContract {
 const ownerAccess: NoteAccess = {
   role: 'owner',
   canEdit: true,
-  canComment: true,
   canManageAccess: true,
   isSharedWithMe: false,
 }
@@ -222,8 +207,6 @@ export const createNotesService = (
   imageCleanup: NoteImageCleanupContract = noteImageService,
   tagAssignments: NoteTagAssignmentContract = noteTagsRepository,
   accessControl: NoteAccessContract = noteSharesService,
-  linkCleanup?: NoteEventLinkCleanupContract,
-  collaborationHooks?: NoteCollaborationHooksContract,
 ) => ({
   async getUserNotes(
     userId: string,
@@ -244,7 +227,6 @@ export const createNotesService = (
         : sharedAccessByNoteId[String(note._id)] ?? {
           role: 'view',
           canEdit: false,
-          canComment: false,
           canManageAccess: false,
           isSharedWithMe: true,
         }
@@ -300,26 +282,14 @@ export const createNotesService = (
   async getNote(userId: string, noteId: string): Promise<NoteDetail> {
     requireValidId(noteId)
     const resolved = await accessControl.getNoteAccess(userId, noteId)
-    if (!resolved) {
-      const existingActiveNote = await repository.findActiveNoteById(noteId)
-      if (existingActiveNote) {
-        throw new AppError(403, 'NOTE_ACCESS_DENIED', 'Bạn chưa có quyền truy cập ghi chú này')
-      }
-      throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
-    }
+    if (!resolved) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
     return toDetail(resolved.note as PersistedNote, resolved.access)
   },
 
   async updateNote(userId: string, noteId: string, input: unknown): Promise<NoteDetail> {
     requireValidId(noteId)
     const resolved = await accessControl.getNoteAccess(userId, noteId)
-    if (!resolved) {
-      const existingActiveNote = await repository.findActiveNoteById(noteId)
-      if (existingActiveNote) {
-        throw new AppError(403, 'NOTE_ACCESS_DENIED', 'Bạn chưa có quyền truy cập ghi chú này')
-      }
-      throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
-    }
+    if (!resolved) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
     if (!resolved.access.canEdit) {
       throw new AppError(403, 'NOTE_EDIT_FORBIDDEN', 'Bạn chỉ có quyền xem ghi chú này.')
     }
@@ -330,48 +300,11 @@ export const createNotesService = (
     if (!Object.keys(payload).every((key) => ['title', 'content', 'background'].includes(key))) {
       throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.')
     }
-
-    const fieldErrors: Record<string, string> = {}
-    let title = NOTE_DEFAULT_TITLE
-    let content: NoteContentNode | null = null
-    let background: NoteBackground | undefined
-
-    try {
-      title = normalizeTitle(payload.title)
-    } catch (error) {
-      if (error instanceof AppError && error.fieldErrors?.title) {
-        fieldErrors.title = error.fieldErrors.title
-      } else {
-        throw error
-      }
-    }
-
-    try {
-      content = validateNoteContent(payload.content)
-      const trustedPublicIds = new Set(imagePublicIdsFrom(resolved.note as PersistedNote))
-      validateNoteImageReferences(content, userId, trustedPublicIds)
-    } catch (error) {
-      if (error instanceof AppError && error.fieldErrors?.content) {
-        fieldErrors.content = error.fieldErrors.content
-      } else {
-        throw error
-      }
-    }
-
-    try {
-      background = normalizeBackground(payload.background)
-    } catch (error) {
-      if (error instanceof AppError && error.fieldErrors?.background) {
-        fieldErrors.background = error.fieldErrors.background
-      } else {
-        throw error
-      }
-    }
-
-    if (Object.keys(fieldErrors).length > 0 || !content) {
-      throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', fieldErrors)
-    }
-
+    const title = normalizeTitle(payload.title)
+    const content = validateNoteContent(payload.content)
+    const background = normalizeBackground(payload.background)
+    const trustedPublicIds = new Set(imagePublicIdsFrom(resolved.note as PersistedNote))
+    validateNoteImageReferences(content, userId, trustedPublicIds)
     const note = await repository.updateActiveNoteById(noteId, {
       title,
       content,
@@ -379,20 +312,7 @@ export const createNotesService = (
       ...(background ? { background } : {}),
     })
     if (!note) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
-    const detail = toDetail(note as PersistedNote, resolved.access)
-    collaborationHooks?.emitNoteUpdated?.({
-      noteId: detail.id,
-      updatedBy: userId,
-      note: {
-        id: detail.id,
-        title: detail.title,
-        content: detail.content,
-        background: detail.background,
-        version: detail.version,
-        updatedAt: detail.updatedAt,
-      },
-    })
-    return detail
+    return toDetail(note as PersistedNote, resolved.access)
   },
 
   async moveNoteToTrash(userId: string, noteId: string, now = new Date()): Promise<TrashedNoteSummary> {
@@ -419,9 +339,6 @@ export const createNotesService = (
     if (!deleted) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú trong thùng rác.')
     await tagAssignments.deleteAssignmentsForNote(noteId)
     await accessControl.deleteSharesForNote(noteId)
-    await linkCleanup?.deleteByNote(noteId)
-    await collaborationHooks?.deleteCommentsByNote?.(noteId)
-    await collaborationHooks?.deleteAccessRequestsByNote?.(noteId)
   },
 
   async purgeExpiredNotes(now = new Date()): Promise<{ deleted: number; failed: number }> {
@@ -436,9 +353,6 @@ export const createNotesService = (
         if (removed) {
           await tagAssignments.deleteAssignmentsForNote(String(note._id))
           await accessControl.deleteSharesForNote(String(note._id))
-          await linkCleanup?.deleteByNote(String(note._id))
-          await collaborationHooks?.deleteCommentsByNote?.(String(note._id))
-          await collaborationHooks?.deleteAccessRequestsByNote?.(String(note._id))
           deleted += 1
         }
       } catch {
@@ -449,16 +363,5 @@ export const createNotesService = (
   },
 })
 
-export const notesService = createNotesService(
-  notesRepository,
-  noteImageService,
-  noteTagsRepository,
-  noteSharesService,
-  noteEventLinksRepository,
-  {
-    deleteCommentsByNote: (noteId) => noteCommentsRepository.deleteByNoteId(noteId),
-    deleteAccessRequestsByNote: (noteId) => noteAccessRequestsRepository.deleteByNoteId(noteId),
-    emitNoteUpdated: (payload) => notesRealtimeHub.emitNoteUpdated(payload),
-  },
-)
+export const notesService = createNotesService(notesRepository)
 
