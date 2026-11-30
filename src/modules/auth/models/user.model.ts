@@ -31,6 +31,7 @@ const userSchema = new Schema(
         showVietnameseHolidays: { type: Boolean, default: true, required: true },
         showPublicHolidays: { type: Boolean, default: true, required: true },
         showObservanceHolidays: { type: Boolean, default: true, required: true },
+        weekStartsOn: { type: Number, enum: [0, 1], default: 1 },
         defaultCalendarInitialized: { type: Boolean, default: false },
       },
     },

@@ -18,9 +18,9 @@ export const calendarRepository = {
     UserModel.findById(userId).select('preferences.calendar').lean(),
 
   updateCalendarPreferences: (userId: string, preferences: Partial<CalendarPreferences>) => {
-    const updateFields: Record<string, boolean> = {}
+    const updateFields: Record<string, boolean | number> = {}
     for (const [key, value] of Object.entries(preferences)) {
-      if (typeof value === 'boolean') {
+      if (typeof value === 'boolean' || typeof value === 'number') {
         updateFields[`preferences.calendar.${key}`] = value
       }
     }

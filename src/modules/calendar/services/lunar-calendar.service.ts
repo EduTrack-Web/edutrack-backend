@@ -14,6 +14,7 @@ const readCalendarPreferences = (value: unknown): CalendarPreferences => {
     showVietnameseHolidays: true,
     showPublicHolidays: true,
     showObservanceHolidays: true,
+    weekStartsOn: 1,
   }
   if (typeof value !== 'object' || value === null || !('preferences' in value)) return defaults
   const preferences = (value as { preferences?: unknown }).preferences
@@ -27,6 +28,7 @@ const readCalendarPreferences = (value: unknown): CalendarPreferences => {
     showVietnameseHolidays: record.showVietnameseHolidays !== false,
     showPublicHolidays: record.showPublicHolidays !== false,
     showObservanceHolidays: record.showObservanceHolidays !== false,
+    weekStartsOn: record.weekStartsOn === 0 ? 0 : 1,
   }
 }
 

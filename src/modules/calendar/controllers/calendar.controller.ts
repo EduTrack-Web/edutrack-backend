@@ -555,26 +555,43 @@ export const handleGoogleCalendarCallback: RequestHandler = async (request, resp
     })
     response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
   } catch (error: unknown) {
-    const errRecord = error as { code?: unknown; name?: unknown; message?: unknown }
+    const errRecord = error as {
+      code?: unknown
+      name?: unknown
+      message?: unknown
+      status?: unknown
+      reason?: unknown
+    }
     console.error('[GoogleCalendarOAuth] callback error:', {
       name: typeof errRecord?.name === 'string' ? errRecord.name : 'UnknownError',
       code:
         typeof errRecord?.code === 'string' || typeof errRecord?.code === 'number'
           ? errRecord.code
-          : 'UNKNOWN',
-      message: typeof errRecord?.message === 'string' ? errRecord.message : 'Unexpected OAuth callback error',
+          : typeof errRecord?.reason === 'string'
+            ? errRecord.reason
+            : 'UNKNOWN',
+      ...(typeof errRecord?.status === 'number' ? { status: errRecord.status } : {}),
+      message:
+        typeof errRecord?.message === 'string'
+          ? errRecord.message
+          : 'Unexpected OAuth callback error',
     })
-    const errorCode = error instanceof AppError ? error.code : 'GOOGLE_CALENDAR_CONNECT_FAILED'
-    const mappedSyncError =
-      errorCode === 'GOOGLE_CALENDAR_PERMISSION_DENIED' ||
-      errorCode === 'GOOGLE_REFRESH_TOKEN_MISSING' ||
-      errorCode === 'GOOGLE_OAUTH_NOT_CONFIGURED' ||
-      errorCode === 'GOOGLE_ACCOUNT_MISMATCH' ||
-      errorCode === 'GOOGLE_STATE_REPLAYED'
-        ? errorCode
-        : 'GOOGLE_CALENDAR_CONNECT_FAILED'
-    const parameters = new URLSearchParams({ googleSyncError: mappedSyncError })
-    response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
+    const errorCode =
+      error instanceof AppError
+        ? error.code
+        : errRecord?.reason === 'insufficientPermissions'
+          ? 'GOOGLE_CALENDAR_PERMISSION_DENIED'
+          : 'GOOGLE_CALENDAR_CONNECT_FAILED'
+const mappedSyncError =
+  errorCode === 'GOOGLE_CALENDAR_PERMISSION_DENIED' ||
+    errorCode === 'GOOGLE_REFRESH_TOKEN_MISSING' ||
+    errorCode === 'GOOGLE_OAUTH_NOT_CONFIGURED' ||
+    errorCode === 'GOOGLE_ACCOUNT_MISMATCH' ||
+    errorCode === 'GOOGLE_STATE_REPLAYED'
+    ? errorCode
+    : 'GOOGLE_CALENDAR_CONNECT_FAILED'
+const parameters = new URLSearchParams({ googleSyncError: mappedSyncError })
+response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
   }
 }
 
