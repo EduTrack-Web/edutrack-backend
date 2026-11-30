@@ -2,6 +2,7 @@ import { Types } from 'mongoose'
 
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { NoteShareModel } from '@/modules/notes/models/note-share.model.js'
+import type { NotePermission } from '@/modules/notes/types/notes.types.js'
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -41,7 +42,7 @@ export const noteSharesRepository = {
   findUserById: (userId: string) =>
     UserModel.findById(userId).select('fullName username avatarUrl').lean(),
 
-  upsertShare: (noteId: string, userId: string, permission: 'view' | 'edit', grantedBy: string) =>
+  upsertShare: (noteId: string, userId: string, permission: NotePermission, grantedBy: string) =>
     NoteShareModel.findOneAndUpdate(
       { noteId, userId },
       { $set: { permission, grantedBy } },

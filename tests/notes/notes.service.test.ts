@@ -84,7 +84,7 @@ const createAccessControl = (
     const note = await repository.findOwnedNoteById(userId, requestedNoteId)
     return note ? {
       note,
-      access: { role: 'owner', canEdit: true, canManageAccess: true, isSharedWithMe: false },
+      access: { role: 'owner', canEdit: true, canComment: true, canManageAccess: true, isSharedWithMe: false },
     } : null
   },
   getSharedNoteIds: async () => [],
@@ -164,7 +164,7 @@ test('searches owned and shared notes and preserves shared access metadata', asy
   const service = createService(repository, createImageCleanup(), createTagAssignments(), {
     getSharedNoteIds: async () => [noteId],
     getSharedAccessByNoteId: async () => ({
-      [noteId]: { role: 'edit', canEdit: true, canManageAccess: true, isSharedWithMe: true },
+      [noteId]: { role: 'edit', canEdit: true, canComment: true, canManageAccess: true, isSharedWithMe: true },
     }),
   })
 
@@ -231,7 +231,7 @@ test('rejects content updates from a collaborator with view-only permission', as
   const service = createService(repository, createImageCleanup(), createTagAssignments(), {
     getNoteAccess: async () => ({
       note: persistedNote(),
-      access: { role: 'view', canEdit: false, canManageAccess: true, isSharedWithMe: true },
+      access: { role: 'view', canEdit: false, canComment: false, canManageAccess: true, isSharedWithMe: true },
     }),
   })
 
@@ -239,6 +239,61 @@ test('rejects content updates from a collaborator with view-only permission', as
     service.updateNote(ownerId, noteId, { title: 'Không được lưu', content: emptyContent }),
     (error: unknown) => error instanceof AppError && error.code === 'NOTE_EDIT_FORBIDDEN',
   )
+})
+
+test('returns 403 NOTE_ACCESS_DENIED when an active note exists without viewer access', async () => {
+  const service = createService(createRepository({
+    findActiveNoteById: async () => persistedNote({ ownerId: new Types.ObjectId().toString() }),
+  }))
+
+  await assert.rejects(
+    service.getNote(ownerId, noteId),
+    (error: unknown) => error instanceof AppError && error.statusCode === 403 && error.code === 'NOTE_ACCESS_DENIED',
+  )
+})
+
+test('collects simultaneous fieldErrors on updateNote and emits realtime update after save', async () => {
+  const emittedVersions: number[] = []
+  const repository = createRepository({
+    findOwnedNoteById: async () => persistedNote(),
+    updateActiveNoteById: async (_id, update) => persistedNote({
+      title: update.title,
+      content: update.content,
+      plainText: update.plainText,
+      background: update.background ?? 'default',
+      version: 3,
+    }),
+  })
+  const service = createNotesService(
+    repository,
+    createImageCleanup(),
+    createTagAssignments(),
+    createAccessControl(repository),
+    undefined,
+    { emitNoteUpdated: (payload) => emittedVersions.push(payload.note.version) },
+  )
+
+  await assert.rejects(
+    service.updateNote(ownerId, noteId, {
+      title: 'a'.repeat(201),
+      background: 'invalid-bg',
+      content: { type: 'bad' },
+    }),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.code === 'VALIDATION_ERROR' &&
+      Boolean(error.fieldErrors?.title) &&
+      Boolean(error.fieldErrors?.content) &&
+      Boolean(error.fieldErrors?.background),
+  )
+
+  const updated = await service.updateNote(ownerId, noteId, {
+    title: 'Đã cập nhật',
+    background: 'mint',
+    content: emptyContent,
+  })
+  assert.equal(updated.version, 3)
+  assert.deepEqual(emittedVersions, [3])
 })
 
 test('moves an owned note to trash for exactly 30 days', async () => {
