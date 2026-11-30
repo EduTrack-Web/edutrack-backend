@@ -392,11 +392,6 @@ export const calendarRepository = {
       .lean()
   },
 
-  eventExists: (eventId: string) => {
-    if (!isValidObjectId(eventId)) return Promise.resolve(null)
-    return EventModel.exists({ _id: eventId, entryType: 'event' })
-  },
-
   respondEventInvitation: async (eventId: string, userEmail: string, status: 'accepted' | 'declined') => {
     if (!isValidObjectId(eventId)) return null
     const cleanEmail = userEmail.trim().toLowerCase()

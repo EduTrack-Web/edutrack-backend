@@ -12,7 +12,6 @@ import {
   CHAT_SOCKET_SERVER_KEY,
   createChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
-import { registerNotesRealtime } from '@/modules/notes/realtime/notes.realtime.js'
 
 const startServer = async (): Promise<void> => {
   if (!env.mongoUri) {
@@ -24,7 +23,6 @@ const startServer = async (): Promise<void> => {
   const app = createApp()
   const server = createServer(app)
   const chatSocketServer = createChatSocketServer(server)
-  registerNotesRealtime(chatSocketServer)
   app.set(CHAT_SOCKET_SERVER_KEY, chatSocketServer)
 
   server.listen(env.port, () => {
