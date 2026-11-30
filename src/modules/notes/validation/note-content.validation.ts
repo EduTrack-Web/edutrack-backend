@@ -189,6 +189,23 @@ export const createNoteContentPreview = (document: NoteContentNode): NoteContent
   return cloneNode(document) ?? { type: 'doc', content: [{ type: 'paragraph' }] }
 }
 
+const SAFE_CLOUDINARY_PUBLIC_ID_PATTERN = /^[a-zA-Z0-9/_-]+$/
+
+const hasSafePublicId = (publicId: string): boolean =>
+  SAFE_CLOUDINARY_PUBLIC_ID_PATTERN.test(publicId)
+  && !publicId.includes('..')
+  && !publicId.startsWith('/')
+  && !publicId.endsWith('/')
+
+const matchesCloudinaryAssetPath = (pathname: string, cloudName: string, publicId: string): boolean => {
+  const prefix = `/${cloudName}/image/upload/`
+  if (!pathname.startsWith(prefix)) return false
+  const remainder = pathname.slice(prefix.length)
+  const withoutVersion = remainder.replace(/^v\d+\//, '')
+  const withoutExtension = withoutVersion.replace(/\.(jpg|jpeg|png|webp)$/i, '')
+  return withoutExtension === publicId
+}
+
 export const validateNoteImageReferences = (
   node: NoteContentNode,
   userId: string,
@@ -198,21 +215,19 @@ export const validateNoteImageReferences = (
     const src = node.attrs?.src
     const publicId = node.attrs?.publicId
     if (!env.cloudinaryCloudName || typeof src !== 'string' || typeof publicId !== 'string') throw contentError()
+    if (!hasSafePublicId(publicId)) throw contentError()
     let imageUrl: URL
     try {
       imageUrl = new URL(src)
     } catch {
       throw contentError()
     }
-    const expectedAssetPath = `/edutrack/notes/${userId}/`
     const isCurrentUserAsset = publicId.startsWith(`edutrack/notes/${userId}/`)
-      && imageUrl.pathname.includes(expectedAssetPath)
     const isTrustedExistingAsset = trustedPublicIds.has(publicId)
-      && imageUrl.pathname.includes(`/${publicId}`)
     if (
       imageUrl.protocol !== 'https:'
       || imageUrl.hostname !== 'res.cloudinary.com'
-      || !imageUrl.pathname.startsWith(`/${env.cloudinaryCloudName}/image/upload/`)
+      || !matchesCloudinaryAssetPath(imageUrl.pathname, env.cloudinaryCloudName, publicId)
       || (!isCurrentUserAsset && !isTrustedExistingAsset)
     ) {
       throw contentError()
