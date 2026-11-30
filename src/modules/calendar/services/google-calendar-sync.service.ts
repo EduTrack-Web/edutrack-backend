@@ -545,6 +545,7 @@ export class GoogleCalendarSyncService {
     }
 
     await googleCalendarRepository.deleteConflictsByIntegrationId(userId, integrationId)
+    await googleCalendarRepository.deleteGoogleOriginEventsByIntegrationId(userId, integrationId)
     await googleCalendarRepository.deleteMappingsByIntegrationId(userId, integrationId)
     await googleCalendarRepository.deleteCalendarsByIntegrationId(userId, integrationId)
     await googleCalendarRepository.deleteIntegrationById(userId, integrationId)

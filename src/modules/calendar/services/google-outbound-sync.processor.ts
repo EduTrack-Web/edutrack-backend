@@ -86,7 +86,11 @@ export class GoogleOutboundSyncProcessor {
         continue
       }
 
-      if (scope === 'local_only' || !mapping.canEdit) {
+      const integration = await googleCalendarRepository.findIntegrationById(
+        userId,
+        String(mapping.integrationId),
+      )
+      if (scope === 'local_only' || !mapping.canEdit || !integration?.syncToGoogleEnabled) {
         await googleCalendarRepository.updateMappingById(mapping._id, {
           status: 'suppressed_local_delete',
         })
@@ -120,7 +124,7 @@ export class GoogleOutboundSyncProcessor {
       googleCalendarRepository.findEventById(userId, String(mapping.eduTrackEventId)),
     ])
     if (!integration || integration.status !== 'connected' || !calendar || !event) return
-    if (event.syncOrigin === 'local' && !integration.syncToGoogleEnabled) return
+    if (!integration.syncToGoogleEnabled) return
 
     const isUntouchedInheritedGoogleColor = this.isInheritedGoogleCalendarColor(
       event,
@@ -408,7 +412,9 @@ export class GoogleOutboundSyncProcessor {
   ): Promise<void> {
     const integrationId = String(sourceMapping.integrationId)
     const integration = await googleCalendarRepository.findIntegrationById(userId, integrationId)
-    if (!integration || integration.status !== 'connected') return
+    if (!integration || integration.status !== 'connected' || !integration.syncToGoogleEnabled) {
+      return
+    }
 
     await this.ensureMappingAndEnqueuePush({
       userId,

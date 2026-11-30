@@ -136,6 +136,14 @@ const ALLOWED_CALENDAR_PREFERENCE_KEYS: ReadonlySet<keyof CalendarPreferences> =
   'showVietnameseHolidays',
   'showPublicHolidays',
   'showObservanceHolidays',
+  'weekStartsOn',
+])
+
+const BOOLEAN_CALENDAR_PREFERENCE_KEYS: ReadonlySet<keyof CalendarPreferences> = new Set([
+  'showLunarCalendar',
+  'showVietnameseHolidays',
+  'showPublicHolidays',
+  'showObservanceHolidays',
 ])
 
 export const validateCalendarPreferencesInput = (value: unknown): Partial<CalendarPreferences> => {
@@ -155,11 +163,19 @@ export const validateCalendarPreferencesInput = (value: unknown): Partial<Calend
       fieldErrors[key] = 'Tùy chọn cài đặt lịch không được hỗ trợ.'
       continue
     }
-    if (typeof rawVal !== 'boolean') {
+    if (key === 'weekStartsOn') {
+      if (rawVal !== 0 && rawVal !== 1) {
+        fieldErrors[key] = 'Ngày bắt đầu tuần phải là 0 (Chủ nhật) hoặc 1 (Thứ Hai).'
+        continue
+      }
+      sanitized.weekStartsOn = rawVal
+      continue
+    }
+    if (!BOOLEAN_CALENDAR_PREFERENCE_KEYS.has(key as keyof CalendarPreferences) || typeof rawVal !== 'boolean') {
       fieldErrors[key] = 'Giá trị tùy chọn phải là true hoặc false.'
       continue
     }
-    sanitized[key as keyof CalendarPreferences] = rawVal
+    sanitized[key as Exclude<keyof CalendarPreferences, 'weekStartsOn'>] = rawVal
   }
 
   if (Object.keys(fieldErrors).length > 0) {
