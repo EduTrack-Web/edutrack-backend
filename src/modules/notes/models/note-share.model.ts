@@ -4,7 +4,7 @@ const noteShareSchema = new Schema(
   {
     noteId: { type: Schema.Types.ObjectId, ref: 'Note', required: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    permission: { type: String, enum: ['view', 'edit'], required: true },
+    permission: { type: String, enum: ['view', 'comment', 'edit'], required: true },
     grantedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true, versionKey: false },

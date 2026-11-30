@@ -72,9 +72,9 @@ const toShareUser = (user: PersistedUser): NoteShareUser => ({
 })
 
 const normalizePermission = (value: unknown): NotePermission => {
-  if (value !== 'view' && value !== 'edit') {
+  if (value !== 'view' && value !== 'comment' && value !== 'edit') {
     throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', {
-      permission: 'Quyền truy cập phải là chỉ xem hoặc chỉnh sửa.',
+      permission: 'Quyền truy cập phải là chỉ xem, nhận xét hoặc chỉnh sửa.',
     })
   }
   return value
@@ -107,7 +107,7 @@ export const createNoteSharesService = (
     if (String(persistedNote.ownerId) === userId) {
       return {
         note,
-        access: { role: 'owner', canEdit: true, canManageAccess: true, isSharedWithMe: false },
+        access: { role: 'owner', canEdit: true, canComment: true, canManageAccess: true, isSharedWithMe: false },
       }
     }
     const share = await repository.findShare(noteId, userId)
@@ -118,6 +118,7 @@ export const createNoteSharesService = (
       access: {
         role: permission,
         canEdit: permission === 'edit',
+        canComment: permission === 'edit' || permission === 'comment',
         canManageAccess: true,
         isSharedWithMe: true,
       },
@@ -145,6 +146,7 @@ export const createNoteSharesService = (
         return [String(share.noteId), {
           role: share.permission,
           canEdit: share.permission === 'edit',
+          canComment: share.permission === 'edit' || share.permission === 'comment',
           canManageAccess: true,
           isSharedWithMe: true,
         } satisfies NoteAccess]
