@@ -9,6 +9,7 @@ import type {
   NoteCommentItem,
   NotePresenceViewer,
   NoteRealtimeUpdatePayload,
+  NoteRemoteCursorPayload,
 } from '@/modules/notes/types/notes.types.js'
 
 export const NOTES_SOCKET_NAMESPACE = '/notes'
@@ -50,6 +51,32 @@ const readNoteId = (payload: unknown): string => {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return ''
   const raw = (payload as Record<string, unknown>).noteId
   return typeof raw === 'string' && isValidObjectId(raw) ? raw : ''
+}
+
+const MAX_CURSOR_OFFSET = 500_000
+
+const parseCursorPayload = (
+  payload: unknown,
+): { noteId: string; from: number; to: number } | null => {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null
+  const record = payload as Record<string, unknown>
+  const noteId = typeof record.noteId === 'string' && isValidObjectId(record.noteId) ? record.noteId : ''
+  const from = record.from
+  const to = record.to
+  if (
+    !noteId ||
+    typeof from !== 'number' ||
+    typeof to !== 'number' ||
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    to < 0 ||
+    from > MAX_CURSOR_OFFSET ||
+    to > MAX_CURSOR_OFFSET
+  ) {
+    return null
+  }
+  return { noteId, from, to }
 }
 
 class NotesRealtimeHub {
@@ -118,6 +145,23 @@ class NotesRealtimeHub {
         }
       })
 
+      socket.on('notes:cursor', (payload: unknown) => {
+        const parsed = parseCursorPayload(payload)
+        if (!parsed || !data.joinedNoteIds.has(parsed.noteId)) return
+        const entry = this.viewersByNoteId.get(parsed.noteId)?.get(socket.id)
+        if (!entry) return
+        const cursorPayload: NoteRemoteCursorPayload = {
+          noteId: parsed.noteId,
+          userId: data.userId,
+          fullName: entry.fullName,
+          username: entry.username,
+          role: entry.role,
+          from: parsed.from,
+          to: parsed.to,
+        }
+        socket.to(noteRoom(parsed.noteId)).emit('notes:cursor-updated', cursorPayload)
+      })
+
       socket.on('notes:leave', (payload: unknown) => {
         const noteId = readNoteId(payload)
         if (!noteId || !data.joinedNoteIds.has(noteId)) return
@@ -125,12 +169,18 @@ class NotesRealtimeHub {
         data.joinedNoteIds.delete(noteId)
         const viewers = this.removeViewer(noteId, socket.id)
         notesNamespace.to(noteRoom(noteId)).emit('notes:presence-updated', { noteId, viewers })
+        if (!viewers.some((viewer) => viewer.id === data.userId)) {
+          notesNamespace.to(noteRoom(noteId)).emit('notes:cursor-removed', { noteId, userId: data.userId })
+        }
       })
 
       socket.on('disconnect', () => {
         for (const noteId of data.joinedNoteIds) {
           const viewers = this.removeViewer(noteId, socket.id)
           notesNamespace.to(noteRoom(noteId)).emit('notes:presence-updated', { noteId, viewers })
+          if (!viewers.some((viewer) => viewer.id === data.userId)) {
+            notesNamespace.to(noteRoom(noteId)).emit('notes:cursor-removed', { noteId, userId: data.userId })
+          }
         }
         data.joinedNoteIds.clear()
       })

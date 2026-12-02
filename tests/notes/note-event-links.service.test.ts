@@ -34,8 +34,10 @@ const createDependencies = (): Parameters<typeof createNoteEventLinksService>[0]
     findByEvent: async () => [],
     findOne: async () => null,
     create: async () => ({}),
+    updateEventPermission: async (_nId, _eId, eventPermission) => ({ eventPermission }),
     delete: async () => ({ deletedCount: 1 }),
     deleteByEvent: async () => ({ deletedCount: 1 }),
+    deleteByEvents: async () => ({ deletedCount: 1 }),
   },
   getNoteAccess: async () => ({
     note: { _id: noteId, title: 'Bài học' },
@@ -50,17 +52,26 @@ const createDependencies = (): Parameters<typeof createNoteEventLinksService>[0]
   deleteCreatedNote: async () => null,
 })
 
-test('links only when note is editable and event is visible', async () => {
+test('links both event and task when note is editable and entry is visible', async () => {
   let created = 0
+  let capturedPermission = ''
   const deps = createDependencies()
-  deps.links.create = async () => {
+  deps.links.create = async (_nId, _eId, _actorId, permission = 'none') => {
     created += 1
+    capturedPermission = permission
     return {}
   }
 
   const service = createNoteEventLinksService(deps)
-  assert.equal((await service.link(userId, noteId, eventId)).id, eventId)
-  assert.equal(created, 1)
+  const linkedEvent = await service.link(userId, noteId, eventId, 'comment')
+  assert.equal(linkedEvent.id, eventId)
+  assert.equal(linkedEvent.eventPermission, 'comment')
+  assert.equal(capturedPermission, 'comment')
+
+  const linkedTask = await service.link(userId, noteId, taskId, 'view')
+  assert.equal(linkedTask.id, taskId)
+  assert.equal(linkedTask.entryType, 'task')
+  assert.equal(created, 2)
 
   deps.getNoteAccess = async () => ({
     note: { _id: noteId },
@@ -70,10 +81,10 @@ test('links only when note is editable and event is visible', async () => {
     createNoteEventLinksService(deps).link(userId, noteId, eventId),
     (error: unknown) => error instanceof AppError && error.statusCode === 403 && error.code === 'NOTE_EDIT_FORBIDDEN',
   )
-  assert.equal(created, 1)
+  assert.equal(created, 2)
 })
 
-test('rejects missing eventId, task entry, inaccessible event, and duplicate links', async () => {
+test('rejects missing eventId, invalid eventPermission, unauthorized share change, inaccessible event, and duplicate links', async () => {
   const deps = createDependencies()
 
   await assert.rejects(
@@ -86,10 +97,24 @@ test('rejects missing eventId, task entry, inaccessible event, and duplicate lin
   )
 
   await assert.rejects(
-    createNoteEventLinksService(deps).link(userId, noteId, taskId),
-    (error: unknown) => error instanceof AppError && error.statusCode === 404 && error.code === 'EVENT_NOT_FOUND',
+    createNoteEventLinksService(deps).link(userId, noteId, eventId, 'admin'),
+    (error: unknown) =>
+      error instanceof AppError &&
+      error.statusCode === 422 &&
+      error.code === 'VALIDATION_ERROR' &&
+      Boolean(error.fieldErrors?.eventPermission),
   )
 
+  deps.getNoteAccess = async () => ({
+    note: { _id: noteId },
+    access: { role: 'edit', canEdit: true, canComment: true, canManageAccess: false, isSharedWithMe: true },
+  })
+  await assert.rejects(
+    createNoteEventLinksService(deps).link(userId, noteId, eventId, 'edit'),
+    (error: unknown) => error instanceof AppError && error.statusCode === 403 && error.code === 'NOTE_SHARE_FORBIDDEN',
+  )
+
+  deps.getNoteAccess = createDependencies().getNoteAccess
   deps.findAccessibleEvent = async () => null
   deps.eventExists = async () => ({ _id: eventId })
   await assert.rejects(
@@ -114,7 +139,7 @@ test('rejects missing eventId, task entry, inaccessible event, and duplicate lin
   )
 })
 
-test('shows only linked notes the event viewer can access and skips event lookup when note has no links', async () => {
+test('shows only linked notes the event viewer can access with permission metadata and skips event lookup when note has no links', async () => {
   const deps = createDependencies()
   let eventLookupCalls = 0
   deps.findAccessibleEvent = async (_uid, id) => {
@@ -126,7 +151,10 @@ test('shows only linked notes the event viewer can access and skips event lookup
   assert.deepEqual(await service.getForNote(userId, noteId), [])
   assert.equal(eventLookupCalls, 0)
 
-  deps.links.findByEvent = async () => [{ noteId }, { noteId: hiddenNoteId }]
+  deps.links.findByEvent = async () => [
+    { noteId, eventPermission: 'view' },
+    { noteId: hiddenNoteId, eventPermission: 'none' },
+  ]
   deps.getNoteAccess = async (_uid, id) =>
     id === noteId
       ? {
@@ -135,11 +163,17 @@ test('shows only linked notes the event viewer can access and skips event lookup
         }
       : null
   assert.deepEqual(await createNoteEventLinksService(deps).getForEvent(userId, eventId), [
-    { id: noteId, title: 'Bài học', canEdit: false },
+    {
+      id: noteId,
+      title: 'Bài học',
+      canEdit: false,
+      eventPermission: 'view',
+      canManageEventPermission: false,
+    },
   ])
 })
 
-test('searchEvents collects simultaneous fieldErrors and excludes tasks', async () => {
+test('searchEvents collects simultaneous fieldErrors and includes both events and tasks', async () => {
   const deps = createDependencies()
   const service = createNoteEventLinksService(deps)
 
@@ -153,29 +187,58 @@ test('searchEvents collects simultaneous fieldErrors and excludes tasks', async 
       Boolean(error.fieldErrors?.to),
   )
 
-  const results = await service.searchEvents(userId, 'họp', '2026-12-01', '2026-12-01')
+  const results = await service.searchEvents(userId, '', '2026-12-01', '2026-12-01')
   assert.deepEqual(results, [
     {
       id: eventId,
+      entryType: 'event',
       title: sampleEvent.title,
       startDate: sampleEvent.startDate,
       endDate: sampleEvent.endDate,
     },
+    {
+      id: taskId,
+      entryType: 'task',
+      title: sampleTask.title,
+      startDate: sampleTask.startDate,
+      endDate: sampleTask.endDate,
+    },
   ])
 })
 
-test('unlink succeeds even when linked event was deleted or access revoked', async () => {
+test('unlink succeeds for note editor or event editor even if the other resource was deleted', async () => {
   const deps = createDependencies()
   deps.findAccessibleEvent = async () => null
   deps.eventExists = async () => null
+  deps.canModifyEvent = async () => false
   const service = createNoteEventLinksService(deps)
 
   await assert.doesNotReject(service.unlink(userId, noteId, eventId))
+
+  deps.getNoteAccess = async () => null
+  deps.canModifyEvent = async () => true
+  await assert.doesNotReject(createNoteEventLinksService(deps).unlink(userId, noteId, eventId))
 
   deps.links.delete = async () => ({ deletedCount: 0 })
   await assert.rejects(
     createNoteEventLinksService(deps).unlink(userId, noteId, eventId),
     (error: unknown) => error instanceof AppError && error.statusCode === 404 && error.code === 'NOTE_EVENT_LINK_NOT_FOUND',
+  )
+})
+
+test('updates eventPermission only when user can edit note and manage share', async () => {
+  const deps = createDependencies()
+  const service = createNoteEventLinksService(deps)
+  const updated = await service.updateEventPermission(userId, noteId, eventId, 'edit')
+  assert.deepEqual(updated, { noteId, eventId, eventPermission: 'edit' })
+
+  deps.getNoteAccess = async () => ({
+    note: { _id: noteId },
+    access: { role: 'edit', canEdit: true, canComment: true, canManageAccess: false, isSharedWithMe: true },
+  })
+  await assert.rejects(
+    createNoteEventLinksService(deps).updateEventPermission(userId, noteId, eventId, 'view'),
+    (error: unknown) => error instanceof AppError && error.statusCode === 403 && error.code === 'NOTE_SHARE_FORBIDDEN',
   )
 })
 
@@ -187,14 +250,14 @@ test('creating from an event checks edit access and removes an orphan note if li
   deps.deleteCreatedNote = async () => { removed += 1; return null }
   deps.canModifyEvent = async () => false
   await assert.rejects(
-    createNoteEventLinksService(deps).createLinkedNote(userId, eventId),
+    createNoteEventLinksService(deps).createLinkedNote(userId, eventId, 'view'),
     (error: unknown) => error instanceof AppError && error.statusCode === 403,
   )
   assert.equal(created, 0)
 
   deps.canModifyEvent = async () => true
   deps.links.create = async () => { throw new Error('write failed') }
-  await assert.rejects(createNoteEventLinksService(deps).createLinkedNote(userId, eventId))
+  await assert.rejects(createNoteEventLinksService(deps).createLinkedNote(userId, eventId, 'edit'))
   assert.equal(created, 1)
   assert.equal(removed, 1)
 })
