@@ -7,6 +7,7 @@ import { calendarRepository } from '../repositories/calendar.repository.js'
 import { googleCalendarRepository } from '../repositories/google-calendar.repository.js'
 import { wakeUpGoogleSyncWorker } from '@/jobs/google-sync-runner.js'
 import { googleCalendarSyncService } from './google-calendar-sync.service.js'
+import { fromGoogleRecurrenceWithExceptions, toGoogleRecurrence } from './google-calendar-mapper.js'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
@@ -418,6 +419,140 @@ const mapEventResponse = (doc: RawEventDoc): CalendarEventResponse => {
 }
 
 
+const notifyInvitedGuests = async (params: {
+  guests: Array<{ email: string }>
+  previousGuests?: Array<{ email: string }>
+  event: CalendarEventResponse
+  inviterName: string
+  inviterEmail?: string
+  creatorEmail?: string
+  sendInviteEmails?: boolean
+}) => {
+  const { guests, previousGuests, event, inviterName, inviterEmail, creatorEmail, sendInviteEmails } = params
+  if (!guests || guests.length === 0) return
+
+  const oldEmails = new Set((previousGuests || []).map((g) => g.email.trim().toLowerCase()))
+  const newGuests = guests.filter((g) => !oldEmails.has(g.email.trim().toLowerCase()))
+
+  for (const guest of newGuests) {
+    const cleanEmail = guest.email.trim().toLowerCase()
+    if (inviterEmail && cleanEmail === inviterEmail.trim().toLowerCase()) continue
+    if (creatorEmail && cleanEmail === creatorEmail.trim().toLowerCase()) continue
+
+    const escaped = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const targetUser = await UserModel.findOne({
+      email: new RegExp(`^${escaped}$`, 'i'),
+      status: { $ne: 'locked' },
+    }).lean()
+
+    if (targetUser) {
+      await NotificationModel.deleteMany({
+        userId: targetUser._id,
+        type: 'event_invitation',
+        eventId: event.id,
+      })
+      void notificationService.createNotification({
+        userId: String(targetUser._id),
+        type: 'event_invitation',
+        title: `Lời mời tham gia sự kiện: ${event.title}`,
+        message: `${inviterName} đã mời bạn tham gia sự kiện "${event.title}".`,
+        eventId: event.id,
+        link: '/calendar',
+        metadata: {
+          status: 'pending',
+          startDate: event.startDate,
+          location: event.location,
+        },
+      })
+    }
+
+    if (sendInviteEmails === true) {
+      void sendEventInvitationEmail(cleanEmail, {
+        title: event.title,
+        creatorName: inviterName,
+        startDate: new Date(event.startDate),
+        endDate: new Date(event.endDate),
+        location: event.location,
+        onlineMeetingUrl: event.onlineMeetingUrl,
+        description: event.description,
+      })
+    }
+  }
+}
+
+const buildCategoryIcsPayload = (
+  category: { name: string; description?: string; timeZone?: string },
+  events: ReadonlyArray<
+    Pick<
+      CalendarEventResponse,
+      'id' | 'title' | 'description' | 'location' | 'startDate' | 'endDate' | 'isAllDay' | 'timeZone' | 'recurrence' | 'exceptionDates'
+    >
+  >,
+): { icsContent: string; filename: string } => {
+  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
+  const formatIcsDate = (dateStr: string, isAllDay: boolean) => {
+    const d = new Date(dateStr)
+    if (isAllDay) {
+      return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`
+    }
+    return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`
+  }
+
+  const escapeIcs = (str: string) =>
+    str.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//EduTrack//Calendar Module//VI',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    `X-WR-CALNAME:${escapeIcs(category.name)}`,
+  ]
+
+  if (category.description) {
+    lines.push(`X-WR-CALDESC:${escapeIcs(category.description)}`)
+  }
+  if (category.timeZone) {
+    lines.push(`X-WR-TIMEZONE:${category.timeZone}`)
+  }
+
+  for (const event of events) {
+    lines.push('BEGIN:VEVENT')
+    lines.push(`UID:edutrack-${event.id}@edutrack.app`)
+    lines.push(`DTSTAMP:${formatIcsDate(new Date().toISOString(), false)}`)
+    if (event.isAllDay) {
+      lines.push(`DTSTART;VALUE=DATE:${formatIcsDate(event.startDate, true)}`)
+      lines.push(`DTEND;VALUE=DATE:${formatIcsDate(event.endDate, true)}`)
+    } else {
+      lines.push(`DTSTART:${formatIcsDate(event.startDate, false)}`)
+      lines.push(`DTEND:${formatIcsDate(event.endDate, false)}`)
+    }
+    lines.push(`SUMMARY:${escapeIcs(event.title)}`)
+    if (event.description) lines.push(`DESCRIPTION:${escapeIcs(event.description)}`)
+    if (event.location) lines.push(`LOCATION:${escapeIcs(event.location)}`)
+
+    const exdates = (event.exceptionDates ?? [])
+      .map((d) => new Date(d))
+      .filter((d) => !Number.isNaN(d.getTime()))
+    const recurrenceLines = toGoogleRecurrence(
+      event.recurrence,
+      exdates,
+      event.isAllDay,
+      event.timeZone || category.timeZone || 'Asia/Ho_Chi_Minh',
+    )
+    if (recurrenceLines) {
+      lines.push(...recurrenceLines)
+    }
+
+    lines.push('END:VEVENT')
+  }
+
+  lines.push('END:VCALENDAR')
+  const cleanFilename = category.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'calendar'
+  return { icsContent: lines.join('\r\n'), filename: `${cleanFilename}.ics` }
+}
+
 export const calendarService = {
   getCategories: async (userId: string): Promise<CalendarCategoryResponse[]> => {
     await CalendarCategoryModel.deleteMany({
@@ -808,15 +943,17 @@ export const calendarService = {
           })
         }
 
-        void sendEventInvitationEmail(cleanEmail, {
-          title: result.title,
-          creatorName,
-          startDate: new Date(result.startDate),
-          endDate: new Date(result.endDate),
-          location: result.location,
-          onlineMeetingUrl: result.onlineMeetingUrl,
-          description: result.description,
-        })
+        if (data.sendInviteEmails === true) {
+          void sendEventInvitationEmail(cleanEmail, {
+            title: result.title,
+            creatorName,
+            startDate: new Date(result.startDate),
+            endDate: new Date(result.endDate),
+            location: result.location,
+            onlineMeetingUrl: result.onlineMeetingUrl,
+            description: result.description,
+          })
+        }
       }
     }
 
@@ -920,7 +1057,7 @@ export const calendarService = {
           const resolved = await resolveActiveGuestAccount(identifier, creatorEmail)
           if (!seenEmails.has(resolved.email)) {
             seenEmails.add(resolved.email)
-            resolvedGuests.push({ ...guest, email: resolved.email })
+            resolvedGuests.push({ ...guest, email: resolved.email, status: 'pending' })
           }
         }
       }
@@ -1051,6 +1188,15 @@ export const calendarService = {
             wakeUpGoogleSyncWorker()
           })
         }
+        await notifyInvitedGuests({
+          guests: standaloneResult.guests ?? [],
+          previousGuests: existing.guests,
+          event: standaloneResult,
+          inviterName: user?.fullName || 'Người dùng EduTrack',
+          inviterEmail: user?.email,
+          creatorEmail,
+          sendInviteEmails: data.sendInviteEmails,
+        })
         return standaloneResult
       }
 
@@ -1340,49 +1486,41 @@ export const calendarService = {
       })
     }
 
-    if (data.guests && data.guests.length > 0) {
-      const oldEmails = new Set((existing.guests || []).map((g) => g.email.toLowerCase()))
-      const newGuests = data.guests.filter((g) => !oldEmails.has(g.email.toLowerCase()))
-      const inviterName = user?.fullName || 'Người dùng EduTrack'
-
-      for (const guest of newGuests) {
-        const cleanEmail = guest.email.trim().toLowerCase()
-        if (user?.email && cleanEmail === user.email.trim().toLowerCase()) continue
-        if (creatorEmail && cleanEmail === creatorEmail) continue
-
-        const escaped = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        const targetUser = await UserModel.findOne({
-          email: new RegExp(`^${escaped}$`, 'i'),
-          status: { $ne: 'locked' },
-        }).lean()
-
-        if (targetUser) {
-          void notificationService.createNotification({
-            userId: String(targetUser._id),
+    if (data.guests !== undefined && existing.guests && existing.guests.length > 0) {
+      const nextEmails = new Set(data.guests.map((g) => g.email.trim().toLowerCase()))
+      const removedEmails = existing.guests
+        .map((g) => g.email.trim().toLowerCase())
+        .filter((email) => !nextEmails.has(email))
+      if (removedEmails.length > 0) {
+        const removedUsers = await UserModel.find({
+          email: {
+            $in: removedEmails.map(
+              (email) => new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+            ),
+          },
+        })
+          .select('_id')
+          .lean()
+        const removedUserIds = removedUsers.map((u) => u._id)
+        if (removedUserIds.length > 0) {
+          await NotificationModel.deleteMany({
+            userId: { $in: removedUserIds },
             type: 'event_invitation',
-            title: `Lời mời tham gia sự kiện: ${result.title}`,
-            message: `${inviterName} đã mời bạn tham gia sự kiện "${result.title}".`,
             eventId: result.id,
-            link: '/calendar',
-            metadata: {
-              status: 'pending',
-              startDate: result.startDate,
-              location: result.location,
-            },
           })
         }
-
-        void sendEventInvitationEmail(cleanEmail, {
-          title: result.title,
-          creatorName: inviterName,
-          startDate: new Date(result.startDate),
-          endDate: new Date(result.endDate),
-          location: result.location,
-          onlineMeetingUrl: result.onlineMeetingUrl,
-          description: result.description,
-        })
       }
     }
+
+    await notifyInvitedGuests({
+      guests: data.guests ?? [],
+      previousGuests: existing.guests,
+      event: result,
+      inviterName: user?.fullName || 'Người dùng EduTrack',
+      inviterEmail: user?.email,
+      creatorEmail,
+      sendInviteEmails: data.sendInviteEmails,
+    })
 
     if (result.entryType === 'event') {
       void googleCalendarSyncService.enqueueLocalEventPush(rawOwnerId, result.id).then(() => {
@@ -1765,61 +1903,27 @@ export const calendarService = {
       throw new AppError(404, 'CATEGORY_NOT_FOUND', 'Không tìm thấy lịch yêu cầu')
     }
     const role = getCategoryRole(category as unknown as RawCategoryDoc, userId, user?.email)
-    if (!role) {
+    const isPublicSubscriber =
+      category.settings?.privacy === 'public' &&
+      Array.isArray((category as unknown as { subscribers?: unknown[] }).subscribers) &&
+      (category as unknown as { subscribers: unknown[] }).subscribers.some(
+        (subscriberId) => String(subscriberId) === userId,
+      )
+    if (!role && !isPublicSubscriber) {
       throw new AppError(404, 'CATEGORY_NOT_FOUND', 'Không tìm thấy lịch yêu cầu')
     }
 
     const events = await calendarRepository.findEventsByCategoryId(categoryId)
     const mappedEvents = events.map((item) => mapEventResponse(item as unknown as RawEventDoc))
 
-    const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
-    const formatIcsDate = (dateStr: string, isAllDay: boolean) => {
-      const d = new Date(dateStr)
-      if (isAllDay) {
-        return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`
-      }
-      return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`
-    }
-
-    const escapeIcs = (str: string) => str.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
-
-    const lines = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//EduTrack//Calendar Module//VI',
-      'CALSCALE:GREGORIAN',
-      'METHOD:PUBLISH',
-      `X-WR-CALNAME:${escapeIcs(category.name)}`,
-    ]
-
-    if (category.description) {
-      lines.push(`X-WR-CALDESC:${escapeIcs(category.description)}`)
-    }
-    if (category.settings?.timeZone) {
-      lines.push(`X-WR-TIMEZONE:${category.settings.timeZone}`)
-    }
-
-    for (const event of mappedEvents) {
-      lines.push('BEGIN:VEVENT')
-      lines.push(`UID:edutrack-${event.id}@edutrack.app`)
-      lines.push(`DTSTAMP:${formatIcsDate(new Date().toISOString(), false)}`)
-      if (event.isAllDay) {
-        lines.push(`DTSTART;VALUE=DATE:${formatIcsDate(event.startDate, true)}`)
-        lines.push(`DTEND;VALUE=DATE:${formatIcsDate(event.endDate, true)}`)
-      } else {
-        lines.push(`DTSTART:${formatIcsDate(event.startDate, false)}`)
-        lines.push(`DTEND:${formatIcsDate(event.endDate, false)}`)
-      }
-      lines.push(`SUMMARY:${escapeIcs(event.title)}`)
-      if (event.description) lines.push(`DESCRIPTION:${escapeIcs(event.description)}`)
-      if (event.location) lines.push(`LOCATION:${escapeIcs(event.location)}`)
-      lines.push('END:VEVENT')
-    }
-
-    lines.push('END:VCALENDAR')
-    const icsContent = lines.join('\r\n')
-    const cleanFilename = category.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'calendar'
-    return { icsContent, filename: `${cleanFilename}.ics` }
+    return buildCategoryIcsPayload(
+      {
+        name: category.name,
+        description: category.description,
+        timeZone: category.settings?.timeZone,
+      },
+      mappedEvents,
+    )
   },
 
   importCategoryIcs: async (
@@ -1853,10 +1957,13 @@ export const calendarService = {
       endDate: Date
       location: string
       isAllDay: boolean
+      recurrence: RecurrenceConfig
+      exceptionDates: Date[]
     }> = []
 
     let inEvent = false
     let currentEvent: Record<string, string> = {}
+    let currentRules: string[] = []
 
     const unescapeIcs = (str: string) =>
       str.replace(/\\n/gi, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\')
@@ -1895,6 +2002,7 @@ export const calendarService = {
       if (trimmed === 'BEGIN:VEVENT') {
         inEvent = true
         currentEvent = {}
+        currentRules = []
         continue
       }
       if (trimmed === 'END:VEVENT') {
@@ -1909,6 +2017,10 @@ export const calendarService = {
               }
             }
             const rawTitle = currentEvent.SUMMARY ? unescapeIcs(currentEvent.SUMMARY).trim() : ''
+            const { recurrence, exceptionDates } = fromGoogleRecurrenceWithExceptions(
+              currentRules,
+              category.settings?.timeZone || 'Asia/Ho_Chi_Minh',
+            )
             parsedEvents.push({
               title: (rawTitle || 'Không có tiêu đề').slice(0, 150),
               description: currentEvent.DESCRIPTION ? unescapeIcs(currentEvent.DESCRIPTION).slice(0, 2000) : '',
@@ -1916,11 +2028,14 @@ export const calendarService = {
               endDate: endInfo.date,
               location: currentEvent.LOCATION ? unescapeIcs(currentEvent.LOCATION).slice(0, 200) : '',
               isAllDay: startInfo.isAllDay,
+              recurrence,
+              exceptionDates,
             })
           }
         }
         inEvent = false
         currentEvent = {}
+        currentRules = []
         continue
       }
       if (inEvent) {
@@ -1929,7 +2044,9 @@ export const calendarService = {
           const propFull = trimmed.slice(0, colonIndex)
           const propValue = trimmed.slice(colonIndex + 1)
           const propName = propFull.split(';')[0]?.toUpperCase() ?? ''
-          if (propName) {
+          if (propName === 'RRULE' || propName === 'EXDATE') {
+            currentRules.push(trimmed)
+          } else if (propName) {
             currentEvent[propName] = propValue
           }
         }
@@ -1955,6 +2072,11 @@ export const calendarService = {
       availability: 'busy' as const,
       visibility: 'default' as const,
       isCompleted: false,
+      recurrence: {
+        ...pe.recurrence,
+        until: pe.recurrence.until ? new Date(pe.recurrence.until) : null,
+      },
+      exceptionDates: pe.exceptionDates,
     }))
 
     await EventModel.insertMany(docsToInsert)
@@ -2364,50 +2486,7 @@ export const calendarService = {
 
   exportPublicCalendarIcs: async (publicToken: string): Promise<{ icsContent: string; filename: string }> => {
     const { category, events } = await calendarService.getPublicCalendarByToken(publicToken)
-    const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
-    const formatIcsDate = (dateStr: string, isAllDay: boolean) => {
-      const d = new Date(dateStr)
-      if (isAllDay) {
-        return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`
-      }
-      return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`
-    }
-    const escapeIcs = (str: string) =>
-      str.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
-
-    const lines = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//EduTrack//Calendar Module//VI',
-      'CALSCALE:GREGORIAN',
-      'METHOD:PUBLISH',
-      `X-WR-CALNAME:${escapeIcs(category.name)}`,
-    ]
-    if (category.description) {
-      lines.push(`X-WR-CALDESC:${escapeIcs(category.description)}`)
-    }
-    if (category.timeZone) {
-      lines.push(`X-WR-TIMEZONE:${category.timeZone}`)
-    }
-    for (const event of events) {
-      lines.push('BEGIN:VEVENT')
-      lines.push(`UID:edutrack-${event.id}@edutrack.app`)
-      lines.push(`DTSTAMP:${formatIcsDate(new Date().toISOString(), false)}`)
-      if (event.isAllDay) {
-        lines.push(`DTSTART;VALUE=DATE:${formatIcsDate(event.startDate, true)}`)
-        lines.push(`DTEND;VALUE=DATE:${formatIcsDate(event.endDate, true)}`)
-      } else {
-        lines.push(`DTSTART:${formatIcsDate(event.startDate, false)}`)
-        lines.push(`DTEND:${formatIcsDate(event.endDate, false)}`)
-      }
-      lines.push(`SUMMARY:${escapeIcs(event.title)}`)
-      if (event.description) lines.push(`DESCRIPTION:${escapeIcs(event.description)}`)
-      if (event.location) lines.push(`LOCATION:${escapeIcs(event.location)}`)
-      lines.push('END:VEVENT')
-    }
-    lines.push('END:VCALENDAR')
-    const cleanFilename = category.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'calendar'
-    return { icsContent: lines.join('\r\n'), filename: `${cleanFilename}.ics` }
+    return buildCategoryIcsPayload(category, events)
   },
 
   subscribePublicCalendar: async (userId: string, publicToken: string): Promise<void> => {

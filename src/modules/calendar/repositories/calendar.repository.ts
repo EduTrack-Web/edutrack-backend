@@ -268,6 +268,39 @@ export const calendarRepository = {
     }
     andConditions.push({ $or: accessCriteria })
 
+    if (userEmail) {
+      const cleanEmail = userEmail.trim().toLowerCase()
+      const emailRegex = new RegExp(`^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      // Exclude events where the user is an invited guest who has not accepted yet (pending/declined),
+      // unless they already have access as the owner or via a shared parent category.
+      const sharedCategories = await CalendarCategoryModel.find({
+        $or: [
+          { 'sharedWith.email': emailRegex },
+          { 'settings.sharedWith.email': emailRegex },
+          { subscribers: userId, 'settings.privacy': 'public' },
+        ],
+      })
+        .select('_id')
+        .lean()
+      const sharedCategoryIds = sharedCategories.map((c) => c._id)
+      andConditions.push({
+        $or: [
+          { userId },
+          ...(sharedCategoryIds.length > 0 ? [{ calendarId: { $in: sharedCategoryIds } }] : []),
+          {
+            guests: {
+              $not: {
+                $elemMatch: {
+                  email: emailRegex,
+                  status: { $ne: 'accepted' },
+                },
+              },
+            },
+          },
+        ],
+      })
+    }
+
     if (filters.entryType) {
       andConditions.push({ entryType: filters.entryType })
     }
