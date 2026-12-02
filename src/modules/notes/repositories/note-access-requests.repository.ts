@@ -8,6 +8,9 @@ export const noteAccessRequestsRepository = {
       .populate('requesterId', 'fullName username avatarUrl')
       .lean(),
 
+  findPendingByNoteAndRequester: (noteId: string, requesterId: string) =>
+    NoteAccessRequestModel.exists({ noteId, requesterId, status: 'pending' }),
+
   findByIdInNote: (noteId: string, requestId: string) =>
     NoteAccessRequestModel.findOne({ _id: requestId, noteId })
       .populate('requesterId', 'fullName username avatarUrl')

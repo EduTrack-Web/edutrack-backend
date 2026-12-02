@@ -6,10 +6,12 @@ import { noteEventLinksRepository } from '@/modules/notes/repositories/note-even
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
 import { notesService } from '@/modules/notes/services/notes.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
+import type { NoteEventSharePermission } from '@/modules/notes/types/notes.types.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MAX_SEARCH_QUERY_LENGTH = 120
+const VALID_EVENT_PERMISSIONS = new Set<NoteEventSharePermission>(['none', 'view', 'comment', 'edit'])
 
 const requireId = (id: string): void => {
   if (!isValidObjectId(id)) {
@@ -32,8 +34,29 @@ const parseDateOnly = (raw: unknown, boundary: 'start' | 'end'): { date: Date | 
   return { date: parsed, invalid: false }
 }
 
+const parseEventPermission = (
+  raw: unknown,
+  defaultValue?: NoteEventSharePermission,
+): NoteEventSharePermission => {
+  if (raw === undefined && defaultValue !== undefined) {
+    return defaultValue
+  }
+  if (typeof raw !== 'string' || !VALID_EVENT_PERMISSIONS.has(raw as NoteEventSharePermission)) {
+    throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', {
+      eventPermission: 'Quyền ghi chú trong sự kiện không hợp lệ.',
+    })
+  }
+  return raw as NoteEventSharePermission
+}
+
+const normalizeEventPermission = (raw: unknown): NoteEventSharePermission =>
+  typeof raw === 'string' && VALID_EVENT_PERMISSIONS.has(raw as NoteEventSharePermission)
+    ? (raw as NoteEventSharePermission)
+    : 'none'
+
 const toLinkedEventSummary = (event: CalendarEventResponse) => ({
   id: event.id,
+  entryType: event.entryType,
   title: event.title,
   startDate: event.startDate,
   endDate: event.endDate,
@@ -41,12 +64,23 @@ const toLinkedEventSummary = (event: CalendarEventResponse) => ({
 
 interface Dependencies {
   links: {
-    findByNote: (noteId: string) => PromiseLike<Array<{ eventId: unknown }>>
-    findByEvent: (eventId: string) => PromiseLike<Array<{ noteId: unknown }>>
+    findByNote: (noteId: string) => PromiseLike<Array<{ eventId: unknown; eventPermission?: NoteEventSharePermission }>>
+    findByEvent: (eventId: string) => PromiseLike<Array<{ noteId: unknown; eventPermission?: NoteEventSharePermission }>>
     findOne: (noteId: string, eventId: string) => PromiseLike<unknown | null>
-    create: (noteId: string, eventId: string, createdBy: string) => PromiseLike<unknown>
+    create: (
+      noteId: string,
+      eventId: string,
+      createdBy: string,
+      eventPermission?: NoteEventSharePermission,
+    ) => PromiseLike<unknown>
+    updateEventPermission?: (
+      noteId: string,
+      eventId: string,
+      eventPermission: NoteEventSharePermission,
+    ) => PromiseLike<unknown | null>
     delete: (noteId: string, eventId: string) => PromiseLike<{ deletedCount: number }>
     deleteByEvent: (eventId: string) => PromiseLike<unknown>
+    deleteByEvents?: (eventIds: readonly string[]) => PromiseLike<unknown>
   }
   getNoteAccess: (userId: string, noteId: string) => PromiseLike<ResolvedNoteAccess | null>
   findActiveNote: (noteId: string) => PromiseLike<unknown | null>
@@ -69,12 +103,17 @@ export const createNoteEventLinksService = ({
   createNote,
   deleteCreatedNote,
 }: Dependencies) => {
-  const requireNote = async (userId: string, noteId: string, requireEdit = false) => {
+  const requireNote = async (
+    userId: string,
+    noteId: string,
+    requireEdit = false,
+    requireManageShare = false,
+  ) => {
     requireId(noteId)
     const resolved = await getNoteAccess(userId, noteId)
     if (!resolved) {
       const exists = await findActiveNote(noteId)
-      if (requireEdit && exists) {
+      if ((requireEdit || requireManageShare) && exists) {
         throw new AppError(403, 'NOTE_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa ghi chú này')
       }
       throw new AppError(404, 'NOTE_NOT_FOUND', 'Ghi chú hoặc sự kiện không còn tồn tại.')
@@ -82,13 +121,16 @@ export const createNoteEventLinksService = ({
     if (requireEdit && !resolved.access.canEdit) {
       throw new AppError(403, 'NOTE_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa ghi chú này')
     }
-    return resolved.note as { _id: unknown; title: string }
+    if (requireManageShare && !resolved.access.canManageAccess) {
+      throw new AppError(403, 'NOTE_SHARE_FORBIDDEN', 'Bạn không có quyền thay đổi chia sẻ ghi chú này')
+    }
+    return resolved
   }
 
   const requireEvent = async (userId: string, eventId: string) => {
     requireId(eventId)
     const event = await findAccessibleEvent(userId, eventId)
-    if (event && event.entryType === 'event') {
+    if (event) {
       return event
     }
     if (await eventExists(eventId)) {
@@ -125,13 +167,11 @@ export const createNoteEventLinksService = ({
 
       const normalizedKeyword = keyword.toLocaleLowerCase()
       const events = await getEvents(userId, {
-        entryType: 'event',
         ...(keyword ? { q: keyword } : {}),
       })
 
       return events
         .filter((event) =>
-          event.entryType === 'event' &&
           (!normalizedKeyword || event.title.toLocaleLowerCase().includes(normalizedKeyword)) &&
           (!parsedFrom.date || new Date(event.endDate) >= parsedFrom.date) &&
           (!parsedTo.date || new Date(event.startDate) <= parsedTo.date),
@@ -140,20 +180,29 @@ export const createNoteEventLinksService = ({
     },
 
     async getForNote(userId: string, noteId: string) {
-      await requireNote(userId, noteId)
+      const resolved = await requireNote(userId, noteId)
       const noteLinks = await links.findByNote(noteId)
       if (noteLinks.length === 0) {
         return []
       }
 
       const resolvedEvents = await Promise.all(
-        noteLinks.map((link) => findAccessibleEvent(userId, String(link.eventId))),
+        noteLinks.map(async (link) => ({
+          event: await findAccessibleEvent(userId, String(link.eventId)),
+          eventPermission: normalizeEventPermission(link.eventPermission),
+        })),
       )
 
       return resolvedEvents
-        .filter((event): event is CalendarEventResponse => Boolean(event && event.entryType === 'event'))
-        .sort((left, right) => new Date(left.startDate).getTime() - new Date(right.startDate).getTime())
-        .map(toLinkedEventSummary)
+        .filter((item): item is { event: CalendarEventResponse; eventPermission: NoteEventSharePermission } =>
+          Boolean(item.event),
+        )
+        .sort((left, right) => new Date(left.event.startDate).getTime() - new Date(right.event.startDate).getTime())
+        .map((item) => ({
+          ...toLinkedEventSummary(item.event),
+          eventPermission: item.eventPermission,
+          canManageEventPermission: resolved.access.canManageAccess,
+        }))
     },
 
     async getForEvent(userId: string, eventId: string) {
@@ -166,32 +215,46 @@ export const createNoteEventLinksService = ({
       const notes = await Promise.all(
         eventLinks.map(async (link) => {
           const noteId = String(link.noteId)
-          const access = await getNoteAccess(userId, noteId)
-          if (!access) return null
-          const note = access.note as { title: string }
-          return { id: noteId, title: note.title, canEdit: access.access.canEdit }
+          const resolved = await getNoteAccess(userId, noteId)
+          if (!resolved) return null
+          const note = resolved.note as { title: string }
+          return {
+            id: noteId,
+            title: note.title,
+            canEdit: resolved.access.canEdit,
+            eventPermission: normalizeEventPermission(link.eventPermission),
+            canManageEventPermission: resolved.access.canEdit && resolved.access.canManageAccess,
+          }
         }),
       )
-      return notes.filter((note): note is { id: string; title: string; canEdit: boolean } => note !== null)
+      return notes.filter((note): note is {
+        id: string
+        title: string
+        canEdit: boolean
+        eventPermission: NoteEventSharePermission
+        canManageEventPermission: boolean
+      } => note !== null)
     },
 
-    async createLinkedNote(userId: string, eventId: string) {
+    async createLinkedNote(userId: string, eventId: string, rawEventPermission?: unknown) {
+      const eventPermission = parseEventPermission(rawEventPermission, 'view')
       await requireEvent(userId, eventId)
       if (!await canModifyEvent(userId, eventId)) {
         throw new AppError(403, 'EVENT_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa sự kiện này')
       }
       const note = await createNote(userId)
       try {
-        await links.create(note.id, eventId, userId)
+        await links.create(note.id, eventId, userId, eventPermission)
       } catch (error) {
         await deleteCreatedNote(userId, note.id)
         throw error
       }
-      return note
+      return { ...note, eventPermission }
     },
 
-    async link(userId: string, noteId: string, eventId: string) {
-      await requireNote(userId, noteId, true)
+    async link(userId: string, noteId: string, eventId: string, rawEventPermission?: unknown) {
+      const eventPermission = parseEventPermission(rawEventPermission, 'none')
+      await requireNote(userId, noteId, true, eventPermission !== 'none')
       if (!eventId) {
         throw new AppError(422, 'VALIDATION_ERROR', 'Vui lòng chọn sự kiện cần liên kết.', {
           eventId: 'Vui lòng chọn sự kiện cần liên kết.',
@@ -202,19 +265,47 @@ export const createNoteEventLinksService = ({
         throw new AppError(409, 'NOTE_EVENT_ALREADY_LINKED', 'Ghi chú đã được liên kết với sự kiện này.')
       }
       try {
-        await links.create(noteId, eventId, userId)
+        await links.create(noteId, eventId, userId, eventPermission)
       } catch (error) {
         if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
           throw new AppError(409, 'NOTE_EVENT_ALREADY_LINKED', 'Ghi chú đã được liên kết với sự kiện này.')
         }
         throw error
       }
-      return toLinkedEventSummary(event)
+      return { ...toLinkedEventSummary(event), eventPermission }
+    },
+
+    async updateEventPermission(
+      userId: string,
+      noteId: string,
+      eventId: string,
+      rawEventPermission: unknown,
+    ) {
+      const eventPermission = parseEventPermission(rawEventPermission)
+      await requireNote(userId, noteId, true, true)
+      await requireEvent(userId, eventId)
+      const updated = links.updateEventPermission
+        ? await links.updateEventPermission(noteId, eventId, eventPermission)
+        : null
+      if (!updated) {
+        throw new AppError(404, 'NOTE_EVENT_LINK_NOT_FOUND', 'Liên kết không còn tồn tại.')
+      }
+      return { noteId, eventId, eventPermission }
     },
 
     async unlink(userId: string, noteId: string, eventId: string) {
-      await requireNote(userId, noteId, true)
+      requireId(noteId)
       requireId(eventId)
+      const resolved = await getNoteAccess(userId, noteId)
+      const canEditNote = Boolean(resolved?.access.canEdit)
+      const canEditEvent = await canModifyEvent(userId, eventId)
+      if (!canEditNote && !canEditEvent) {
+        const noteExists = resolved ? true : Boolean(await findActiveNote(noteId))
+        if (!noteExists) {
+          throw new AppError(404, 'NOTE_NOT_FOUND', 'Ghi chú hoặc sự kiện không còn tồn tại.')
+        }
+        throw new AppError(403, 'NOTE_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa ghi chú này')
+      }
       const result = await links.delete(noteId, eventId)
       if (!result.deletedCount) {
         throw new AppError(404, 'NOTE_EVENT_LINK_NOT_FOUND', 'Liên kết không còn tồn tại.')
@@ -224,6 +315,16 @@ export const createNoteEventLinksService = ({
     async deleteLinksForEvent(eventId: string) {
       if (!isValidObjectId(eventId)) return
       await links.deleteByEvent(eventId)
+    },
+
+    async deleteLinksForEvents(eventIds: readonly string[]) {
+      const validIds = eventIds.filter((id) => isValidObjectId(id))
+      if (validIds.length === 0) return
+      if (links.deleteByEvents) {
+        await links.deleteByEvents(validIds)
+        return
+      }
+      await Promise.all(validIds.map((id) => links.deleteByEvent(id)))
     },
   }
 }

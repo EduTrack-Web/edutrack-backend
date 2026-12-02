@@ -755,7 +755,7 @@ export const calendarService = {
 
   canModifyEventById: async (userId: string, eventId: string): Promise<boolean> => {
     const event = await calendarService.findAccessibleEventById(userId, eventId)
-    if (!event || event.entryType !== 'event' || event.isGoogleReadOnly) return false
+    if (!event || event.isGoogleReadOnly) return false
     if (event.userId === userId) return true
     const user = await UserModel.findById(userId).select('email').lean()
     const role = await getEventCategoryRole(event.calendarId, userId, user?.email)
@@ -1607,9 +1607,13 @@ export const calendarService = {
             await googleCalendarSyncService.enqueueLocalEventDelete(rawOwnerId, eventId, googleDeleteScope)
             wakeUpGoogleSyncWorker()
           }
+          const childDocs = await EventModel.find({ userId: rawOwnerId, recurringEventId: eventId })
+            .select('_id')
+            .lean()
+          const deletedEventIds = [eventId, ...childDocs.map((doc) => String(doc._id))]
           await calendarRepository.deleteEvent(rawOwnerId, eventId)
           await EventModel.deleteMany({ userId: rawOwnerId, recurringEventId: eventId })
-          await noteEventLinksService.deleteLinksForEvent(eventId)
+          await noteEventLinksService.deleteLinksForEvents(deletedEventIds)
           return
         }
         const untilDate = new Date(targetDate.getTime() - 1000)
@@ -1628,11 +1632,21 @@ export const calendarService = {
             },
           },
         )
+        const followingDocs = await EventModel.find({
+          userId: rawOwnerId,
+          recurringEventId: eventId,
+          originalStartDate: { $gte: targetDate },
+        })
+          .select('_id')
+          .lean()
         await EventModel.deleteMany({
           userId: rawOwnerId,
           recurringEventId: eventId,
           originalStartDate: { $gte: targetDate },
         })
+        if (followingDocs.length > 0) {
+          await noteEventLinksService.deleteLinksForEvents(followingDocs.map((doc) => String(doc._id)))
+        }
         if (existing.entryType === 'event' && googleDeleteScope === 'both') {
           void googleCalendarSyncService.enqueueLocalEventPush(rawOwnerId, eventId).then(() => {
             wakeUpGoogleSyncWorker()
@@ -1646,11 +1660,15 @@ export const calendarService = {
       await googleCalendarSyncService.enqueueLocalEventDelete(rawOwnerId, eventId, googleDeleteScope)
       wakeUpGoogleSyncWorker()
     }
+    const childDocs = existing.recurrence && existing.recurrence.frequency !== 'none'
+      ? await EventModel.find({ userId: rawOwnerId, recurringEventId: eventId }).select('_id').lean()
+      : []
+    const deletedEventIds = [eventId, ...childDocs.map((doc) => String(doc._id))]
     await calendarRepository.deleteEvent(rawOwnerId, eventId)
-    if (existing.recurrence && existing.recurrence.frequency !== 'none') {
+    if (childDocs.length > 0) {
       await EventModel.deleteMany({ userId: rawOwnerId, recurringEventId: eventId })
     }
-    await noteEventLinksService.deleteLinksForEvent(eventId)
+    await noteEventLinksService.deleteLinksForEvents(deletedEventIds)
   },
 
   toggleTaskComplete: async (
