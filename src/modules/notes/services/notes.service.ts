@@ -18,7 +18,7 @@ import { noteAccessRequestsRepository } from '@/modules/notes/repositories/note-
 import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
-import type { NoteAccess, NoteContentNode, NoteDetail, NoteRealtimeUpdatePayload, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
+import type { NoteAccess, NoteContentNode, NoteDetail, NoteRealtimeUpdatePayload, NoteShareUser, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
 import {
   createNoteContentPreview,
   extractNoteImagePublicIds,
@@ -108,6 +108,8 @@ export interface NoteAccessContract {
   getSharedNoteIds: (userId: string) => PromiseLike<string[]>
   getSharedAccessByNoteId: (userId: string) => PromiseLike<Record<string, NoteAccess>>
   deleteSharesForNote: (noteId: string) => PromiseLike<unknown>
+  getUserSummary?: (userId: string) => PromiseLike<NoteShareUser | null>
+  hasPendingAccessRequest?: (noteId: string, userId: string) => PromiseLike<boolean>
 }
 
 const ownerAccess: NoteAccess = {
@@ -118,7 +120,11 @@ const ownerAccess: NoteAccess = {
   isSharedWithMe: false,
 }
 
-const toSummary = (note: PersistedNote, access: NoteAccess = ownerAccess): NoteSummary => {
+const toSummary = (
+  note: PersistedNote,
+  access: NoteAccess = ownerAccess,
+  owner?: NoteShareUser | null,
+): NoteSummary => {
   const content = validateNoteContent(note.content)
   return {
     id: String(note._id),
@@ -130,12 +136,19 @@ const toSummary = (note: PersistedNote, access: NoteAccess = ownerAccess): NoteS
     createdAt: note.createdAt.toISOString(),
     updatedAt: note.updatedAt.toISOString(),
     access,
+    ...(owner ? { owner } : {}),
   }
 }
 
-const toDetail = (note: PersistedNote, access: NoteAccess = ownerAccess): NoteDetail => ({
-  ...toSummary(note, access),
+const toDetail = (
+  note: PersistedNote,
+  access: NoteAccess = ownerAccess,
+  owner?: NoteShareUser | null,
+  hasPendingAccessRequest?: boolean,
+): NoteDetail => ({
+  ...toSummary(note, access, owner),
   content: validateNoteContent(note.content),
+  ...(hasPendingAccessRequest ? { hasPendingAccessRequest: true } : {}),
 })
 
 const toTrashedSummary = (note: PersistedNote): TrashedNoteSummary => {
@@ -238,6 +251,17 @@ export const createNotesService = (
     if (tagFilteredNoteIds && tagFilteredNoteIds.length === 0) return []
     const rawNotes = await repository.findAccessibleNotes(userId, sharedNoteIds, searchQuery, tagFilteredNoteIds)
     const notes = sortNotesBySearchRelevance(rawNotes.map((note) => note as PersistedNote), searchQuery)
+    const ownerById = new Map<string, NoteShareUser | null>()
+    const getUserSummary = accessControl.getUserSummary
+    if (getUserSummary) {
+      const uniqueOwnerIds = [...new Set(notes.map((note) => String(note.ownerId)))]
+      const owners = await Promise.all(
+        uniqueOwnerIds.map(async (id) => [id, await getUserSummary(id)] as const),
+      )
+      for (const [id, owner] of owners) {
+        ownerById.set(id, owner)
+      }
+    }
     return notes.map((note) => {
       const access = String(note.ownerId) === userId
         ? ownerAccess
@@ -248,7 +272,7 @@ export const createNotesService = (
           canManageAccess: false,
           isSharedWithMe: true,
         }
-      return toSummary(note, access)
+      return toSummary(note, access, ownerById.get(String(note.ownerId)))
     })
   },
 
@@ -303,11 +327,26 @@ export const createNotesService = (
     if (!resolved) {
       const existingActiveNote = await repository.findActiveNoteById(noteId)
       if (existingActiveNote) {
+        const pending = Boolean(await accessControl.hasPendingAccessRequest?.(noteId, userId))
+        if (pending) {
+          throw new AppError(
+            403,
+            'NOTE_ACCESS_REQUEST_PENDING',
+            'Bạn đã gửi yêu cầu quyền truy cập cho ghi chú này. Vui lòng chờ chủ sở hữu phản hồi.',
+          )
+        }
         throw new AppError(403, 'NOTE_ACCESS_DENIED', 'Bạn chưa có quyền truy cập ghi chú này')
       }
       throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
     }
-    return toDetail(resolved.note as PersistedNote, resolved.access)
+    const persistedNote = resolved.note as PersistedNote
+    const [owner, pending] = await Promise.all([
+      accessControl.getUserSummary ? accessControl.getUserSummary(String(persistedNote.ownerId)) : null,
+      !resolved.access.canEdit && accessControl.hasPendingAccessRequest
+        ? accessControl.hasPendingAccessRequest(noteId, userId)
+        : false,
+    ])
+    return toDetail(persistedNote, resolved.access, owner, Boolean(pending))
   },
 
   async updateNote(userId: string, noteId: string, input: unknown): Promise<NoteDetail> {
@@ -379,7 +418,9 @@ export const createNotesService = (
       ...(background ? { background } : {}),
     })
     if (!note) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
-    const detail = toDetail(note as PersistedNote, resolved.access)
+    const persistedNote = note as PersistedNote
+    const owner = await accessControl.getUserSummary?.(String(persistedNote.ownerId))
+    const detail = toDetail(persistedNote, resolved.access, owner)
     collaborationHooks?.emitNoteUpdated?.({
       noteId: detail.id,
       updatedBy: userId,
@@ -453,7 +494,15 @@ export const notesService = createNotesService(
   notesRepository,
   noteImageService,
   noteTagsRepository,
-  noteSharesService,
+  {
+    getNoteAccess: (userId, noteId) => noteSharesService.getNoteAccess(userId, noteId),
+    getSharedNoteIds: (userId) => noteSharesService.getSharedNoteIds(userId),
+    getSharedAccessByNoteId: (userId) => noteSharesService.getSharedAccessByNoteId(userId),
+    deleteSharesForNote: (noteId) => noteSharesService.deleteSharesForNote(noteId),
+    getUserSummary: (userId) => noteSharesService.getUserSummary(userId),
+    hasPendingAccessRequest: async (noteId, userId) =>
+      Boolean(await noteAccessRequestsRepository.findPendingByNoteAndRequester(noteId, userId)),
+  },
   noteEventLinksRepository,
   {
     deleteCommentsByNote: (noteId) => noteCommentsRepository.deleteByNoteId(noteId),

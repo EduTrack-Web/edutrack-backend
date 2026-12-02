@@ -427,7 +427,76 @@ export const calendarRepository = {
 
   eventExists: (eventId: string) => {
     if (!isValidObjectId(eventId)) return Promise.resolve(null)
-    return EventModel.exists({ _id: eventId, entryType: 'event' })
+    return EventModel.exists({ _id: eventId })
+  },
+
+  findParticipantEventIds: async (
+    userId: string,
+    candidateEventIds?: readonly string[],
+  ): Promise<string[]> => {
+    if (!isValidObjectId(userId)) return []
+    const validCandidateIds = candidateEventIds
+      ? candidateEventIds.filter(isValidObjectId).map((id) => new Types.ObjectId(id))
+      : null
+    if (validCandidateIds && validCandidateIds.length === 0) return []
+
+    const user = await UserModel.findById(userId).select('email').lean()
+    const cleanEmail = user?.email?.trim().toLowerCase()
+    const emailRegex = cleanEmail
+      ? new RegExp(`^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+      : null
+
+    const accessCriteria: Record<string, unknown>[] = [{ userId }]
+    if (emailRegex) {
+      accessCriteria.push({
+        guests: {
+          $elemMatch: {
+            email: emailRegex,
+            status: 'accepted',
+          },
+        },
+      })
+    }
+
+    const directCategories = await CalendarCategoryModel.find(
+      emailRegex
+        ? {
+            $or: [
+              { userId },
+              { 'sharedWith.email': emailRegex },
+              { 'settings.sharedWith.email': emailRegex },
+            ],
+          }
+        : { userId },
+    )
+      .select('_id')
+      .lean()
+    const directCategoryIds = directCategories.map((c) => c._id)
+    if (directCategoryIds.length > 0) {
+      accessCriteria.push({ calendarId: { $in: directCategoryIds } })
+    }
+
+    const subscribedCategories = await CalendarCategoryModel.find({
+      subscribers: userId,
+      'settings.privacy': 'public',
+      ...(directCategoryIds.length > 0 ? { _id: { $nin: directCategoryIds } } : {}),
+    })
+      .select('_id')
+      .lean()
+    const subscribedCategoryIds = subscribedCategories.map((c) => c._id)
+    if (subscribedCategoryIds.length > 0) {
+      accessCriteria.push({
+        calendarId: { $in: subscribedCategoryIds },
+        visibility: { $ne: 'private' },
+      })
+    }
+
+    const query: Record<string, unknown> = validCandidateIds
+      ? { _id: { $in: validCandidateIds }, $or: accessCriteria }
+      : { $or: accessCriteria }
+
+    const events = await EventModel.find(query).select('_id').lean()
+    return events.map((ev) => String(ev._id))
   },
 
   respondEventInvitation: async (eventId: string, userEmail: string, status: 'accepted' | 'declined') => {

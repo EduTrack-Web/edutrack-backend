@@ -83,3 +83,49 @@ test('allows a direct collaborator to grant another user access', async () => {
   assert.equal(collaborator.permission, 'edit')
   assert.equal(collaborator.id, targetId)
 })
+
+test('merges event-inherited permissions without downgrading direct shares or granting share management', async () => {
+  const service = createNoteSharesService(
+    createRepository({
+      findShare: async () => null,
+      findSharedNoteIds: async () => [],
+      findSharesForUser: async () => [],
+    }),
+    noteRepository,
+    {
+      getHighestPermissionForNote: async () => 'comment',
+      getHighestPermissionsForUser: async () => ({ [noteId]: 'comment' }),
+    },
+  )
+
+  const inheritedAccess = await service.getNoteAccess(collaboratorId, noteId)
+  assert.deepEqual(inheritedAccess?.access, {
+    role: 'comment',
+    canEdit: false,
+    canComment: true,
+    canManageAccess: false,
+    isSharedWithMe: true,
+  })
+  assert.deepEqual(await service.getSharedNoteIds(collaboratorId), [noteId])
+
+  const combinedService = createNoteSharesService(
+    createRepository({
+      findShare: async () => ({ noteId, userId: collaboratorId, permission: 'edit' }),
+      findSharedNoteIds: async () => [noteId],
+      findSharesForUser: async () => [{ noteId, permission: 'edit' }],
+    }),
+    noteRepository,
+    {
+      getHighestPermissionForNote: async () => 'view',
+      getHighestPermissionsForUser: async () => ({ [noteId]: 'view' }),
+    },
+  )
+  const combinedAccess = await combinedService.getNoteAccess(collaboratorId, noteId)
+  assert.deepEqual(combinedAccess?.access, {
+    role: 'edit',
+    canEdit: true,
+    canComment: true,
+    canManageAccess: true,
+    isSharedWithMe: true,
+  })
+})

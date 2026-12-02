@@ -175,6 +175,59 @@ test('searches owned and shared notes and preserves shared access metadata', asy
   assert.equal(notes[0]?.access.isSharedWithMe, true)
 })
 
+test('attaches note owner metadata when loading a shared note', async () => {
+  const realOwnerId = new Types.ObjectId().toString()
+  const viewerId = new Types.ObjectId().toString()
+  const service = createService(createRepository(), createImageCleanup(), createTagAssignments(), {
+    getNoteAccess: async () => ({
+      note: persistedNote({ ownerId: realOwnerId }),
+      access: { role: 'view', canEdit: false, canComment: false, canManageAccess: false, isSharedWithMe: true },
+    }),
+    getUserSummary: async (id) => (
+      id === realOwnerId
+        ? { id: realOwnerId, fullName: 'Nguyễn Văn A', username: 'nguyenvana' }
+        : null
+    ),
+  })
+
+  const detail = await service.getNote(viewerId, noteId)
+  assert.deepEqual(detail.owner, {
+    id: realOwnerId,
+    fullName: 'Nguyễn Văn A',
+    username: 'nguyenvana',
+  })
+})
+
+test('reports pending access request when denied or viewing read-only note', async () => {
+  const realOwnerId = new Types.ObjectId().toString()
+  const requesterId = new Types.ObjectId().toString()
+
+  const deniedService = createService(
+    createRepository({ findActiveNoteById: async () => persistedNote({ ownerId: realOwnerId }) }),
+    createImageCleanup(),
+    createTagAssignments(),
+    {
+      getNoteAccess: async () => null,
+      hasPendingAccessRequest: async () => true,
+    },
+  )
+
+  await assert.rejects(
+    deniedService.getNote(requesterId, noteId),
+    (error: unknown) => error instanceof AppError && error.statusCode === 403 && error.code === 'NOTE_ACCESS_REQUEST_PENDING',
+  )
+
+  const readOnlyService = createService(createRepository(), createImageCleanup(), createTagAssignments(), {
+    getNoteAccess: async () => ({
+      note: persistedNote({ ownerId: realOwnerId }),
+      access: { role: 'view', canEdit: false, canComment: false, canManageAccess: false, isSharedWithMe: true },
+    }),
+    hasPendingAccessRequest: async () => true,
+  })
+  const detail = await readOnlyService.getNote(requesterId, noteId)
+  assert.equal(detail.hasPendingAccessRequest, true)
+})
+
 test('ranks a title that starts with a partial query before content-only matches', () => {
   const titleMatch = persistedNote({ _id: new Types.ObjectId(), title: 'zzzz', plainText: '' })
   const contentMatch = persistedNote({ _id: new Types.ObjectId(), title: 'Khác', plainText: 'Có chữ z trong nội dung' })

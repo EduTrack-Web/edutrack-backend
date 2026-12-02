@@ -22,7 +22,15 @@ import {
   uploadImage,
 } from '@/modules/notes/controllers/notes.controller.js'
 import { uploadNoteImage } from '@/modules/notes/middleware/note-image-upload.js'
-import { createLinkedNote, getLinkedEvents, getLinkedNotes, linkEvent, searchLinkableEvents, unlinkEvent } from '@/modules/notes/controllers/note-event-links.controller.js'
+import {
+  createLinkedNote,
+  getLinkedEvents,
+  getLinkedNotes,
+  linkEvent,
+  searchLinkableEvents,
+  unlinkEvent,
+  updateLinkedEventPermission,
+} from '@/modules/notes/controllers/note-event-links.controller.js'
 import {
   createNoteAccessRequest,
   createNoteComment,
@@ -52,6 +60,7 @@ notesRouter.post('/events/:eventId/linked-notes', requireCsrf, createLinkedNote)
 notesRouter.post('/:noteId/copies', requireCsrf, duplicateNote)
 notesRouter.get('/:noteId/events', getLinkedEvents)
 notesRouter.post('/:noteId/events', requireCsrf, linkEvent)
+notesRouter.patch('/:noteId/events/:eventId', requireCsrf, updateLinkedEventPermission)
 notesRouter.delete('/:noteId/events/:eventId', requireCsrf, unlinkEvent)
 notesRouter.get('/:noteId', getNote)
 notesRouter.patch('/:noteId', requireCsrf, updateNote)
