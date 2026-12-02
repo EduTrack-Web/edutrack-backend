@@ -429,6 +429,7 @@ export const validateCreateEvent = (input: unknown): CreateEventInput => {
     visibility: rawVisibility,
     timeZone: rawTimeZone,
     guests: validatedGuests,
+    sendInviteEmails: data.sendInviteEmails === true,
     checklist: validatedChecklist,
     reminders: validatedReminders,
     recurrence: validatedRecurrence,
@@ -439,6 +440,10 @@ export const validateUpdateEvent = (input: unknown): UpdateEventInput => {
   const errors: Record<string, string> = {}
   const data = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const result: UpdateEventInput = {}
+
+  if ('sendInviteEmails' in data) {
+    result.sendInviteEmails = data.sendInviteEmails === true
+  }
 
   if ('title' in data) {
     const rawTitle = typeof data.title === 'string' ? data.title.trim() : ''
