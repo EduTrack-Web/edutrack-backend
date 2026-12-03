@@ -152,7 +152,7 @@ export const googleCalendarRepository = {
             googleCalendarId: item.id,
             isSelected: false,
             isVisible: true,
-            syncStatus: 'unselected',
+            syncStatus: 'unselected' as const,
           },
         },
         upsert: true,
