@@ -53,6 +53,7 @@ import {
   exportPublicCalendarIcs,
   subscribePublicCalendar,
   unsubscribePublicCalendar,
+  parseNaturalLanguageEvent,
 } from '@/modules/calendar/controllers/calendar.controller.js'
 
 export const calendarRouter = Router()
@@ -108,6 +109,20 @@ const googleWebhookLimiter = rateLimit({
   legacyHeaders: false,
 })
 
+const aiScheduleLimiter = rateLimit({
+  windowMs: 60 * 1_000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_request, response) => {
+    response.status(429).json({
+      success: false,
+      code: 'AI_SCHEDULE_RATE_LIMITED',
+      message: 'Bạn đang dùng tính năng tạo lịch bằng AI quá nhanh. Vui lòng thử lại sau ít phút.',
+    })
+  },
+})
+
 calendarRouter.get('/google/callback', handleGoogleCalendarCallback)
 calendarRouter.post('/google/webhook', googleWebhookLimiter, handleGoogleCalendarWebhook)
 calendarRouter.use(authenticate)
@@ -155,6 +170,12 @@ calendarRouter.get('/categories/:categoryId/export-file', exportCategory)
 calendarRouter.post('/categories/:categoryId/imports', requireCsrf, importCategory)
 
 calendarRouter.post('/guests/resolve', requireCsrf, resolveGuest)
+calendarRouter.post(
+  '/events/parse-natural-language',
+  requireCsrf,
+  aiScheduleLimiter,
+  parseNaturalLanguageEvent,
+)
 calendarRouter.get('/events', getEvents)
 calendarRouter.post('/events', requireCsrf, createEvent)
 calendarRouter.get('/events/:eventId', getEventById)

@@ -5,6 +5,7 @@ import { wakeUpGoogleSyncWorker } from '@/jobs/google-sync-runner.js'
 import { AppError } from '@/shared/errors/app-error.js'
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { calendarService } from '@/modules/calendar/services/calendar.service.js'
+import { aiCalendarParserService } from '@/modules/calendar/services/ai-calendar-parser.service.js'
 import { googleCalendarOAuthService } from '@/modules/calendar/services/google-calendar-oauth.service.js'
 import { googleCalendarSyncService } from '@/modules/calendar/services/google-calendar-sync.service.js'
 import { googleSyncRealtimeHub } from '@/modules/calendar/services/google-sync-realtime.hub.js'
@@ -785,5 +786,18 @@ export const streamGoogleCalendarSyncEvents: RequestHandler = (request, response
   request.on('close', () => {
     clearInterval(heartbeatTimer)
     unsubscribe()
+  })
+}
+
+export const parseNaturalLanguageEvent: RequestHandler = async (request, response) => {
+  const draft = await aiCalendarParserService.parseNaturalLanguage(
+    userIdFrom(response.locals),
+    undefined,
+    request.body,
+  )
+  response.json({
+    success: true,
+    data: { draft },
+    message: 'Đã phân tích lịch trình từ mô tả.',
   })
 }
