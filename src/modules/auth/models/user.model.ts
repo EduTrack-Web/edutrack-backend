@@ -11,6 +11,8 @@ const userSchema = new Schema(
     googleId: { type: String, unique: true, sparse: true, select: false },
     role: { type: String, enum: ['user', 'admin'], default: 'user', required: true },
     userType: { type: String, enum: ['student', 'pupil', 'worker', 'teacher', 'other'], default: 'student' },
+    gender: { type: String, enum: ['male', 'female', 'other'] },
+    dateOfBirth: { type: Date },
     organization: { type: String, trim: true, maxlength: 100 },
     fieldOfStudy: { type: String, trim: true, maxlength: 100 },
     profileCompleted: { type: Boolean, default: false, required: true },

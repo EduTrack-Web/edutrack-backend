@@ -1,4 +1,4 @@
-import type { SafeUser, UserType } from '@/modules/auth/types/auth.types.js'
+import type { SafeUser, UserGender, UserType } from '@/modules/auth/types/auth.types.js'
 
 export interface UpdateProfileDto {
   fullName?: string
@@ -6,6 +6,8 @@ export interface UpdateProfileDto {
   phone?: string
   avatarUrl?: string
   userType?: UserType
+  gender?: UserGender | ''
+  dateOfBirth?: string
   organization?: string
   fieldOfStudy?: string
 }

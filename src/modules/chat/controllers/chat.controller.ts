@@ -24,6 +24,14 @@ export const searchFriendUsers: RequestHandler = async (request, response) => {
   response.json({ success: true, data: { users } })
 }
 
+export const getChatUserProfile: RequestHandler = async (request, response) => {
+  const profile = await chatService.getUserProfile(
+    userIdFrom(response.locals),
+    pathValue(request.params.userId),
+  )
+  response.json({ success: true, data: { profile } })
+}
+
 export const getFriendRequests: RequestHandler = async (_request, response) => {
   const requests = await chatService.getFriendRequests(userIdFrom(response.locals))
   response.json({ success: true, data: { requests } })

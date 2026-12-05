@@ -44,8 +44,14 @@ export const chatReportsService = {
       conversationId = directMessage.conversationId
     }
 
-    if (message.isDeletedByAdmin) {
-      throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Tin nhắn này đã bị quản trị viên gỡ bỏ.')
+    if (message.isDeletedByAdmin || message.isRecalled) {
+      throw new AppError(
+        409,
+        'MESSAGE_ALREADY_REMOVED',
+        message.isRecalled
+          ? 'Tin nhắn này đã được người gửi thu hồi.'
+          : 'Tin nhắn này đã bị quản trị viên gỡ bỏ.',
+      )
     }
 
     if (String(message.senderId) === reporterId) {

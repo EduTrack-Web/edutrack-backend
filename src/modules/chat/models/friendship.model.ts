@@ -7,6 +7,8 @@ const friendshipSchema = new Schema(
     requestedById: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     status: { type: String, enum: ['pending', 'accepted'], default: 'pending', required: true },
     acceptedAt: { type: Date },
+    userALastReadAt: { type: Date, default: null },
+    userBLastReadAt: { type: Date, default: null },
   },
   { timestamps: true },
 )

@@ -1,10 +1,12 @@
-﻿import { AppError } from '@/shared/errors/app-error.js'
+import { AppError } from '@/shared/errors/app-error.js'
 import type { ChangePasswordDto, ProfileSetupDto, UpdateProfileDto } from '@/modules/account/types/account.types.js'
 
 export const USERNAME_REGEX = /^[a-z0-9_-]{3,30}$/
 export const VIETNAM_PHONE_REGEX = /^(0[3|5|7|8|9])[0-9]{8}$/
 export const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])\S{8,64}$/
 export const VALID_USER_TYPES = ['student', 'pupil', 'worker', 'teacher', 'other'] as const
+export const VALID_USER_GENDERS = ['male', 'female', 'other'] as const
+const ISO_DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/
 
 export const VIETNAMESE_ACCENT_REGEX = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]/
 
@@ -131,6 +133,51 @@ export const validateUpdateProfile = (body: unknown): UpdateProfileDto => {
         errors.fieldOfStudy = 'Lĩnh vực quan tâm không được vượt quá 100 ký tự.'
       } else {
         sanitized.fieldOfStudy = trimmedField
+      }
+    }
+  }
+
+  // 8. Validate Giới tính (gender)
+  if ('gender' in payload && payload.gender !== undefined && payload.gender !== null) {
+    if (typeof payload.gender !== 'string') {
+      errors.gender = 'Giới tính không hợp lệ.'
+    } else {
+      const trimmedGender = payload.gender.trim()
+      if (trimmedGender === '') {
+        sanitized.gender = ''
+      } else if (!VALID_USER_GENDERS.includes(trimmedGender as typeof VALID_USER_GENDERS[number])) {
+        errors.gender = 'Giới tính không hợp lệ.'
+      } else {
+        sanitized.gender = trimmedGender as typeof VALID_USER_GENDERS[number]
+      }
+    }
+  }
+
+  // 9. Validate Ngày sinh (dateOfBirth)
+  if ('dateOfBirth' in payload && payload.dateOfBirth !== undefined && payload.dateOfBirth !== null) {
+    if (typeof payload.dateOfBirth !== 'string') {
+      errors.dateOfBirth = 'Ngày sinh không hợp lệ.'
+    } else {
+      const trimmedDob = payload.dateOfBirth.trim()
+      if (trimmedDob === '') {
+        sanitized.dateOfBirth = ''
+      } else if (!ISO_DATE_ONLY_REGEX.test(trimmedDob)) {
+        errors.dateOfBirth = 'Ngày sinh không hợp lệ (định dạng YYYY-MM-DD).'
+      } else {
+        const [yearStr, monthStr, dayStr] = trimmedDob.split('-')
+        const year = Number(yearStr)
+        const month = Number(monthStr)
+        const day = Number(dayStr)
+        const parsed = new Date(Date.UTC(year, month - 1, day))
+        const isExactCalendarDate =
+          parsed.getUTCFullYear() === year
+          && parsed.getUTCMonth() === month - 1
+          && parsed.getUTCDate() === day
+        if (!isExactCalendarDate || year < 1900 || parsed.getTime() > Date.now()) {
+          errors.dateOfBirth = 'Ngày sinh không hợp lệ hoặc vượt quá ngày hiện tại.'
+        } else {
+          sanitized.dateOfBirth = trimmedDob
+        }
       }
     }
   }

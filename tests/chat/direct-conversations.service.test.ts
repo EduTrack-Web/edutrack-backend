@@ -7,6 +7,7 @@ import { AppError } from '@/shared/errors/app-error.js'
 import {
   createDirectConversationsService,
   type DirectConversationsRepositoryContract,
+  type DirectConversationsServiceDependencies,
 } from '@/modules/chat/services/direct-conversations.service.js'
 
 const currentUserId = new Types.ObjectId().toString()
@@ -56,8 +57,17 @@ const createRepository = (
   ...overrides,
 })
 
+const createService = (
+  overrides: Partial<DirectConversationsRepositoryContract> = {},
+  deps: DirectConversationsServiceDependencies = {},
+) =>
+  createDirectConversationsService(createRepository(overrides), {
+    getVisibilityByUserIds: async () => new Map(),
+    ...deps,
+  })
+
 test('maps every accepted friendship to one direct conversation', async () => {
-  const service = createDirectConversationsService(createRepository())
+  const service = createService()
 
   const result = await service.getConversations(currentUserId)
 
@@ -70,9 +80,9 @@ test('maps every accepted friendship to one direct conversation', async () => {
 
 test('includes the latest direct message in the conversation summary', async () => {
   const latestMessage = message()
-  const service = createDirectConversationsService(createRepository({
+  const service = createService({
     findLatestMessagesByConversationIds: async () => [latestMessage],
-  }))
+  })
 
   const result = await service.getConversations(currentUserId)
 
@@ -82,9 +92,9 @@ test('includes the latest direct message in the conversation summary', async () 
 })
 
 test('requires the current user to be an accepted participant', async () => {
-  const service = createDirectConversationsService(createRepository({
+  const service = createService({
     findAcceptedConversationById: async () => null,
-  }))
+  })
 
   await assert.rejects(
     service.getMessages(currentUserId, conversationId, undefined),
@@ -95,13 +105,13 @@ test('requires the current user to be an accepted participant', async () => {
 test('loads the page anchored at a selected direct message', async () => {
   const selectedMessage = message()
   let capturedAnchor: { createdAt: Date; id: string } | undefined
-  const service = createDirectConversationsService(createRepository({
+  const service = createService({
     findMessageById: async () => selectedMessage,
     findMessages: async (_conversationId, options) => {
       capturedAnchor = options.anchor
       return [selectedMessage]
     },
-  }))
+  })
 
   const result = await service.getMessages(
     currentUserId,
@@ -116,12 +126,12 @@ test('loads the page anchored at a selected direct message', async () => {
 
 test('creates a direct message and moves the conversation to the latest position', async () => {
   let touchedConversationId = ''
-  const service = createDirectConversationsService(createRepository({
+  const service = createService({
     touchConversation: async (id) => {
       touchedConversationId = id
       return { modifiedCount: 1 }
     },
-  }))
+  })
 
   const result = await service.createMessage(currentUserId, conversationId, {
     content: 'Xin chào',
@@ -136,10 +146,10 @@ test('creates a direct message and moves the conversation to the latest position
 test('returns the existing direct message when a technical retry repeats its client id', async () => {
   const duplicateError = Object.assign(new Error('duplicate'), { code: 11000 })
   const storedMessage = message()
-  const service = createDirectConversationsService(createRepository({
+  const service = createService({
     createMessage: async () => { throw duplicateError },
     findByClientMessageId: async () => storedMessage,
-  }))
+  })
 
   const result = await service.createMessage(currentUserId, conversationId, {
     content: storedMessage.content,
@@ -148,4 +158,108 @@ test('returns the existing direct message when a technical retry repeats its cli
 
   assert.equal(result.created, false)
   assert.equal(result.message.id, String(storedMessage._id))
+})
+
+test('supports reply and one-reaction-per-user toggle in direct conversations while respecting privacy flags', async () => {
+  const target = message()
+  let reactions: Array<{ userId: Types.ObjectId; emoji: '👍' | '❤️' }> = []
+  let recordedSide = ''
+  const service = createService(
+    {
+      findAcceptedConversationsForUser: async () => [{
+        ...conversation(),
+        userBLastReadAt: createdAt,
+      }],
+      countUnreadMessages: async () => [{ conversationId, unreadCount: 3 }],
+      findMessageById: async () => ({ ...target, reactions }),
+      findMessagesByIds: async () => [target],
+      createMessage: async (input) => ({ ...message(), ...input, replyToMessageId: target._id }),
+      setReaction: async (_cid, _mid, actorId, emoji) => {
+        reactions = [{ userId: new Types.ObjectId(actorId), emoji: emoji as '👍' | '❤️' }]
+        return { ...target, reactions }
+      },
+      removeReaction: async () => {
+        reactions = []
+        return { ...target, reactions }
+      },
+      markConversationAsRead: async (_cid, side) => {
+        recordedSide = side
+        return { modifiedCount: 1 }
+      },
+    },
+    {
+      getVisibilityByUserIds: async () => new Map([[friendUserId, {
+        showActivityStatus: false,
+        showReadReceipts: false,
+        emailVisibility: 'friends',
+        phoneVisibility: 'friends',
+        genderVisibility: 'friends',
+        dateOfBirthVisibility: 'friends',
+      }]]),
+    },
+  )
+
+  const summaries = await service.getConversations(currentUserId)
+  assert.equal(summaries[0]?.unreadCount, 3)
+  assert.equal(summaries[0]?.participant.lastActiveAt, undefined)
+  assert.equal(summaries[0]?.participantLastReadAt, undefined)
+
+  const replyResult = await service.createMessage(currentUserId, conversationId, {
+    content: 'Trả lời 1-1',
+    clientMessageId: 'direct_reply_0001',
+    replyToMessageId: String(target._id),
+  })
+  assert.equal(replyResult.message.replyTo?.id, String(target._id))
+
+  const reacted = await service.toggleReaction(currentUserId, conversationId, String(target._id), { emoji: '👍' })
+  assert.deepEqual(reacted.reactions, [{ emoji: '👍', count: 1, userIds: [currentUserId] }])
+
+  const readResult = await service.markAsRead(currentUserId, conversationId)
+  assert.equal(recordedSide, 'A')
+  assert.ok(readResult.readAt)
+})
+
+test('rejects direct recall after 12 hours while allowing delete-for-me on any message', async () => {
+  const ownMsg = { ...message(), senderId: new Types.ObjectId(currentUserId) }
+  const friendMsg = { ...message(), _id: new Types.ObjectId(), senderId: new Types.ObjectId(friendUserId) }
+  let deletedPair = ''
+
+  const expiredOwnService = createService({
+    findMessageById: async () => ownMsg,
+  })
+  await assert.rejects(
+    expiredOwnService.recallMessage(currentUserId, conversationId, String(ownMsg._id)),
+    (error: unknown) => error instanceof AppError && error.code === 'CHAT_MESSAGE_RECALL_EXPIRED',
+  )
+
+  const deleteService = createService({
+    findMessageById: async () => friendMsg,
+    deleteMessageForUser: async (_cid, mid, uid) => {
+      deletedPair = `${mid}:${uid}`
+      return friendMsg
+    },
+  })
+  const deleted = await deleteService.deleteMessageForMe(currentUserId, conversationId, String(friendMsg._id))
+  assert.equal(deleted.messageId, String(friendMsg._id))
+  assert.equal(deletedPair, `${String(friendMsg._id)}:${currentUserId}`)
+})
+
+test('opens self conversation for personal notes and keeps unreadCount at 0', async () => {
+  const selfConversationId = new Types.ObjectId().toString()
+  const selfFriendship = {
+    _id: new Types.ObjectId(selfConversationId),
+    userAId: new Types.ObjectId(currentUserId),
+    userBId: new Types.ObjectId(currentUserId),
+    acceptedAt: createdAt,
+    createdAt,
+    updatedAt: createdAt,
+  }
+  const service = createService({
+    findOrCreateSelfConversation: async () => selfFriendship,
+  })
+  const opened = await service.openSelfConversation(currentUserId)
+  assert.equal(opened.id, selfConversationId)
+  assert.equal(opened.participant.id, currentUserId)
+  assert.equal(opened.unreadCount, 0)
+  assert.equal(opened.participantLastReadAt, undefined)
 })
