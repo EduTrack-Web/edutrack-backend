@@ -7,6 +7,8 @@ import {
   type ChatMessageReactionEmoji,
 } from '@/modules/chat/config/chat.config.js'
 import { directConversationsRepository } from '@/modules/chat/repositories/direct-conversations.repository.js'
+import { chatAttachmentStorageService } from '@/modules/chat/services/chat-attachment-storage.service.js'
+import { chatAttachmentsService } from '@/modules/chat/services/chat-attachments.service.js'
 import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import {
   buildArchiveResponse,
@@ -26,6 +28,7 @@ import {
 import type {
   ChatArchiveResponse,
   ChatConversationLastMessage,
+  ChatMessageAttachment,
   ChatMessageReplyPreview,
   ChatPinnedMessageItem,
   ChatPreferences,
@@ -59,6 +62,7 @@ interface PersistedMessage {
   senderId: unknown
   clientMessageId: string
   content: string
+  attachmentId?: unknown
   replyToMessageId?: unknown
   reactions?: PersistedMessageReaction[]
   isPinned?: boolean
@@ -106,6 +110,7 @@ export interface DirectConversationsRepositoryContract {
     senderId: string
     clientMessageId: string
     content: string
+    attachmentId?: string
     replyToMessageId?: string
   }) => PromiseLike<unknown>
   findByClientMessageId: (
@@ -177,6 +182,17 @@ const toConversationSummary = (
   friendship: PersistedFriendship,
   participant: ChatUserSummary,
   rawParticipant: unknown,
+  lastMessage?: ChatConversationLastMessage,
+): DirectConversationSummary => ({
+  id: String(friendship._id),
+  participant: {
+    ...participant,
+    isOnline: false,
+    ...((rawParticipant as PersistedUser).lastActiveAt || (rawParticipant as PersistedUser).lastLoginAt
+      ? {
+        lastActiveAt: ((rawParticipant as PersistedUser).lastActiveAt
+          ?? (rawParticipant as PersistedUser).lastLoginAt)!.toISOString()
+      }
   options: {
     lastMessage?: ChatConversationLastMessage
     unreadCount?: number
@@ -217,6 +233,12 @@ const toLastMessageSummary = (
   const senderId = String(message.senderId)
   return {
     id: String(message._id),
+    content: message.content || (message.attachmentId ? '[Tệp đính kèm]' : ''),
+    sender: sender ?? {
+      id: senderId,
+      fullName: 'Tài khoản không còn tồn tại',
+      username: 'tai-khoan-da-xoa',
+    },
     content: formatMessageSidebarPreview(message.content),
     sender: sender ?? fallbackChatUserSummary(senderId),
     isOwn: senderId === currentUserId,
@@ -230,6 +252,7 @@ const isDeletedForViewer = (message: PersistedMessage, viewerUserId?: string): b
 const toMessageItem = (
   rawMessage: unknown,
   usersById: ReadonlyMap<string, ChatUserSummary>,
+  attachmentsById: ReadonlyMap<string, ChatMessageAttachment> = new Map(),
   repliesById: ReadonlyMap<string, PersistedMessage>,
   viewerUserId?: string,
 ): DirectChatMessageItem => {
@@ -239,6 +262,8 @@ const toMessageItem = (
   if (!message.createdAt) {
     throw new AppError(500, 'CHAT_MESSAGE_DATA_INVALID', 'Không thể đọc dữ liệu tin nhắn.')
   }
+  const attachmentId = message.attachmentId ? String(message.attachmentId) : ''
+  const attachment = attachmentId ? attachmentsById.get(attachmentId) : undefined
 
   const isRemoved = Boolean(message.isDeletedByAdmin || message.isRecalled)
 
@@ -269,6 +294,7 @@ const toMessageItem = (
     conversationId: String(message.conversationId),
     clientMessageId: message.clientMessageId,
     content: message.content,
+    ...(attachment ? { attachment } : {}),
     ...(message.isDeletedByAdmin ? { isDeletedByAdmin: true } : {}),
     ...(message.isRecalled ? { isRecalled: true } : {}),
     ...(message.recalledAt ? { recalledAt: message.recalledAt.toISOString() } : {}),
@@ -300,6 +326,21 @@ export const createDirectConversationsService = (
     return conversation as PersistedFriendship
   }
 
+  const mapMessages = async (rawMessages: unknown[]): Promise<DirectChatMessageItem[]> => {
+    const senderIds = [...new Set(rawMessages.map((item) => String((item as PersistedMessage).senderId)))]
+    const attachmentIds = rawMessages
+      .map((item) => (item as PersistedMessage).attachmentId)
+      .filter((id): id is NonNullable<typeof id> => Boolean(id))
+      .map((id) => String(id))
+    const [users, attachmentsById] = await Promise.all([
+      repository.findUsersByIds(senderIds),
+      chatAttachmentsService.loadAttachmentMap(attachmentIds),
+    ])
+    const usersById = new Map(users.map((user) => {
+      const summary = toUserSummary(user)
+      return [summary.id, summary] as const
+    }))
+    return rawMessages.map((message) => toMessageItem(message, usersById, attachmentsById))
   const resolveUsersByIds = async (
     userIds: Iterable<string>,
     preloadedUsers?: ReadonlyMap<string, ChatUserSummary>,
@@ -495,6 +536,13 @@ export const createDirectConversationsService = (
       userId: string,
       conversationId: string,
       rawInput: unknown,
+      file?: Express.Multer.File,
+    ): Promise<{ message: DirectChatMessageItem; created: boolean }> {
+      const input: CreateChatMessageInput = validateCreateChatMessage(rawInput, {
+        hasAttachment: Boolean(file),
+      })
+      const validatedFileMeta = file ? chatAttachmentStorageService.validateFile(file) : null
+      await requireConversation(conversationId, userId)
     ): Promise<{ message: DirectChatMessageItem; created: boolean; participantId: string }> {
       const input: CreateChatMessageInput = validateCreateChatMessage(rawInput)
       const friendship = await requireConversation(conversationId, userId)
@@ -502,6 +550,29 @@ export const createDirectConversationsService = (
       if (!sender) {
         throw new AppError(403, 'ACTIVE_ACCOUNT_REQUIRED', 'Tài khoản không thể sử dụng chức năng này.')
       }
+
+      const existing = await repository.findByClientMessageId(conversationId, userId, input.clientMessageId)
+      if (existing) {
+        const senderSummary = toUserSummary(sender)
+        const existingAttachmentId = (existing as PersistedMessage).attachmentId
+        const attachmentsById = existingAttachmentId
+          ? await chatAttachmentsService.loadAttachmentMap([String(existingAttachmentId)])
+          : new Map<string, ChatMessageAttachment>()
+        return {
+          message: toMessageItem(existing, new Map([[senderSummary.id, senderSummary]]), attachmentsById),
+          created: false,
+        }
+      }
+
+      const uploadedAttachment = file && validatedFileMeta
+        ? await chatAttachmentsService.uploadAndPersistAttachment({
+          ownerId: userId,
+          conversationType: 'direct',
+          conversationId,
+          file,
+          meta: validatedFileMeta,
+        })
+        : null
 
       if (input.replyToMessageId) {
         const replyTargetRaw = await repository.findMessageById(conversationId, input.replyToMessageId)
@@ -522,6 +593,7 @@ export const createDirectConversationsService = (
           senderId: userId,
           clientMessageId: input.clientMessageId,
           content: input.content,
+          ...(uploadedAttachment ? { attachmentId: uploadedAttachment.attachment.id } : {}),
           ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
         })
         const activityAt = (rawMessage as PersistedMessage).createdAt ?? new Date()
@@ -530,12 +602,25 @@ export const createDirectConversationsService = (
           repository.markConversationAsRead?.(conversationId, userSideInConversation(friendship, userId), activityAt),
         ])
       } catch (error) {
+        if (uploadedAttachment) {
+          await uploadedAttachment.rollback()
+        }
         if (!isDuplicateKeyError(error)) throw error
         rawMessage = await repository.findByClientMessageId(conversationId, userId, input.clientMessageId)
         if (!rawMessage) throw error
         created = false
       }
 
+      const senderSummary = toUserSummary(sender)
+      const attachmentsById = uploadedAttachment
+        ? new Map([[uploadedAttachment.attachment.id, uploadedAttachment.attachment]])
+        : (rawMessage as PersistedMessage).attachmentId
+          ? await chatAttachmentsService.loadAttachmentMap([
+            String((rawMessage as PersistedMessage).attachmentId),
+          ])
+          : new Map<string, ChatMessageAttachment>()
+      return {
+        message: toMessageItem(rawMessage, new Map([[senderSummary.id, senderSummary]]), attachmentsById),
       const senderSummary = toChatUserSummary(sender)
       const preloadedUsers = new Map([[senderSummary.id, senderSummary]])
       const [messageItem] = await mapMessages([rawMessage], conversationId, preloadedUsers)

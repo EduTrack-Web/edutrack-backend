@@ -127,6 +127,22 @@ export const getSessions: RequestHandler = async (req, res) => {
   })
 }
 
+export const revokeSession: RequestHandler = async (req, res) => {
+  const auth = res.locals.auth as { userId: string } | undefined
+  if (!auth?.userId) {
+    throw new AppError(401, 'AUTHENTICATION_REQUIRED', 'Vui lòng đăng nhập để tiếp tục.')
+  }
+
+  const sessionId = typeof req.params.sessionId === 'string' ? req.params.sessionId : ''
+  const refreshToken = typeof req.cookies?.edutrack_refresh === 'string' ? req.cookies.edutrack_refresh : undefined
+  const result = await accountService.revokeSessionById(auth.userId, sessionId, refreshToken)
+
+  res.status(200).json({
+    success: true,
+    message: result.message,
+  })
+}
+
 export const revokeOtherSessions: RequestHandler = async (req, res) => {
   const auth = res.locals.auth as { userId: string } | undefined
   if (!auth?.userId) {

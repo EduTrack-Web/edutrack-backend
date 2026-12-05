@@ -169,6 +169,7 @@ export const directConversationsRepository = {
     senderId: string
     clientMessageId: string
     content: string
+    attachmentId?: string
     replyToMessageId?: string
   }) => DirectChatMessageModel.create(input),
 
