@@ -118,6 +118,7 @@ export const chatMessagesRepository = {
     senderId: string
     clientMessageId: string
     content: string
+    attachmentId?: string
     poll?: ChatMessagePoll
     replyToMessageId?: string
     mentionUserIds?: string[]

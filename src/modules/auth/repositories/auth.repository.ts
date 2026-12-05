@@ -45,4 +45,20 @@ export const authRepository = {
       : { userId, revokedAt: { $exists: false } }
     return SessionModel.updateMany(filter, { $set: { revokedAt: new Date() } })
   },
+
+  trimExcessActiveSessions: async (userId: string, maxActive: number) => {
+    const excess = await SessionModel.find({
+      userId,
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: new Date() },
+    })
+      .sort({ lastUsedAt: -1, createdAt: -1 })
+      .skip(maxActive)
+      .select('_id')
+      .lean()
+
+    if (excess.length === 0) return
+    const ids = excess.map((item) => item._id)
+    await SessionModel.updateMany({ _id: { $in: ids } }, { $set: { revokedAt: new Date() } })
+  },
 }

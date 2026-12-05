@@ -13,6 +13,7 @@ import {
   getProfile,
   getSessions,
   revokeOtherSessions,
+  revokeSession,
   send2faOtp,
   sendDeleteAccountOtp,
   setupProfile,
@@ -48,6 +49,7 @@ usersRouter.patch('/me/profile-completion', requireCsrf, setupProfile)
 usersRouter.put('/me/password', requireCsrf, changePassword)
 usersRouter.get('/me/sessions', getSessions)
 usersRouter.delete('/me/sessions', requireCsrf, revokeOtherSessions)
+usersRouter.delete('/me/sessions/:sessionId', requireCsrf, revokeSession)
 usersRouter.post('/me/two-factor-challenges', requireCsrf, send2faOtp)
 usersRouter.put('/me/two-factor-authentication', requireCsrf, enable2fa)
 usersRouter.delete('/me/two-factor-authentication', requireCsrf, disable2fa)

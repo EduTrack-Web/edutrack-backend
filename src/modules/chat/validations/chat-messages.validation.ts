@@ -34,7 +34,10 @@ export interface ToggleChatMessageReactionInput {
 const clientMessageIdPattern = /^[A-Za-z0-9_-]+$/u
 const reactionEmojiSet = new Set<string>(CHAT_MESSAGE_REACTION_EMOJIS)
 
-export const validateCreateChatMessage = (rawInput: unknown): CreateChatMessageInput => {
+export const validateCreateChatMessage = (
+  rawInput: unknown,
+  options: { hasAttachment?: boolean } = {},
+): CreateChatMessageInput => {
   const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput)
     ? rawInput as Record<string, unknown>
     : {}
@@ -89,6 +92,8 @@ export const validateCreateChatMessage = (rawInput: unknown): CreateChatMessageI
   const rawContent = typeof input.content === 'string' ? input.content.trim() : ''
   const content = rawContent || (poll ? poll.question : '')
   const contentLength = Array.from(content).length
+  if (!content && !options.hasAttachment) {
+    fieldErrors.content = 'Vui lòng nhập nội dung tin nhắn hoặc đính kèm tệp.'
   if (!content && !poll) {
     fieldErrors.content = 'Vui lòng nhập nội dung tin nhắn.'
   } else if (contentLength > CHAT_MESSAGE_TEXT_MAX_LENGTH) {

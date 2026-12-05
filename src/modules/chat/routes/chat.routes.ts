@@ -75,6 +75,8 @@ import {
 } from '@/modules/chat/controllers/direct-conversations.controller.js'
 import { searchChatMessages } from '@/modules/chat/controllers/chat-search.controller.js'
 import { reportChatMessage } from '@/modules/chat/controllers/chat-reports.controller.js'
+import { getChatAttachment } from '@/modules/chat/controllers/chat-attachments.controller.js'
+import { parseOptionalChatAttachment } from '@/modules/chat/services/chat-attachment-storage.service.js'
 
 export const chatRouter = Router()
 const uploadGroupAvatarMiddleware = multer({
@@ -124,6 +126,7 @@ chatRouter.post('/groups/:groupId/read', requireCsrf, markChatGroupAsRead)
 chatRouter.get('/groups/:groupId/pinned-messages', getChatGroupPinnedMessages)
 chatRouter.get('/groups/:groupId/archive', getChatGroupArchive)
 chatRouter.get('/groups/:groupId/messages', getChatGroupMessages)
+chatRouter.post('/groups/:groupId/messages', requireCsrf, parseOptionalChatAttachment, createChatGroupMessage)
 chatRouter.post('/groups/:groupId/messages', requireCsrf, createChatGroupMessage)
 chatRouter.patch('/groups/:groupId/messages/:messageId', requireCsrf, editChatGroupMessage)
 chatRouter.delete('/groups/:groupId/messages/:messageId', requireCsrf, recallChatGroupMessage)
@@ -146,6 +149,8 @@ chatRouter.post('/direct-conversations/:conversationId/read', requireCsrf, markD
 chatRouter.get('/direct-conversations/:conversationId/pinned-messages', getDirectConversationPinnedMessages)
 chatRouter.get('/direct-conversations/:conversationId/archive', getDirectConversationArchive)
 chatRouter.get('/direct-conversations/:conversationId/messages', getDirectConversationMessages)
+chatRouter.post('/direct-conversations/:conversationId/messages', requireCsrf, parseOptionalChatAttachment, createDirectConversationMessage)
+chatRouter.get('/attachments/:attachmentId', getChatAttachment)
 chatRouter.post('/direct-conversations/:conversationId/messages', requireCsrf, createDirectConversationMessage)
 chatRouter.patch('/direct-conversations/:conversationId/messages/:messageId', requireCsrf, editDirectConversationMessage)
 chatRouter.delete('/direct-conversations/:conversationId/messages/:messageId', requireCsrf, recallDirectConversationMessage)

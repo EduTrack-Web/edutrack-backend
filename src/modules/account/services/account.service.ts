@@ -375,7 +375,7 @@ export const accountService = {
     const sessions = await accountRepository.findActiveSessions(userId)
     const currentHash = currentRefreshToken ? hashToken(currentRefreshToken) : undefined
 
-    return sessions.map((session) => ({
+    const mapped = sessions.map((session) => ({
       id: String(session._id),
       userAgent: session.userAgent || 'Thiết bị không xác định',
       ipAddress: session.ipAddress || 'Không rõ IP',
@@ -383,6 +383,32 @@ export const accountService = {
       createdAt: session.createdAt,
       isCurrent: Boolean(currentHash && session.tokenHash === currentHash),
     }))
+
+    return mapped.sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent))
+  },
+
+  async revokeSessionById(
+    userId: string,
+    sessionId: string,
+    currentRefreshToken?: string,
+  ): Promise<{ message: string }> {
+    const { isValidObjectId } = await import('mongoose')
+    if (!isValidObjectId(sessionId)) {
+      throw new AppError(404, 'SESSION_NOT_FOUND', 'Phiên đăng nhập không tồn tại hoặc đã kết thúc.')
+    }
+
+    const session = await accountRepository.findActiveSessionById(userId, sessionId)
+    if (!session) {
+      throw new AppError(404, 'SESSION_NOT_FOUND', 'Phiên đăng nhập không tồn tại hoặc đã kết thúc.')
+    }
+
+    const currentHash = currentRefreshToken ? hashToken(currentRefreshToken) : undefined
+    if (currentHash && session.tokenHash === currentHash) {
+      throw new AppError(400, 'CANNOT_REVOKE_CURRENT_SESSION', 'Không thể đăng xuất phiên hiện tại từ mục này.')
+    }
+
+    await accountRepository.revokeSessionById(userId, sessionId)
+    return { message: 'Đã đăng xuất khỏi thiết bị đã chọn.' }
   },
 
   async revokeOtherSessions(userId: string, currentRefreshToken?: string): Promise<{ message: string }> {

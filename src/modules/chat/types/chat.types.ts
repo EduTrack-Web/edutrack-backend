@@ -72,11 +72,20 @@ export interface ChatPresenceItem {
   lastActiveAt?: string
 }
 
+export interface ChatMessageAttachment {
+  id: string
+  originalName: string
+  mimeType: string
+  sizeBytes: number
+  kind: 'image' | 'file'
+}
+
 export interface DirectChatMessageItem {
   id: string
   conversationId: string
   clientMessageId: string
   content: string
+  attachment?: ChatMessageAttachment
   isDeletedByAdmin?: boolean
   isRecalled?: boolean
   recalledAt?: string
@@ -257,6 +266,7 @@ export interface ChatMessageItem {
   groupId: string
   clientMessageId: string
   content: string
+  attachment?: ChatMessageAttachment
   poll?: ChatMessagePoll
   isDeletedByAdmin?: boolean
   isRecalled?: boolean
