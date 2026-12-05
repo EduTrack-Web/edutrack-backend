@@ -3,8 +3,17 @@ import { Schema, model, type InferSchemaType } from 'mongoose'
 import {
   CHAT_MESSAGE_CLIENT_ID_MAX_LENGTH,
   CHAT_MESSAGE_CLIENT_ID_MIN_LENGTH,
+  CHAT_MESSAGE_REACTION_EMOJIS,
   CHAT_MESSAGE_TEXT_MAX_LENGTH,
 } from '@/modules/chat/config/chat.config.js'
+
+const directChatMessageReactionSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    emoji: { type: String, enum: CHAT_MESSAGE_REACTION_EMOJIS, required: true },
+  },
+  { _id: false },
+)
 
 const directChatMessageSchema = new Schema(
   {
@@ -24,6 +33,16 @@ const directChatMessageSchema = new Schema(
         message: `Nội dung tin nhắn không được vượt quá ${CHAT_MESSAGE_TEXT_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`,
       },
     },
+    replyToMessageId: { type: Schema.Types.ObjectId, ref: 'DirectChatMessage', default: null },
+    reactions: { type: [directChatMessageReactionSchema], default: [] },
+    isPinned: { type: Boolean, default: false },
+    pinnedById: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    pinnedAt: { type: Date, default: null },
+    isEdited: { type: Boolean, default: false },
+    editedAt: { type: Date, default: null },
+    isRecalled: { type: Boolean, default: false },
+    recalledAt: { type: Date, default: null },
+    deletedForUserIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     isDeletedByAdmin: { type: Boolean, default: false },
     deletedByAdminAt: { type: Date },
   },
@@ -31,6 +50,7 @@ const directChatMessageSchema = new Schema(
 )
 
 directChatMessageSchema.index({ conversationId: 1, createdAt: -1, _id: -1 })
+directChatMessageSchema.index({ conversationId: 1, isPinned: 1, pinnedAt: -1 })
 directChatMessageSchema.index(
   { conversationId: 1, senderId: 1, clientMessageId: 1 },
   { unique: true },

@@ -1,6 +1,7 @@
 export type UserRole = 'user' | 'admin'
 export type UserStatus = 'pending' | 'active' | 'locked'
 export type UserType = 'student' | 'pupil' | 'worker' | 'teacher' | 'other'
+export type UserGender = 'male' | 'female' | 'other'
 export type OtpPurpose = 'registration' | 'password-reset' | 'login-2fa' | 'toggle-2fa' | 'delete-account'
 
 export interface SafeUser {
@@ -11,6 +12,8 @@ export interface SafeUser {
   avatarUrl?: string
   phone?: string
   userType?: UserType
+  gender?: UserGender
+  dateOfBirth?: string
   organization?: string
   fieldOfStudy?: string
   profileCompleted: boolean

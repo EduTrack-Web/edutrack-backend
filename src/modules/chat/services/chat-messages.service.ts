@@ -1,26 +1,60 @@
-import { Buffer } from 'node:buffer'
-
 import { isValidObjectId } from 'mongoose'
 
 import { AppError } from '@/shared/errors/app-error.js'
-import { CHAT_MESSAGE_PAGE_SIZE } from '@/modules/chat/config/chat.config.js'
+import {
+  CHAT_GROUP_PERMISSIONS,
+  CHAT_MESSAGE_PAGE_SIZE,
+  CHAT_MESSAGE_RECALL_WINDOW_MS,
+  type ChatGroupRole,
+  type ChatMessageReactionEmoji,
+} from '@/modules/chat/config/chat.config.js'
 import { chatMessagesRepository } from '@/modules/chat/repositories/chat-messages.repository.js'
+import {
+  createCursor,
+  fallbackChatUserSummary,
+  findUserReaction,
+  formatMessageSidebarPreview,
+  isDuplicateKeyError,
+  parseAnchor,
+  parseCursor,
+  toChatUserSummary,
+  toPinnedMessageItem,
+  toReactionSummaries,
+  truncateMessagePreview,
+  buildArchiveResponse,
+  type MessageCursor,
+  type PersistedMessageReaction,
+} from '@/modules/chat/services/chat-message-helpers.js'
 import type {
+  ChatArchiveResponse,
   ChatMessageItem,
   ChatMessagePage,
+  ChatMessagePoll,
+  ChatMessagePollUpdatedEvent,
+  ChatMessageReactionUpdatedEvent,
+  ChatMessageReplyPreview,
+  ChatPinnedMessageItem,
   ChatUserSummary,
 } from '@/modules/chat/types/chat.types.js'
 import {
   validateCreateChatMessage,
+  validatePollVoteInput,
+  validateToggleChatMessageReaction,
+  validateUpdateChatMessage,
   type CreateChatMessageInput,
 } from '@/modules/chat/validations/chat-messages.validation.js'
+import { notificationService } from '@/modules/notifications/services/notification.service.js'
+import type { CreateNotificationInput } from '@/modules/notifications/types/notification.types.js'
 
 interface PersistedGroup {
   _id: unknown
+  name?: string
   historyVisibility: 'from_join' | 'all'
 }
 
 interface PersistedMembership {
+  userId?: unknown
+  role?: ChatGroupRole
   joinedAt: Date
 }
 
@@ -30,43 +64,93 @@ interface PersistedMessage {
   senderId: unknown
   clientMessageId: string
   content: string
+  poll?: {
+    question: string
+    allowsMultiple: boolean
+    isClosed: boolean
+    options: Array<{ id: string; text: string; voterIds: unknown[] }>
+  } | null
+  replyToMessageId?: unknown
+  mentionUserIds?: unknown[]
+  reactions?: PersistedMessageReaction[]
+  isPinned?: boolean
+  pinnedById?: unknown
+  pinnedAt?: Date | null
+  isEdited?: boolean
+  editedAt?: Date | null
+  isRecalled?: boolean
+  recalledAt?: Date | null
+  deletedForUserIds?: unknown[]
+  isDeletedByAdmin?: boolean
   createdAt?: Date
-}
-
-interface PersistedUser {
-  _id: unknown
-  fullName: string
-  username: string
-  avatarUrl?: string | null
-}
-
-interface MessageCursor {
-  createdAt: Date
-  id: string
 }
 
 export interface ChatMessagesRepositoryContract {
   findActiveGroupById: (groupId: string) => PromiseLike<unknown | null>
   findMembership: (groupId: string, userId: string) => PromiseLike<unknown | null>
+  findActiveMembershipsByUserIds: (groupId: string, userIds: readonly string[]) => PromiseLike<unknown[]>
+  findGroupMemberUserIds?: (groupId: string) => PromiseLike<string[]>
+  markSenderReadAt?: (groupId: string, userId: string, readAt: Date) => PromiseLike<unknown>
   findActiveUserById: (userId: string) => PromiseLike<unknown | null>
+  findActiveUsersByIds: (userIds: readonly string[]) => PromiseLike<unknown[]>
   findUsersByIds: (userIds: readonly string[]) => PromiseLike<unknown[]>
   findMessages: (
     groupId: string,
-    options: { visibleAfter?: Date; cursor?: MessageCursor; anchor?: MessageCursor; limit: number },
+    options: {
+      viewerUserId?: string
+      visibleAfter?: Date
+      cursor?: MessageCursor
+      anchor?: MessageCursor
+      limit: number
+    },
   ) => PromiseLike<unknown[]>
   findMessageById: (groupId: string, messageId: string, visibleAfter?: Date) => PromiseLike<unknown | null>
+  findMessagesByIds: (groupId: string, messageIds: readonly string[]) => PromiseLike<unknown[]>
   createMessage: (input: {
     groupId: string
     senderId: string
     clientMessageId: string
     content: string
+    poll?: ChatMessagePoll
+    replyToMessageId?: string
+    mentionUserIds?: string[]
   }) => PromiseLike<unknown>
   findByClientMessageId: (
     groupId: string,
     senderId: string,
     clientMessageId: string,
   ) => PromiseLike<unknown | null>
+  updateMessageContent?: (
+    groupId: string,
+    messageId: string,
+    content: string,
+    editedAt: Date,
+  ) => PromiseLike<unknown | null>
+  recallMessage?: (groupId: string, messageId: string, recalledAt: Date) => PromiseLike<unknown | null>
+  deleteMessageForUser?: (groupId: string, messageId: string, userId: string) => PromiseLike<unknown | null>
+  savePoll?: (groupId: string, messageId: string, poll: ChatMessagePoll) => PromiseLike<unknown | null>
+  findPinnedMessages?: (groupId: string, visibleAfter?: Date, viewerUserId?: string) => PromiseLike<unknown[]>
+  pinMessage?: (
+    groupId: string,
+    messageId: string,
+    userId: string,
+    pinnedAt: Date,
+  ) => PromiseLike<unknown | null>
+  unpinMessage?: (groupId: string, messageId: string) => PromiseLike<unknown | null>
+  findArchiveSourceMessages?: (groupId: string, visibleAfter?: Date, viewerUserId?: string) => PromiseLike<unknown[]>
+  removeReaction: (groupId: string, messageId: string, userId: string) => PromiseLike<unknown | null>
+  setReaction: (
+    groupId: string,
+    messageId: string,
+    userId: string,
+    emoji: ChatMessageReactionEmoji,
+  ) => PromiseLike<unknown | null>
   touchGroup: (groupId: string, activityAt: Date) => PromiseLike<unknown>
+}
+
+export interface ChatMessagesServiceDependencies {
+  notifyMentionedUser?: (input: CreateNotificationInput) => Promise<unknown>
+  now?: () => Date
 }
 
 const requireGroupId = (groupId: string): void => {
@@ -75,82 +159,163 @@ const requireGroupId = (groupId: string): void => {
   }
 }
 
-const parseCursor = (rawCursor: unknown): MessageCursor | undefined => {
-  if (rawCursor === undefined || rawCursor === '') return undefined
-  if (typeof rawCursor !== 'string' || rawCursor.length > 512) {
-    throw new AppError(422, 'VALIDATION_ERROR', 'Cursor tin nhắn không hợp lệ.', {
-      cursor: 'Cursor tin nhắn không hợp lệ.',
-    })
-  }
-
-  try {
-    const decoded: unknown = JSON.parse(Buffer.from(rawCursor, 'base64url').toString('utf8'))
-    if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) throw new Error()
-    const candidate = decoded as Record<string, unknown>
-    if (typeof candidate.createdAt !== 'string' || typeof candidate.id !== 'string') throw new Error()
-    const createdAt = new Date(candidate.createdAt)
-    if (Number.isNaN(createdAt.getTime()) || !isValidObjectId(candidate.id)) throw new Error()
-    return { createdAt, id: candidate.id }
-  } catch {
-    throw new AppError(422, 'VALIDATION_ERROR', 'Cursor tin nhắn không hợp lệ.', {
-      cursor: 'Cursor tin nhắn không hợp lệ.',
-    })
+const requireMessageObjectId = (messageId: string): void => {
+  if (!isValidObjectId(messageId)) {
+    throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
   }
 }
 
-const createCursor = (message: PersistedMessage): string => Buffer.from(JSON.stringify({
-  createdAt: message.createdAt?.toISOString(),
-  id: String(message._id),
-})).toString('base64url')
+const isDeletedForViewer = (message: PersistedMessage, viewerUserId?: string): boolean =>
+  Boolean(viewerUserId && (message.deletedForUserIds ?? []).some((id) => String(id) === viewerUserId))
 
-const parseAnchor = (rawAnchor: unknown): string | undefined => {
-  if (rawAnchor === undefined || rawAnchor === '') return undefined
-  if (typeof rawAnchor !== 'string' || !isValidObjectId(rawAnchor)) {
-    throw new AppError(422, 'VALIDATION_ERROR', 'Mốc tin nhắn không hợp lệ.', {
-      anchor: 'Mốc tin nhắn không hợp lệ.',
-    })
-  }
-  return rawAnchor
+const isReplyVisible = (
+  replyTarget: PersistedMessage,
+  visibleAfter?: Date,
+  viewerUserId?: string,
+): boolean => {
+  if (replyTarget.isDeletedByAdmin || replyTarget.isRecalled) return false
+  if (isDeletedForViewer(replyTarget, viewerUserId)) return false
+  if (visibleAfter && (!replyTarget.createdAt || replyTarget.createdAt < visibleAfter)) return false
+  return true
 }
 
-const toUserSummary = (rawUser: unknown): ChatUserSummary => {
-  const user = rawUser as PersistedUser
+const normalizePoll = (rawPoll: PersistedMessage['poll']): ChatMessagePoll | undefined => {
+  if (!rawPoll) return undefined
   return {
-    id: String(user._id),
-    fullName: user.fullName,
-    username: user.username,
-    ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
+    question: rawPoll.question,
+    allowsMultiple: Boolean(rawPoll.allowsMultiple),
+    isClosed: Boolean(rawPoll.isClosed),
+    options: (rawPoll.options ?? []).map((opt) => ({
+      id: opt.id,
+      text: opt.text,
+      voterIds: (opt.voterIds ?? []).map((id) => String(id)),
+    })),
   }
 }
 
 const toMessageItem = (
   rawMessage: unknown,
   usersById: ReadonlyMap<string, ChatUserSummary>,
+  repliesById: ReadonlyMap<string, PersistedMessage>,
+  visibleAfter?: Date,
+  viewerUserId?: string,
 ): ChatMessageItem => {
   const message = rawMessage as PersistedMessage
   const senderId = String(message.senderId)
-  const sender = usersById.get(senderId) ?? {
-    id: senderId,
-    fullName: 'Tài khoản không còn tồn tại',
-    username: 'tai-khoan-da-xoa',
-  }
+  const sender = usersById.get(senderId) ?? fallbackChatUserSummary(senderId)
   if (!message.createdAt) {
     throw new AppError(500, 'CHAT_MESSAGE_DATA_INVALID', 'Không thể đọc dữ liệu tin nhắn.')
   }
+
+  const isRemoved = Boolean(message.isDeletedByAdmin || message.isRecalled)
+
+  let replyTo: ChatMessageReplyPreview | undefined
+  if (!isRemoved && message.replyToMessageId) {
+    const replyId = String(message.replyToMessageId)
+    const replyTarget = repliesById.get(replyId)
+    if (!replyTarget || !isReplyVisible(replyTarget, visibleAfter, viewerUserId)) {
+      replyTo = { id: replyId, isUnavailable: true }
+    } else {
+      const replySenderId = String(replyTarget.senderId)
+      replyTo = {
+        id: replyId,
+        sender: usersById.get(replySenderId) ?? fallbackChatUserSummary(replySenderId),
+        contentPreview: formatMessageSidebarPreview(
+          replyTarget.content,
+          normalizePoll(replyTarget.poll),
+        ),
+        isUnavailable: false,
+      }
+    }
+  }
+
+  const mentions = !isRemoved
+    ? (message.mentionUserIds ?? []).reduce<ChatUserSummary[]>((acc, rawMentionId) => {
+      const mentionId = String(rawMentionId)
+      if (!acc.some((item) => item.id === mentionId)) {
+        acc.push(usersById.get(mentionId) ?? fallbackChatUserSummary(mentionId))
+      }
+      return acc
+    }, [])
+    : []
+
+  const reactions = isRemoved ? [] : toReactionSummaries(message.reactions)
+  const poll = isRemoved ? undefined : normalizePoll(message.poll)
+  const pinnedBy = !isRemoved && message.isPinned && message.pinnedById
+    ? (usersById.get(String(message.pinnedById)) ?? fallbackChatUserSummary(String(message.pinnedById)))
+    : undefined
+
   return {
     id: String(message._id),
     groupId: String(message.groupId),
     clientMessageId: message.clientMessageId,
     content: message.content,
+    ...(poll ? { poll } : {}),
+    ...(message.isDeletedByAdmin ? { isDeletedByAdmin: true } : {}),
+    ...(message.isRecalled ? { isRecalled: true } : {}),
+    ...(message.recalledAt ? { recalledAt: message.recalledAt.toISOString() } : {}),
+    ...(message.isEdited ? { isEdited: true } : {}),
+    ...(message.editedAt ? { editedAt: message.editedAt.toISOString() } : {}),
+    ...(message.isPinned && !isRemoved ? { isPinned: true } : {}),
+    ...(message.pinnedAt && !isRemoved ? { pinnedAt: message.pinnedAt.toISOString() } : {}),
+    ...(pinnedBy ? { pinnedBy } : {}),
+    ...(replyTo ? { replyTo } : {}),
+    ...(mentions.length > 0 ? { mentions } : {}),
+    ...(reactions.length > 0 ? { reactions } : {}),
     sender,
     createdAt: message.createdAt.toISOString(),
   }
 }
 
-const isDuplicateKeyError = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 11000
+export const createChatMessagesService = (
+  repository: ChatMessagesRepositoryContract,
+  dependencies: ChatMessagesServiceDependencies = {},
+) => {
+  const notifyMentionedUser = dependencies.notifyMentionedUser ?? notificationService.createNotification
+  const now = dependencies.now ?? (() => new Date())
 
-export const createChatMessagesService = (repository: ChatMessagesRepositoryContract) => {
+  const notifyGroupPinChange = async (
+    group: PersistedGroup,
+    groupId: string,
+    messageId: string,
+    actor: ChatUserSummary,
+    isPinned: boolean,
+    previewText: string,
+  ): Promise<void> => {
+    try {
+      const memberIds = repository.findGroupMemberUserIds
+        ? await repository.findGroupMemberUserIds(groupId)
+        : []
+      const recipientIds = [...new Set(memberIds)].filter((id) => id !== actor.id)
+      if (recipientIds.length === 0) return
+
+      const groupName = group.name?.trim() || 'nhóm trò chuyện'
+      const actionLabel = isPinned ? 'đã ghim một tin nhắn' : 'đã bỏ ghim một tin nhắn'
+      const preview = truncateMessagePreview(previewText) || actionLabel
+
+      await Promise.allSettled(
+        recipientIds.map((recipientId) =>
+          notifyMentionedUser({
+            userId: recipientId,
+            type: 'system',
+            title: `${actor.fullName} ${actionLabel} trong ${groupName}`,
+            message: preview,
+            link: `/chat/groups/${groupId}?message=${messageId}`,
+            metadata: {
+              groupId,
+              groupName,
+              messageId,
+              actorId: actor.id,
+              isPinned,
+            },
+          }),
+        ),
+      )
+    } catch {
+      // Non-fatal: notification errors must not roll back pin state changes.
+    }
+  }
+
   const requireMembership = async (groupId: string, userId: string) => {
     requireGroupId(groupId)
     const [group, membership] = await Promise.all([
@@ -159,19 +324,62 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
     ])
     if (!group) throw new AppError(404, 'CHAT_GROUP_NOT_FOUND', 'Không tìm thấy nhóm trò chuyện.')
     if (!membership) {
-      throw new AppError(403, 'CHAT_GROUP_MEMBERSHIP_REQUIRED', 'Chỉ thành viên mới có thể truy cập nội dung nhóm.')
+      throw new AppError(403, 'CHAT_GROUP_MEMBERSHIP_REQUIRED', 'Bạn không còn quyền truy cập nhóm này.')
     }
     return { group: group as PersistedGroup, membership: membership as PersistedMembership }
   }
 
-  const mapMessages = async (rawMessages: unknown[]): Promise<ChatMessageItem[]> => {
-    const senderIds = [...new Set(rawMessages.map((rawMessage) => String((rawMessage as PersistedMessage).senderId)))]
-    const users = await repository.findUsersByIds(senderIds)
-    const usersById = new Map(users.map((user) => {
-      const summary = toUserSummary(user)
-      return [summary.id, summary] as const
-    }))
-    return rawMessages.map((message) => toMessageItem(message, usersById))
+  const resolveUsersByIds = async (
+    userIds: Iterable<string>,
+    preloadedUsers?: ReadonlyMap<string, ChatUserSummary>,
+  ): Promise<Map<string, ChatUserSummary>> => {
+    const missingUserIds = [...new Set(userIds)].filter((id) => Boolean(id) && !preloadedUsers?.has(id))
+    const users = missingUserIds.length > 0 ? await repository.findUsersByIds(missingUserIds) : []
+    const usersById = new Map<string, ChatUserSummary>(preloadedUsers)
+    for (const user of users) {
+      const summary = toChatUserSummary(user)
+      usersById.set(summary.id, summary)
+    }
+    return usersById
+  }
+
+  const mapMessages = async (
+    rawMessages: unknown[],
+    groupId: string,
+    visibleAfter?: Date,
+    preloadedUsers?: ReadonlyMap<string, ChatUserSummary>,
+    viewerUserId?: string,
+  ): Promise<ChatMessageItem[]> => {
+    const messages = rawMessages as PersistedMessage[]
+    const replyIds = [...new Set(
+      messages
+        .map((message) => (message.replyToMessageId ? String(message.replyToMessageId) : ''))
+        .filter(Boolean),
+    )]
+    const rawReplies = replyIds.length > 0
+      ? await repository.findMessagesByIds(groupId, replyIds)
+      : []
+    const repliesById = new Map(
+      (rawReplies as PersistedMessage[]).map((reply) => [String(reply._id), reply] as const),
+    )
+
+    const userIds = new Set<string>()
+    for (const message of messages) {
+      userIds.add(String(message.senderId))
+      if (message.pinnedById) userIds.add(String(message.pinnedById))
+      for (const mentionId of message.mentionUserIds ?? []) {
+        userIds.add(String(mentionId))
+      }
+      if (message.replyToMessageId) {
+        const replyTarget = repliesById.get(String(message.replyToMessageId))
+        if (replyTarget && isReplyVisible(replyTarget, visibleAfter, viewerUserId)) {
+          userIds.add(String(replyTarget.senderId))
+        }
+      }
+    }
+
+    const usersById = await resolveUsersByIds(userIds, preloadedUsers)
+    return messages.map((message) => toMessageItem(message, usersById, repliesById, visibleAfter, viewerUserId))
   }
 
   return {
@@ -196,12 +404,13 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
       if (anchorId) {
         const rawMessage = await repository.findMessageById(groupId, anchorId, visibleAfter)
         const message = rawMessage as PersistedMessage | null
-        if (!message?.createdAt) {
+        if (!message?.createdAt || isDeletedForViewer(message, userId)) {
           throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
         }
         anchor = { createdAt: message.createdAt, id: String(message._id) }
       }
       const rawMessages = await repository.findMessages(groupId, {
+        viewerUserId: userId,
         ...(visibleAfter ? { visibleAfter } : {}),
         ...(cursor ? { cursor } : {}),
         ...(anchor ? { anchor } : {}),
@@ -210,7 +419,7 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
       const hasMore = rawMessages.length > CHAT_MESSAGE_PAGE_SIZE
       const page = rawMessages.slice(0, CHAT_MESSAGE_PAGE_SIZE) as PersistedMessage[]
       const nextCursor = hasMore && page.length > 0 ? createCursor(page[page.length - 1]!) : null
-      const messages = await mapMessages([...page].reverse())
+      const messages = await mapMessages([...page].reverse(), groupId, visibleAfter, undefined, userId)
       return { messages, nextCursor }
     },
 
@@ -218,12 +427,49 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
       userId: string,
       groupId: string,
       rawInput: unknown,
-    ): Promise<{ message: ChatMessageItem; created: boolean }> {
+    ): Promise<{ message: ChatMessageItem; created: boolean; memberUserIds: string[]; groupName: string }> {
       const input: CreateChatMessageInput = validateCreateChatMessage(rawInput)
-      await requireMembership(groupId, userId)
+      const { group, membership } = await requireMembership(groupId, userId)
       const sender = await repository.findActiveUserById(userId)
       if (!sender) {
         throw new AppError(403, 'ACTIVE_ACCOUNT_REQUIRED', 'Tài khoản không thể sử dụng chức năng này.')
+      }
+
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      if (input.replyToMessageId) {
+        const replyTargetRaw = await repository.findMessageById(groupId, input.replyToMessageId, visibleAfter)
+        const replyTarget = replyTargetRaw as PersistedMessage | null
+        if (!replyTarget) {
+          throw new AppError(404, 'CHAT_REPLY_TARGET_NOT_FOUND', 'Không tìm thấy tin nhắn cần trả lời.')
+        }
+        if (replyTarget.isDeletedByAdmin || replyTarget.isRecalled) {
+          throw new AppError(409, 'CHAT_REPLY_TARGET_REMOVED', 'Không thể trả lời tin nhắn đã bị gỡ.')
+        }
+      }
+
+      const candidateMentionIds = input.mentionUserIds.filter((id) => id !== userId)
+      let validatedMentionUserIds: string[] = []
+      const preloadedUsers = new Map<string, ChatUserSummary>()
+      const senderSummary = toChatUserSummary(sender)
+      preloadedUsers.set(senderSummary.id, senderSummary)
+
+      if (candidateMentionIds.length > 0) {
+        const [memberRows, activeUserRows] = await Promise.all([
+          repository.findActiveMembershipsByUserIds(groupId, candidateMentionIds),
+          repository.findActiveUsersByIds(candidateMentionIds),
+        ])
+        const memberUserIds = new Set(
+          (memberRows as PersistedMembership[]).map((item) => String(item.userId)),
+        )
+        for (const activeUser of activeUserRows) {
+          const summary = toChatUserSummary(activeUser)
+          if (memberUserIds.has(summary.id)) {
+            preloadedUsers.set(summary.id, summary)
+          }
+        }
+        validatedMentionUserIds = candidateMentionIds.filter(
+          (id) => memberUserIds.has(id) && preloadedUsers.has(id),
+        )
       }
 
       let rawMessage: unknown
@@ -234,6 +480,9 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
           senderId: userId,
           clientMessageId: input.clientMessageId,
           content: input.content,
+          ...(input.poll ? { poll: input.poll } : {}),
+          ...(input.replyToMessageId ? { replyToMessageId: input.replyToMessageId } : {}),
+          ...(validatedMentionUserIds.length > 0 ? { mentionUserIds: validatedMentionUserIds } : {}),
         })
       } catch (error) {
         if (!isDuplicateKeyError(error)) throw error
@@ -243,14 +492,349 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
       }
 
       const persistedMessage = rawMessage as PersistedMessage
-      await repository.touchGroup(groupId, persistedMessage.createdAt ?? new Date())
+      const activityAt = persistedMessage.createdAt ?? new Date()
+      await Promise.all([
+        repository.touchGroup(groupId, activityAt),
+        repository.markSenderReadAt?.(groupId, userId, activityAt),
+      ])
 
-      const senderSummary = toUserSummary(sender)
+      const [messageItem] = await mapMessages([rawMessage], groupId, visibleAfter, preloadedUsers)
+      if (!messageItem) {
+        throw new AppError(500, 'CHAT_MESSAGE_DATA_INVALID', 'Không thể đọc dữ liệu tin nhắn.')
+      }
+
+      const memberUserIds = created && repository.findGroupMemberUserIds
+        ? await repository.findGroupMemberUserIds(groupId)
+        : []
+
+      if (created && messageItem.mentions && messageItem.mentions.length > 0) {
+        const groupName = group.name?.trim() || 'nhóm trò chuyện'
+        const preview = truncateMessagePreview(
+          formatMessageSidebarPreview(messageItem.content, messageItem.poll),
+        )
+        await Promise.allSettled(
+          messageItem.mentions.map((mentionedUser) =>
+            notifyMentionedUser({
+              userId: mentionedUser.id,
+              type: 'chat_mention',
+              title: `${senderSummary.fullName} đã nhắc đến bạn trong ${groupName}`,
+              message: preview,
+              link: `/chat/groups/${groupId}?message=${messageItem.id}`,
+              metadata: {
+                priority: 'high',
+                groupId,
+                groupName,
+                messageId: messageItem.id,
+                senderId: userId,
+                senderName: senderSummary.fullName,
+              },
+            }),
+          ),
+        )
+      }
+
       return {
-        message: toMessageItem(rawMessage, new Map([[senderSummary.id, senderSummary]])),
+        message: messageItem,
         created,
+        memberUserIds,
+        groupName: group.name?.trim() || '',
       }
     },
+
+    async editMessage(
+      userId: string,
+      groupId: string,
+      messageId: string,
+      rawInput: unknown,
+    ): Promise<ChatMessageItem> {
+      const { content } = validateUpdateChatMessage(rawInput)
+      const { group, membership } = await requireMembership(groupId, userId)
+      requireMessageObjectId(messageId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const existing = await repository.findMessageById(groupId, messageId, visibleAfter) as PersistedMessage | null
+      if (!existing) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      if (String(existing.senderId) !== userId) {
+        throw new AppError(403, 'CHAT_MESSAGE_EDIT_FORBIDDEN', 'Bạn chỉ có thể chỉnh sửa tin nhắn của chính mình.')
+      }
+      if (existing.isDeletedByAdmin || existing.isRecalled) {
+        throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Không thể chỉnh sửa tin nhắn đã bị gỡ hoặc thu hồi.')
+      }
+      const updated = await repository.updateMessageContent?.(groupId, messageId, content, new Date())
+      if (!updated) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      const [item] = await mapMessages([updated], groupId, visibleAfter)
+      return item!
+    },
+
+    async recallMessage(userId: string, groupId: string, messageId: string): Promise<ChatMessageItem> {
+      const { group, membership } = await requireMembership(groupId, userId)
+      requireMessageObjectId(messageId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const existing = await repository.findMessageById(groupId, messageId, visibleAfter) as PersistedMessage | null
+      if (!existing) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      if (String(existing.senderId) !== userId) {
+        throw new AppError(403, 'CHAT_MESSAGE_RECALL_FORBIDDEN', 'Bạn chỉ có thể thu hồi tin nhắn của chính mình.')
+      }
+      if (existing.isDeletedByAdmin || existing.isRecalled) {
+        throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Tin nhắn này đã được thu hồi hoặc gỡ bỏ trước đó.')
+      }
+      const currentTime = now()
+      if (
+        !existing.createdAt
+        || currentTime.getTime() - existing.createdAt.getTime() > CHAT_MESSAGE_RECALL_WINDOW_MS
+      ) {
+        throw new AppError(
+          400,
+          'CHAT_MESSAGE_RECALL_EXPIRED',
+          'Chỉ có thể thu hồi tin nhắn với mọi người trong vòng 12 giờ kể từ lúc gửi.',
+        )
+      }
+      const updated = await repository.recallMessage?.(groupId, messageId, currentTime)
+      if (!updated) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      const [item] = await mapMessages([updated], groupId, visibleAfter, undefined, userId)
+      return item!
+    },
+
+    async deleteMessageForMe(userId: string, groupId: string, messageId: string): Promise<{ messageId: string }> {
+      const { group, membership } = await requireMembership(groupId, userId)
+      requireMessageObjectId(messageId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const existing = await repository.findMessageById(groupId, messageId, visibleAfter) as PersistedMessage | null
+      if (!existing || existing.isDeletedByAdmin) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      await repository.deleteMessageForUser?.(groupId, messageId, userId)
+      return { messageId }
+    },
+
+    async getPinnedMessages(userId: string, groupId: string): Promise<ChatPinnedMessageItem[]> {
+      const { group, membership } = await requireMembership(groupId, userId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const rows = (await repository.findPinnedMessages?.(groupId, visibleAfter, userId) ?? []) as PersistedMessage[]
+      const userIds = rows.flatMap((item) => [
+        String(item.senderId),
+        ...(item.pinnedById ? [String(item.pinnedById)] : []),
+      ])
+      const usersById = await resolveUsersByIds(userIds)
+      return rows.map((row) => toPinnedMessageItem(row, usersById))
+    },
+
+    async pinMessage(
+      userId: string,
+      groupId: string,
+      messageId: string,
+    ): Promise<{ pinnedMessage: ChatPinnedMessageItem; actor: ChatUserSummary }> {
+      const { group, membership } = await requireMembership(groupId, userId)
+      const role = membership.role ?? 'member'
+      if (!CHAT_GROUP_PERMISSIONS[role].canManagePins) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền thực hiện chức năng này.')
+      }
+      requireMessageObjectId(messageId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const existing = await repository.findMessageById(groupId, messageId, visibleAfter) as PersistedMessage | null
+      if (!existing) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      if (existing.isDeletedByAdmin || existing.isRecalled) {
+        throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Không thể ghim tin nhắn đã bị gỡ hoặc thu hồi.')
+      }
+      if (existing.isPinned) {
+        throw new AppError(409, 'CHAT_MESSAGE_ALREADY_PINNED', 'Tin nhắn đang được ghim.')
+      }
+      const updated = await repository.pinMessage?.(groupId, messageId, userId, new Date()) as PersistedMessage | null
+      if (!updated) {
+        throw new AppError(409, 'CHAT_MESSAGE_ALREADY_PINNED', 'Tin nhắn đang được ghim.')
+      }
+      const usersById = await resolveUsersByIds([String(updated.senderId), userId])
+      const actor = usersById.get(userId) ?? fallbackChatUserSummary(userId)
+      const pinnedMessage = toPinnedMessageItem(updated, usersById)
+      await notifyGroupPinChange(
+        group,
+        groupId,
+        messageId,
+        actor,
+        true,
+        formatMessageSidebarPreview(updated.content, normalizePoll(updated.poll)),
+      )
+      return { pinnedMessage, actor }
+    },
+
+    async unpinMessage(
+      userId: string,
+      groupId: string,
+      messageId: string,
+    ): Promise<{ messageId: string; actor: ChatUserSummary }> {
+      const { group, membership } = await requireMembership(groupId, userId)
+      const role = membership.role ?? 'member'
+      if (!CHAT_GROUP_PERMISSIONS[role].canManagePins) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền thực hiện chức năng này.')
+      }
+      requireMessageObjectId(messageId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const existing = await repository.findMessageById(groupId, messageId, visibleAfter) as PersistedMessage | null
+      if (!existing) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      if (!existing.isPinned) {
+        throw new AppError(409, 'CHAT_MESSAGE_NOT_PINNED', 'Tin nhắn chưa được ghim.')
+      }
+      const updated = await repository.unpinMessage?.(groupId, messageId) as PersistedMessage | null
+      if (!updated) {
+        throw new AppError(409, 'CHAT_MESSAGE_NOT_PINNED', 'Tin nhắn chưa được ghim.')
+      }
+      const usersById = await resolveUsersByIds([userId])
+      const actor = usersById.get(userId) ?? fallbackChatUserSummary(userId)
+      await notifyGroupPinChange(
+        group,
+        groupId,
+        messageId,
+        actor,
+        false,
+        formatMessageSidebarPreview(existing.content, normalizePoll(existing.poll)),
+      )
+      return { messageId, actor }
+    },
+
+    async getArchive(userId: string, groupId: string): Promise<ChatArchiveResponse> {
+      const { group, membership } = await requireMembership(groupId, userId)
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const rows = (await repository.findArchiveSourceMessages?.(groupId, visibleAfter, userId) ?? []) as PersistedMessage[]
+      const usersById = await resolveUsersByIds(rows.map((item) => String(item.senderId)))
+      return buildArchiveResponse(rows, usersById)
+    },
+
+    async toggleReaction(
+      userId: string,
+      groupId: string,
+      messageId: string,
+      rawInput: unknown,
+    ): Promise<ChatMessageReactionUpdatedEvent> {
+      const { emoji } = validateToggleChatMessageReaction(rawInput)
+      const { group, membership } = await requireMembership(groupId, userId)
+      requireMessageObjectId(messageId)
+
+      const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+      const existingRaw = await repository.findMessageById(groupId, messageId, visibleAfter)
+      const existing = existingRaw as PersistedMessage | null
+      if (!existing) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+      if (existing.isDeletedByAdmin || existing.isRecalled) {
+        throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Tin nhắn này đã bị gỡ hoặc thu hồi.')
+      }
+
+      const currentReaction = findUserReaction(existing.reactions, userId)
+      const updatedRaw = currentReaction === emoji
+        ? await repository.removeReaction(groupId, messageId, userId)
+        : await repository.setReaction(groupId, messageId, userId, emoji)
+
+      if (!updatedRaw) {
+        throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+      }
+
+      const updated = updatedRaw as PersistedMessage
+      if (updated.isDeletedByAdmin || updated.isRecalled) {
+        throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Tin nhắn này đã bị gỡ hoặc thu hồi.')
+      }
+
+      return {
+        groupId,
+        messageId,
+        reactions: toReactionSummaries(updated.reactions),
+      }
+    },
+
+    async votePoll(
+      userId: string,
+      groupId: string,
+      messageId: string,
+      rawInput: unknown,
+    ): Promise<ChatMessagePollUpdatedEvent> {
+      const { optionIds } = validatePollVoteInput(rawInput)
+      const { currentPoll } = await requireOpenPoll(userId, groupId, messageId)
+      const validOptionIds = new Set(currentPoll.options.map((opt) => opt.id))
+      if (optionIds.some((id) => !validOptionIds.has(id))) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Lựa chọn bình chọn không hợp lệ.', {
+          optionIds: 'Lựa chọn bình chọn không hợp lệ.',
+        })
+      }
+      if (!currentPoll.allowsMultiple && optionIds.length > 1) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Lựa chọn bình chọn không hợp lệ.', {
+          optionIds: 'Bình chọn này chỉ cho phép chọn một phương án.',
+        })
+      }
+
+      const selectedSet = new Set(optionIds)
+      // ponytail: Whole-poll replacement assumes study-group concurrency; upgrade to positional $pull/$addToSet if needed.
+      const nextPoll: ChatMessagePoll = {
+        ...currentPoll,
+        options: currentPoll.options.map((opt) => {
+          const remaining = opt.voterIds.filter((id) => id !== userId)
+          return {
+            ...opt,
+            voterIds: selectedSet.has(opt.id) ? [...remaining, userId] : remaining,
+          }
+        }),
+      }
+      return persistPollUpdate(groupId, messageId, nextPoll)
+    },
+
+    async closePoll(
+      userId: string,
+      groupId: string,
+      messageId: string,
+    ): Promise<ChatMessagePollUpdatedEvent> {
+      const { membership, existing, currentPoll } = await requireOpenPoll(userId, groupId, messageId)
+      const role = membership.role ?? 'member'
+      if (String(existing.senderId) !== userId && !CHAT_GROUP_PERMISSIONS[role].canManagePins) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền kết thúc cuộc bình chọn này.')
+      }
+      return persistPollUpdate(groupId, messageId, { ...currentPoll, isClosed: true })
+    },
+  }
+
+  async function requireOpenPoll(userId: string, groupId: string, messageId: string) {
+    const { group, membership } = await requireMembership(groupId, userId)
+    requireMessageObjectId(messageId)
+    const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
+    const existing = await repository.findMessageById(groupId, messageId, visibleAfter) as PersistedMessage | null
+    if (!existing) {
+      throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+    }
+    if (existing.isDeletedByAdmin || existing.isRecalled) {
+      throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Tin nhắn này đã bị gỡ hoặc thu hồi.')
+    }
+    const currentPoll = normalizePoll(existing.poll)
+    if (!currentPoll) {
+      throw new AppError(404, 'CHAT_POLL_NOT_FOUND', 'Tin nhắn này không có cuộc bình chọn.')
+    }
+    if (currentPoll.isClosed) {
+      throw new AppError(409, 'CHAT_POLL_CLOSED', 'Cuộc bình chọn đã kết thúc.')
+    }
+    return { membership, existing, currentPoll }
+  }
+
+  async function persistPollUpdate(
+    groupId: string,
+    messageId: string,
+    nextPoll: ChatMessagePoll,
+  ): Promise<ChatMessagePollUpdatedEvent> {
+    const saved = await repository.savePoll?.(groupId, messageId, nextPoll) as PersistedMessage | null
+    if (!saved) {
+      throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')
+    }
+    return {
+      groupId,
+      messageId,
+      poll: normalizePoll(saved.poll) ?? nextPoll,
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from 'express'
+import { MulterError } from 'multer'
 
 import { AppError } from '@/shared/errors/app-error.js'
 
@@ -9,6 +10,18 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
       code: error.code,
       message: error.message,
       ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
+    })
+    return
+  }
+
+  if (error instanceof MulterError) {
+    const message = error.code === 'LIMIT_FILE_SIZE'
+      ? 'Ảnh tải lên tối đa 5MB. Vui lòng chọn ảnh có dung lượng nhỏ hơn.'
+      : 'Tệp tải lên không hợp lệ.'
+    response.status(400).json({
+      success: false,
+      code: error.code === 'LIMIT_FILE_SIZE' ? 'FILE_TOO_LARGE' : 'UPLOAD_ERROR',
+      message,
     })
     return
   }

@@ -77,7 +77,7 @@ test('requires at least two selected users and validates all group fields', asyn
 
   await assert.rejects(
     service.createGroup(ownerId, {
-      name: 'A',
+      name: '   ',
       description: 'x'.repeat(501),
       participantIds: [friendId],
       historyVisibility: 'invalid',
@@ -89,6 +89,13 @@ test('requires at least two selected users and validates all group fields', asyn
       && Boolean(error.fieldErrors?.participantIds)
       && Boolean(error.fieldErrors?.historyVisibility),
   )
+
+  const singleCharGroup = await service.createGroup(ownerId, {
+    name: 'A',
+    description: '',
+    participantIds: [friendId, strangerId],
+  })
+  assert.equal(singleCharGroup.group.role, 'owner')
 })
 
 test('includes the latest sender and message in each group summary', async () => {
@@ -236,4 +243,199 @@ test('removes the new membership if accepting the matching invitation fails', as
 
   await assert.rejects(createService(repository).joinByInvite(strangerId, token))
   assert.equal(removedUserId, strangerId)
+})
+
+test('returns unread message and mention counts per group and marks group read cleanly', async () => {
+  let markedReadFor = ''
+  const repository = createRepository({
+    findMembershipsByUser: async () => [{
+      groupId: new Types.ObjectId(groupId),
+      userId: new Types.ObjectId(ownerId),
+      role: 'owner',
+      joinedAt: now,
+      lastReadAt: now,
+    }],
+    findMembership: async () => ({ groupId, userId: ownerId, role: 'owner', joinedAt: now }),
+    findGroupsByIds: async () => [group({ historyVisibility: 'all' })],
+    findMembersByGroupIds: async () => [{ groupId: new Types.ObjectId(groupId), userId: new Types.ObjectId(ownerId) }],
+    findUnreadStatsByUser: async () => [{ groupId, unreadCount: 4, unreadMentionCount: 2 }],
+    markGroupAsRead: async (_gid, uid) => { markedReadFor = uid; return {} },
+  })
+
+  const service = createService(repository)
+  const groups = await service.getGroups(ownerId)
+  assert.equal(groups[0]?.unreadCount, 4)
+  assert.equal(groups[0]?.unreadMentionCount, 2)
+
+  const read = await service.markAsRead(ownerId, groupId)
+  assert.equal(markedReadFor, ownerId)
+  assert.equal(read.readAt, now.toISOString())
+})
+
+test('prevents group owner from leaving without transferring ownership and updates roles cleanly', async () => {
+  const roleUpdates: Array<{ userId: string; role: string }> = []
+  let removedTarget = ''
+  const repository = createRepository({
+    findMembership: async (_gid, uid) => {
+      if (uid === ownerId) return { groupId, userId: ownerId, role: 'owner', joinedAt: now }
+      if (uid === friendId) return { groupId, userId: friendId, role: 'member', joinedAt: now }
+      return null
+    },
+    findMembersByGroupId: async () => [
+      { groupId, userId: ownerId, role: 'owner', joinedAt: now },
+      { groupId, userId: friendId, role: 'member', joinedAt: now },
+    ],
+    updateMemberRole: async (_gid, uid, role) => {
+      roleUpdates.push({ userId: uid, role })
+      return {}
+    },
+    updateGroup: async () => group(),
+    deleteMember: async (_gid, uid) => { removedTarget = uid; return {} },
+  })
+
+  const service = createService(repository)
+  await assert.rejects(
+    service.leaveGroup(ownerId, groupId),
+    (error: unknown) => error instanceof AppError && error.code === 'GROUP_OWNER_TRANSFER_REQUIRED',
+  )
+
+  await service.updateMemberRole(ownerId, groupId, friendId, { role: 'owner' })
+  assert.deepEqual(roleUpdates, [
+    { userId: ownerId, role: 'manager' },
+    { userId: friendId, role: 'owner' },
+  ])
+
+  await service.leaveGroup(friendId, groupId)
+  assert.equal(removedTarget, friendId)
+})
+
+test('lists, accepts and declines direct group invitations for non-friends', async () => {
+  const invitationId = new Types.ObjectId().toString()
+  let createdMembershipFor = ''
+  let acceptedFor = ''
+  let declinedId = ''
+
+  const repository = createRepository({
+    findPendingInvitationsForInvitee: async () => [{
+      _id: new Types.ObjectId(invitationId),
+      groupId: new Types.ObjectId(groupId),
+      inviteeId: new Types.ObjectId(strangerId),
+      invitedById: new Types.ObjectId(ownerId),
+      createdAt: now,
+    }],
+    findInvitationByIdForInvitee: async (id, uid) => (id === invitationId && uid === strangerId
+      ? {
+        _id: new Types.ObjectId(invitationId),
+        groupId: new Types.ObjectId(groupId),
+        inviteeId: new Types.ObjectId(strangerId),
+        invitedById: new Types.ObjectId(ownerId),
+        createdAt: now,
+      }
+      : null),
+    findGroupsByIds: async () => [group()],
+    findMembersByGroupIds: async () => [{ groupId: new Types.ObjectId(groupId), userId: new Types.ObjectId(ownerId) }],
+    findMembersByGroupId: async () => [
+      { groupId: new Types.ObjectId(groupId), userId: new Types.ObjectId(ownerId) },
+      { groupId: new Types.ObjectId(groupId), userId: new Types.ObjectId(strangerId) },
+    ],
+    createMember: async (input) => { createdMembershipFor = input.userId; return input },
+    acceptInvitation: async (_gid, inviteeId) => { acceptedFor = inviteeId; return {} },
+    declineInvitation: async (id) => { declinedId = id; return {} },
+  })
+
+  const service = createService(repository)
+  const list = await service.getMyInvitations(strangerId)
+  assert.equal(list.length, 1)
+  assert.equal(list[0]?.id, invitationId)
+  assert.equal(list[0]?.group.id, groupId)
+  assert.equal(list[0]?.invitedBy.id, ownerId)
+
+  const joined = await service.acceptInvitationById(strangerId, invitationId)
+  assert.equal(createdMembershipFor, strangerId)
+  assert.equal(acceptedFor, strangerId)
+  assert.equal(joined.id, groupId)
+
+  await service.declineInvitationById(strangerId, invitationId)
+  assert.equal(declinedId, invitationId)
+})
+
+test('regular members can see pending invitations but only managers/owners see join requests', async () => {
+  const invitationId = new Types.ObjectId().toString()
+  const requestId = new Types.ObjectId().toString()
+  const repository = createRepository({
+    findGroupById: async () => ({
+      ...group(),
+      requireJoinApproval: true,
+      joinQuestions: ['Bạn thuộc lớp nào?'],
+    }),
+    findMembership: async (_gid, uid) => ({
+      groupId,
+      userId: uid,
+      role: uid === ownerId ? 'owner' : 'member',
+      joinedAt: now,
+    }),
+    findMembersByGroupId: async () => [
+      { groupId, userId: ownerId, role: 'owner', joinedAt: now },
+      { groupId, userId: friendId, role: 'member', joinedAt: now },
+    ],
+    findPendingInvitationsByGroupId: async () => [
+      { _id: invitationId, groupId, inviteeId: strangerId, createdAt: now },
+    ],
+    findPendingJoinRequestsByGroupId: async () => [
+      {
+        _id: requestId,
+        groupId,
+        userId: strangerId,
+        answers: [{ question: 'Bạn thuộc lớp nào?', answer: 'KTPM2022' }],
+        createdAt: now,
+      },
+    ],
+  })
+
+  const service = createService(repository)
+  const memberView = await service.getGroup(friendId, groupId)
+  assert.equal(memberView.invitations.length, 1)
+  assert.equal(memberView.invitations[0]?.user.id, strangerId)
+  assert.equal(memberView.joinRequests.length, 0)
+
+  const ownerView = await service.getGroup(ownerId, groupId)
+  assert.equal(ownerView.invitations.length, 1)
+  assert.equal(ownerView.joinRequests.length, 1)
+  assert.equal(ownerView.joinRequests[0]?.answers[0]?.answer, 'KTPM2022')
+})
+
+test('joinByInvite requires answers and creates pending join request when requireJoinApproval is enabled', async () => {
+  let createdRequest: { groupId: string; userId: string; answers: Array<{ question: string; answer: string }> } | null = null
+  const repository = createRepository({
+    findGroupById: async () => ({
+      ...group(),
+      requireJoinApproval: true,
+      joinQuestions: ['Mã số sinh viên của bạn?'],
+    }),
+    findInviteLinkByTokenHash: async () => ({
+      groupId,
+      expiresAt: new Date(now.getTime() + 60_000),
+      revokedAt: null,
+    }),
+    createJoinRequest: async (input) => {
+      createdRequest = input
+      return input
+    },
+  })
+
+  const service = createService(repository)
+  await assert.rejects(
+    service.joinByInvite(strangerId, token, { answers: [] }),
+    (error: unknown) => error instanceof AppError && error.code === 'VALIDATION_ERROR',
+  )
+
+  const pendingResult = await service.joinByInvite(strangerId, token, {
+    answers: [{ question: 'Mã số sinh viên của bạn?', answer: '22110001' }],
+  })
+  assert.equal(pendingResult.pendingApproval, true)
+  assert.deepEqual(createdRequest, {
+    groupId,
+    userId: strangerId,
+    answers: [{ question: 'Mã số sinh viên của bạn?', answer: '22110001' }],
+  })
 })

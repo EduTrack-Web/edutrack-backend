@@ -6,6 +6,7 @@ export type NotificationType =
   | 'calendar_shared'
   | 'event_join_request'
   | 'event_join_response'
+  | 'chat_mention'
   | 'system'
 
 export interface NotificationResponse {

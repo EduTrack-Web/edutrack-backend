@@ -3,6 +3,7 @@ import { Types } from 'mongoose'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { ChatGroupInviteLinkModel } from '@/modules/chat/models/chat-group-invite-link.model.js'
 import { ChatGroupInvitationModel } from '@/modules/chat/models/chat-group-invitation.model.js'
+import { ChatGroupJoinRequestModel } from '@/modules/chat/models/chat-group-join-request.model.js'
 import { ChatGroupMemberModel } from '@/modules/chat/models/chat-group-member.model.js'
 import { ChatGroupModel } from '@/modules/chat/models/chat-group.model.js'
 import { ChatMessageModel } from '@/modules/chat/models/chat-message.model.js'
@@ -50,11 +51,25 @@ export const chatGroupsRepository = {
     joinedAt: Date
   }>) => ChatGroupMemberModel.insertMany(members),
 
-  insertInvitations: (invitations: Array<{
+  insertInvitations: async (invitations: Array<{
     groupId: string
     inviteeId: string
     invitedById: string
-  }>) => invitations.length > 0 ? ChatGroupInvitationModel.insertMany(invitations) : Promise.resolve([]),
+  }>) => {
+    if (invitations.length === 0) return []
+    return Promise.all(
+      invitations.map((item) =>
+        ChatGroupInvitationModel.findOneAndUpdate(
+          { groupId: item.groupId, inviteeId: item.inviteeId },
+          {
+            $set: { invitedById: item.invitedById, status: 'pending' },
+            $unset: { acceptedAt: '' },
+          },
+          { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+        ).lean(),
+      ),
+    )
+  },
 
   createInviteLink: (input: {
     groupId: string
@@ -73,6 +88,7 @@ export const chatGroupsRepository = {
     await Promise.all([
       ChatGroupInviteLinkModel.deleteMany({ groupId }),
       ChatGroupInvitationModel.deleteMany({ groupId }),
+      ChatGroupJoinRequestModel.deleteMany({ groupId }),
       ChatGroupMemberModel.deleteMany({ groupId }),
       ChatGroupModel.deleteOne({ _id: groupId }),
     ])
@@ -84,10 +100,16 @@ export const chatGroupsRepository = {
   findGroupsByIds: (groupIds: readonly string[]) =>
     ChatGroupModel.find({ _id: { $in: groupIds }, status: 'active' }).lean(),
 
-  findLatestMessagesByGroupIds: (groupIds: readonly string[]) => {
+  findLatestMessagesByGroupIds: (groupIds: readonly string[], viewerUserId?: string) => {
     if (groupIds.length === 0) return Promise.resolve([])
     return ChatMessageModel.aggregate([
-      { $match: { groupId: { $in: groupIds.map((id) => new Types.ObjectId(id)) } } },
+      {
+        $match: {
+          groupId: { $in: groupIds.map((id) => new Types.ObjectId(id)) },
+          isDeletedByAdmin: { $ne: true },
+          ...(viewerUserId ? { deletedForUserIds: { $ne: new Types.ObjectId(viewerUserId) } } : {}),
+        },
+      },
       { $sort: { createdAt: -1 as const, _id: -1 as const } },
       { $group: { _id: '$groupId', message: { $first: '$$ROOT' } } },
       { $replaceRoot: { newRoot: '$message' } },
@@ -99,6 +121,57 @@ export const chatGroupsRepository = {
 
   findPendingInvitationsByGroupIds: (groupIds: readonly string[]) =>
     ChatGroupInvitationModel.find({ groupId: { $in: groupIds }, status: 'pending' }).lean(),
+
+  findUnreadStatsByUser: async (
+    access: Array<{ groupId: string; userId: string; after: Date }>,
+  ): Promise<Array<{ groupId: string; unreadCount: number; unreadMentionCount: number }>> => {
+    if (access.length === 0) return []
+    const userObjectId = new Types.ObjectId(access[0]!.userId)
+    const rows = await ChatMessageModel.aggregate<{
+      _id: Types.ObjectId
+      unreadCount: number
+      unreadMentionCount: number
+    }>([
+      {
+        $match: {
+          senderId: { $ne: userObjectId },
+          deletedForUserIds: { $ne: userObjectId },
+          isDeletedByAdmin: { $ne: true },
+          $or: access.map((entry) => ({
+            groupId: new Types.ObjectId(entry.groupId),
+            createdAt: { $gt: entry.after },
+          })),
+        },
+      },
+      {
+        $group: {
+          _id: '$groupId',
+          unreadCount: { $sum: 1 },
+          unreadMentionCount: {
+            $sum: {
+              $cond: [
+                { $in: [userObjectId, { $ifNull: ['$mentionUserIds', []] }] },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ])
+    return rows.map((row) => ({
+      groupId: String(row._id),
+      unreadCount: row.unreadCount,
+      unreadMentionCount: row.unreadMentionCount,
+    }))
+  },
+
+  markGroupAsRead: (groupId: string, userId: string, readAt: Date) =>
+    ChatGroupMemberModel.updateOne(
+      { groupId, userId },
+      { $max: { lastReadAt: readAt } },
+      { timestamps: false },
+    ),
 
   findGroupById: (groupId: string) => ChatGroupModel.findOne({ _id: groupId, status: 'active' }).lean(),
 
@@ -114,10 +187,75 @@ export const chatGroupsRepository = {
   findPendingInvitation: (groupId: string, inviteeId: string) =>
     ChatGroupInvitationModel.findOne({ groupId, inviteeId, status: 'pending' }).lean(),
 
+  findPendingInvitationsForInvitee: (inviteeId: string) =>
+    ChatGroupInvitationModel.find({ inviteeId, status: 'pending' }).sort({ createdAt: -1 }).lean(),
+
+  findInvitationByIdForInvitee: (invitationId: string, inviteeId: string) =>
+    ChatGroupInvitationModel.findOne({ _id: invitationId, inviteeId, status: 'pending' }).lean(),
+
+  declineInvitation: (invitationId: string, inviteeId: string) =>
+    ChatGroupInvitationModel.deleteOne({ _id: invitationId, inviteeId, status: 'pending' }),
+
   createMember: (input: { groupId: string; userId: string; role: ChatGroupRole; joinedAt: Date }) =>
     ChatGroupMemberModel.create(input),
 
   deleteMember: (groupId: string, userId: string) => ChatGroupMemberModel.deleteOne({ groupId, userId }),
+
+  updateGroup: (
+    groupId: string,
+    update: {
+      name?: string
+      description?: string
+      avatarUrl?: string
+      inviteLinksEnabled?: boolean
+      historyVisibility?: ChatGroupHistoryVisibility
+      requireJoinApproval?: boolean
+      joinQuestions?: string[]
+      ownerId?: string
+    },
+  ) =>
+    ChatGroupModel.findOneAndUpdate(
+      { _id: groupId, status: 'active' },
+      { $set: update },
+      { returnDocument: 'after' },
+    ).lean(),
+
+  cancelPendingInvitationById: (groupId: string, invitationId: string) =>
+    ChatGroupInvitationModel.deleteOne({ _id: invitationId, groupId, status: 'pending' }),
+
+  findPendingJoinRequestsByGroupId: (groupId: string) =>
+    ChatGroupJoinRequestModel.find({ groupId, status: 'pending' }).sort({ createdAt: 1 }).lean(),
+
+  findPendingJoinRequest: (groupId: string, userId: string) =>
+    ChatGroupJoinRequestModel.findOne({ groupId, userId, status: 'pending' }).lean(),
+
+  findJoinRequestById: (groupId: string, requestId: string) =>
+    ChatGroupJoinRequestModel.findOne({ _id: requestId, groupId, status: 'pending' }).lean(),
+
+  createJoinRequest: (input: {
+    groupId: string
+    userId: string
+    answers: Array<{ question: string; answer: string }>
+  }) => ChatGroupJoinRequestModel.create(input),
+
+  resolveJoinRequest: (
+    requestId: string,
+    status: 'approved' | 'rejected',
+    reviewedById: string,
+    reviewedAt: Date,
+  ) =>
+    ChatGroupJoinRequestModel.findOneAndUpdate(
+      { _id: requestId, status: 'pending' },
+      { $set: { status, reviewedById, reviewedAt } },
+      { returnDocument: 'after' },
+    ).lean(),
+
+  updateMemberRole: (groupId: string, userId: string, role: ChatGroupRole) =>
+    ChatGroupMemberModel.findOneAndUpdate(
+      { groupId, userId },
+      { $set: { role } },
+      { returnDocument: 'after' },
+    ).lean(),
 
   acceptInvitation: (groupId: string, inviteeId: string, acceptedAt: Date) =>
     ChatGroupInvitationModel.findOneAndUpdate(
