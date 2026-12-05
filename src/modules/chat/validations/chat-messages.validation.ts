@@ -92,10 +92,8 @@ export const validateCreateChatMessage = (
   const rawContent = typeof input.content === 'string' ? input.content.trim() : ''
   const content = rawContent || (poll ? poll.question : '')
   const contentLength = Array.from(content).length
-  if (!content && !options.hasAttachment) {
+  if (!content && !poll && !options.hasAttachment) {
     fieldErrors.content = 'Vui lòng nhập nội dung tin nhắn hoặc đính kèm tệp.'
-  if (!content && !poll) {
-    fieldErrors.content = 'Vui lòng nhập nội dung tin nhắn.'
   } else if (contentLength > CHAT_MESSAGE_TEXT_MAX_LENGTH) {
     fieldErrors.content = `Nội dung tin nhắn không được vượt quá ${CHAT_MESSAGE_TEXT_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`
   }
