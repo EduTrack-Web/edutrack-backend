@@ -19,7 +19,8 @@ const LOGIN_LOCK_MS = 15 * 60 * 1000
 
 const toSafeUser = (user: {
   _id: unknown; fullName: string; username: string; email: string; avatarUrl?: string | null; phone?: string | null
-  userType?: string | null; organization?: string | null; fieldOfStudy?: string | null; profileCompleted?: boolean
+  userType?: string | null; gender?: string | null; dateOfBirth?: Date | string | null
+  organization?: string | null; fieldOfStudy?: string | null; profileCompleted?: boolean
   role: string; status: string; emailVerified: boolean; twoFactorEnabled: boolean
 }): SafeUser => ({
   id: String(user._id),
@@ -29,6 +30,8 @@ const toSafeUser = (user: {
   ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),
   ...(user.phone ? { phone: user.phone } : {}),
   ...(user.userType ? { userType: user.userType as SafeUser['userType'] } : {}),
+  ...(user.gender ? { gender: user.gender as SafeUser['gender'] } : {}),
+  ...(user.dateOfBirth ? { dateOfBirth: new Date(user.dateOfBirth).toISOString().slice(0, 10) } : {}),
   ...(user.organization ? { organization: user.organization } : {}),
   ...(user.fieldOfStudy ? { fieldOfStudy: user.fieldOfStudy } : {}),
   profileCompleted: Boolean(user.profileCompleted),

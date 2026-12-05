@@ -14,6 +14,7 @@ export interface PersistedMessageSnapshot {
   content: string
   createdAt: Date
   isDeletedByAdmin?: boolean
+  isRecalled?: boolean
   groupId?: Types.ObjectId
   conversationId?: Types.ObjectId
 }

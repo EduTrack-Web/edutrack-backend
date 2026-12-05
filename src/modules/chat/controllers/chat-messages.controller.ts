@@ -4,8 +4,14 @@ import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticat
 import {
   CHAT_SOCKET_SERVER_KEY,
   publishChatMessage,
+  publishChatMessagePinUpdated,
+  publishChatMessagePoll,
+  publishChatMessageReaction,
+  publishChatMessageUpdated,
+  publishConversationUpdated,
   type ChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
+import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
 import { chatMessagesService } from '@/modules/chat/services/chat-messages.service.js'
 
 const userIdFrom = (locals: Record<string, unknown>): string =>
@@ -25,19 +31,180 @@ export const getChatGroupMessages: RequestHandler = async (request, response) =>
 }
 
 export const createChatGroupMessage: RequestHandler = async (request, response) => {
+  const senderId = userIdFrom(response.locals)
   const result = await chatMessagesService.createMessage(
-    userIdFrom(response.locals),
+    senderId,
     pathValue(request.params.groupId),
     request.body,
     request.file,
   )
   if (result.created) {
     const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
-    if (io) publishChatMessage(io, result.message)
+    if (io) {
+      publishChatMessage(io, result.message)
+      publishConversationUpdated(io, result.memberUserIds, {
+        conversationType: 'group',
+        conversationId: result.message.groupId,
+        ...(result.groupName ? { conversationName: result.groupName } : {}),
+        lastMessage: {
+          id: result.message.id,
+          content: formatMessageSidebarPreview(
+            result.message.content,
+            result.message.poll,
+          ),
+          sender: result.message.sender,
+          isOwn: false,
+          createdAt: result.message.createdAt,
+        },
+        updatedAt: result.message.createdAt,
+        ...(result.message.mentions && result.message.mentions.length > 0
+          ? { mentionedUserIds: result.message.mentions.map((member) => member.id) }
+          : {}),
+      })
+    }
   }
   response.status(result.created ? 201 : 200).json({
     success: true,
     data: { message: result.message },
-    message: result.created ? 'Đã gửi tin nhắn.' : 'Tin nhắn đã được ghi nhận trước đó.',
   })
+}
+
+export const editChatGroupMessage: RequestHandler = async (request, response) => {
+  const groupId = pathValue(request.params.groupId)
+  const message = await chatMessagesService.editMessage(
+    userIdFrom(response.locals),
+    groupId,
+    pathValue(request.params.messageId),
+    request.body,
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) {
+    publishChatMessageUpdated(io, {
+      conversationType: 'group',
+      conversationId: groupId,
+      message,
+    })
+  }
+  response.json({ success: true, data: { message } })
+}
+
+export const recallChatGroupMessage: RequestHandler = async (request, response) => {
+  const groupId = pathValue(request.params.groupId)
+  const message = await chatMessagesService.recallMessage(
+    userIdFrom(response.locals),
+    groupId,
+    pathValue(request.params.messageId),
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) {
+    publishChatMessageUpdated(io, {
+      conversationType: 'group',
+      conversationId: groupId,
+      message,
+    })
+  }
+  response.json({ success: true, data: { message } })
+}
+
+export const deleteChatGroupMessageForMe: RequestHandler = async (request, response) => {
+  const result = await chatMessagesService.deleteMessageForMe(
+    userIdFrom(response.locals),
+    pathValue(request.params.groupId),
+    pathValue(request.params.messageId),
+  )
+  response.json({ success: true, data: result })
+}
+
+export const getChatGroupPinnedMessages: RequestHandler = async (request, response) => {
+  const pinnedMessages = await chatMessagesService.getPinnedMessages(
+    userIdFrom(response.locals),
+    pathValue(request.params.groupId),
+  )
+  response.json({ success: true, data: { pinnedMessages } })
+}
+
+export const pinChatGroupMessage: RequestHandler = async (request, response) => {
+  const groupId = pathValue(request.params.groupId)
+  const messageId = pathValue(request.params.messageId)
+  const { pinnedMessage, actor } = await chatMessagesService.pinMessage(
+    userIdFrom(response.locals),
+    groupId,
+    messageId,
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) {
+    publishChatMessagePinUpdated(io, {
+      conversationType: 'group',
+      conversationId: groupId,
+      messageId,
+      isPinned: true,
+      actor,
+      pinnedMessage,
+    })
+  }
+  response.status(201).json({ success: true, data: { pinnedMessage } })
+}
+
+export const unpinChatGroupMessage: RequestHandler = async (request, response) => {
+  const groupId = pathValue(request.params.groupId)
+  const messageId = pathValue(request.params.messageId)
+  const { actor } = await chatMessagesService.unpinMessage(
+    userIdFrom(response.locals),
+    groupId,
+    messageId,
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) {
+    publishChatMessagePinUpdated(io, {
+      conversationType: 'group',
+      conversationId: groupId,
+      messageId,
+      isPinned: false,
+      actor,
+    })
+  }
+  response.json({ success: true, data: { messageId } })
+}
+
+export const getChatGroupArchive: RequestHandler = async (request, response) => {
+  const archive = await chatMessagesService.getArchive(
+    userIdFrom(response.locals),
+    pathValue(request.params.groupId),
+  )
+  response.json({ success: true, data: archive })
+}
+
+export const toggleChatGroupMessageReaction: RequestHandler = async (request, response) => {
+  const result = await chatMessagesService.toggleReaction(
+    userIdFrom(response.locals),
+    pathValue(request.params.groupId),
+    pathValue(request.params.messageId),
+    request.body,
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) publishChatMessageReaction(io, result)
+  response.json({ success: true, data: result })
+}
+
+export const voteChatGroupPoll: RequestHandler = async (request, response) => {
+  const result = await chatMessagesService.votePoll(
+    userIdFrom(response.locals),
+    pathValue(request.params.groupId),
+    pathValue(request.params.messageId),
+    request.body,
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) publishChatMessagePoll(io, result)
+  response.json({ success: true, data: result })
+}
+
+export const closeChatGroupPoll: RequestHandler = async (request, response) => {
+  const result = await chatMessagesService.closePoll(
+    userIdFrom(response.locals),
+    pathValue(request.params.groupId),
+    pathValue(request.params.messageId),
+  )
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) publishChatMessagePoll(io, result)
+  response.json({ success: true, data: result })
 }

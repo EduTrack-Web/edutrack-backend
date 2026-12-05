@@ -15,6 +15,11 @@ export const chatRepository = {
       .select('fullName username avatarUrl status')
       .lean(),
 
+  findActiveUserProfileById: (userId: string) =>
+    UserModel.findOne({ _id: userId, status: 'active' })
+      .select('fullName username email avatarUrl phone userType gender dateOfBirth organization fieldOfStudy status')
+      .lean(),
+
   findActiveUserByExactIdentifier: (identifier: string) =>
     UserModel.findOne({
       status: 'active',
@@ -30,7 +35,7 @@ export const chatRepository = {
     }
     if (query) {
       const pattern = new RegExp(escapeRegex(query), 'iu')
-      filter.$or = [{ username: pattern }, { email: pattern }]
+      filter.$or = [{ fullName: pattern }, { username: pattern }, { email: pattern }]
     }
     return UserModel.find(filter)
       .select('fullName username avatarUrl status')

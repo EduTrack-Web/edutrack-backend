@@ -1,3 +1,5 @@
+import type { ChatMessageReactionEmoji } from '@/modules/chat/config/chat.config.js'
+
 export interface ChatChannelItem {
   id: string
   name: string
@@ -11,11 +13,25 @@ export interface ChatUserSummary {
   avatarUrl?: string
 }
 
-export type FriendshipSearchRelation = 'none' | 'friend' | 'incoming' | 'outgoing'
+export type ChatProfileVisibility = 'everyone' | 'friends' | 'private'
+
+export type FriendshipSearchRelation = 'self' | 'none' | 'friend' | 'incoming' | 'outgoing'
 
 export interface FriendSearchResult extends ChatUserSummary {
   relation: FriendshipSearchRelation
   exactMatch: boolean
+}
+
+export interface ChatUserProfileDetail extends ChatUserSummary {
+  userType?: 'student' | 'pupil' | 'worker' | 'teacher' | 'other'
+  organization?: string
+  fieldOfStudy?: string
+  email?: string
+  phone?: string
+  gender?: 'male' | 'female' | 'other'
+  dateOfBirth?: string
+  relation: FriendshipSearchRelation
+  conversationId?: string
 }
 
 export interface FriendRequestItem {
@@ -43,6 +59,8 @@ export interface DirectConversationSummary {
     isOnline: boolean
     lastActiveAt?: string
   }
+  unreadCount: number
+  participantLastReadAt?: string
   lastMessage?: ChatConversationLastMessage
   createdAt: string
   updatedAt: string
@@ -68,6 +86,16 @@ export interface DirectChatMessageItem {
   clientMessageId: string
   content: string
   attachment?: ChatMessageAttachment
+  isDeletedByAdmin?: boolean
+  isRecalled?: boolean
+  recalledAt?: string
+  isEdited?: boolean
+  editedAt?: string
+  isPinned?: boolean
+  pinnedAt?: string
+  pinnedBy?: ChatUserSummary
+  replyTo?: ChatMessageReplyPreview
+  reactions?: ChatMessageReactionItem[]
   sender: ChatUserSummary
   createdAt: string
 }
@@ -84,9 +112,12 @@ export interface ChatGroupSummary {
   id: string
   name: string
   description: string
+  avatarUrl?: string
   role: ChatGroupRole
   memberCount: number
   pendingInvitationCount: number
+  unreadCount: number
+  unreadMentionCount: number
   historyVisibility: ChatGroupHistoryVisibility
   inviteLinksEnabled: boolean
   lastMessage?: ChatConversationLastMessage
@@ -106,10 +137,35 @@ export interface ChatGroupInvitationItem {
   user: ChatUserSummary
 }
 
+export interface ChatGroupJoinAnswer {
+  question: string
+  answer: string
+}
+
+export interface ChatGroupJoinRequestItem {
+  id: string
+  createdAt: string
+  user: ChatUserSummary
+  answers: ChatGroupJoinAnswer[]
+}
+
+export interface IncomingChatGroupInvitationItem {
+  id: string
+  createdAt: string
+  group: Pick<ChatGroupSummary, 'id' | 'name' | 'description' | 'avatarUrl' | 'memberCount' | 'historyVisibility'>
+  invitedBy: ChatUserSummary
+}
+
 export interface ChatGroupDetail extends ChatGroupSummary {
+  requireJoinApproval: boolean
+  joinQuestions: string[]
   members: ChatGroupMemberItem[]
   invitations: ChatGroupInvitationItem[]
+  joinRequests: ChatGroupJoinRequestItem[]
   canManageInvites: boolean
+  canManagePins: boolean
+  canManageMembers: boolean
+  canManageSettings: boolean
 }
 
 export interface ChatGroupInviteResult {
@@ -118,9 +174,91 @@ export interface ChatGroupInviteResult {
 }
 
 export interface ChatGroupInvitePreview {
-  group: Pick<ChatGroupSummary, 'id' | 'name' | 'description' | 'memberCount' | 'historyVisibility'>
+  group: Pick<ChatGroupSummary, 'id' | 'name' | 'description' | 'avatarUrl' | 'memberCount' | 'historyVisibility'>
   alreadyMember: boolean
   invitedDirectly: boolean
+  requireJoinApproval: boolean
+  joinQuestions: string[]
+  hasPendingJoinRequest: boolean
+}
+
+export interface ChatMessageReplyPreview {
+  id: string
+  sender?: ChatUserSummary
+  contentPreview?: string
+  isUnavailable: boolean
+}
+
+export interface ChatMessageReactionItem {
+  emoji: ChatMessageReactionEmoji
+  count: number
+  userIds: string[]
+}
+
+export interface ChatMessageReactionUpdatedEvent {
+  groupId: string
+  messageId: string
+  reactions: ChatMessageReactionItem[]
+}
+
+export interface DirectMessageReactionUpdatedEvent {
+  conversationId: string
+  messageId: string
+  reactions: ChatMessageReactionItem[]
+}
+
+export interface ChatConversationUpdatedEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  conversationName?: string
+  lastMessage: ChatConversationLastMessage
+  updatedAt: string
+  mentionedUserIds?: string[]
+}
+
+export interface ChatConversationReadEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  userId: string
+  readAt: string
+}
+
+export interface ChatTypingEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  userId: string
+  fullName: string
+  isTyping: boolean
+}
+
+export interface ChatPreferences {
+  showActivityStatus: boolean
+  showReadReceipts: boolean
+  soundEnabled: boolean
+  messageBannerEnabled: boolean
+  emailVisibility: ChatProfileVisibility
+  phoneVisibility: ChatProfileVisibility
+  genderVisibility: ChatProfileVisibility
+  dateOfBirthVisibility: ChatProfileVisibility
+}
+
+export interface ChatMessagePollOption {
+  id: string
+  text: string
+  voterIds: string[]
+}
+
+export interface ChatMessagePoll {
+  question: string
+  allowsMultiple: boolean
+  isClosed: boolean
+  options: ChatMessagePollOption[]
+}
+
+export interface ChatMessagePollUpdatedEvent {
+  groupId: string
+  messageId: string
+  poll: ChatMessagePoll
 }
 
 export interface ChatMessageItem {
@@ -129,8 +267,71 @@ export interface ChatMessageItem {
   clientMessageId: string
   content: string
   attachment?: ChatMessageAttachment
+  poll?: ChatMessagePoll
+  isDeletedByAdmin?: boolean
+  isRecalled?: boolean
+  recalledAt?: string
+  isEdited?: boolean
+  editedAt?: string
+  isPinned?: boolean
+  pinnedAt?: string
+  pinnedBy?: ChatUserSummary
+  replyTo?: ChatMessageReplyPreview
+  mentions?: ChatUserSummary[]
+  reactions?: ChatMessageReactionItem[]
   sender: ChatUserSummary
   createdAt: string
+}
+
+export interface ChatPinnedMessageItem {
+  id: string
+  content: string
+  sender: ChatUserSummary
+  createdAt: string
+  pinnedAt: string
+  pinnedBy?: ChatUserSummary
+}
+
+export interface ChatArchiveLinkItem {
+  messageId: string
+  url: string
+  isSharedEvent: boolean
+  sender: ChatUserSummary
+  createdAt: string
+}
+
+export interface ChatArchiveResponse {
+  links: ChatArchiveLinkItem[]
+}
+
+export interface ChatMessageUpdatedEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  message: ChatMessageItem | DirectChatMessageItem
+}
+
+export interface ChatMessagePinUpdatedEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  messageId: string
+  isPinned: boolean
+  actor?: ChatUserSummary
+  pinnedMessage?: ChatPinnedMessageItem
+}
+
+export interface ChatGroupMembershipRemovedEvent {
+  groupId: string
+  userId: string
+}
+
+export interface ChatGroupMembershipAddedEvent {
+  group: ChatGroupSummary
+  userId: string
+}
+
+export interface ChatGroupInvitationReceivedEvent {
+  invitation: IncomingChatGroupInvitationItem
+  inviteeId: string
 }
 
 export interface ChatMessagePage {

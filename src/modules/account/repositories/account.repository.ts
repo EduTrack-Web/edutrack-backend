@@ -15,8 +15,15 @@ export const accountRepository = {
   findByGoogleId: (googleId: string) =>
     UserModel.findOne({ googleId }).select('+googleId'),
 
-  updateUser: (userId: string, updates: Record<string, unknown>) =>
-    UserModel.findByIdAndUpdate(userId, { $set: updates }, { returnDocument: 'after', runValidators: true }),
+  updateUser: (userId: string, updates: Record<string, unknown>, unsets?: Record<string, 1>) =>
+    UserModel.findByIdAndUpdate(
+      userId,
+      {
+        ...(Object.keys(updates).length > 0 ? { $set: updates } : {}),
+        ...(unsets && Object.keys(unsets).length > 0 ? { $unset: unsets } : {}),
+      },
+      { returnDocument: 'after', runValidators: true },
+    ),
 
   findUsersWithLegacyGoogleAvatar: () =>
     UserModel.find({ avatarUrl: /googleusercontent\.com/i }).select('avatarUrl').cursor(),

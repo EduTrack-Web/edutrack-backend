@@ -53,6 +53,8 @@ export const accountService = {
       avatarUrl: user.avatarUrl ?? undefined,
       phone: user.phone ?? undefined,
       userType: (user.userType as SafeUser['userType']) ?? undefined,
+      gender: (user.gender as SafeUser['gender']) ?? undefined,
+      dateOfBirth: user.dateOfBirth ? new Date(user.dateOfBirth).toISOString().slice(0, 10) : undefined,
       organization: user.organization ?? undefined,
       fieldOfStudy: user.fieldOfStudy ?? undefined,
       profileCompleted: Boolean(user.profileCompleted),
@@ -75,6 +77,7 @@ export const accountService = {
     }
 
     const updates: Record<string, unknown> = {}
+    const unsets: Record<string, 1> = {}
 
     // 1. Xử lý đổi tên hiển thị
     if (input.fullName !== undefined) {
@@ -96,12 +99,30 @@ export const accountService = {
       updates.userType = input.userType
     }
 
-    // 5. Xử lý đổi đơn vị / trường học (organization)
+    // 5. Xử lý đổi giới tính (gender)
+    if (input.gender !== undefined) {
+      if (input.gender === '') {
+        unsets.gender = 1
+      } else {
+        updates.gender = input.gender
+      }
+    }
+
+    // 6. Xử lý đổi ngày sinh (dateOfBirth)
+    if (input.dateOfBirth !== undefined) {
+      if (input.dateOfBirth === '') {
+        unsets.dateOfBirth = 1
+      } else {
+        updates.dateOfBirth = new Date(`${input.dateOfBirth}T00:00:00.000Z`)
+      }
+    }
+
+    // 7. Xử lý đổi đơn vị / trường học (organization)
     if (input.organization !== undefined) {
       updates.organization = input.organization
     }
 
-    // 6. Xử lý đổi lĩnh vực / chuyên ngành (fieldOfStudy)
+    // 8. Xử lý đổi lĩnh vực / chuyên ngành (fieldOfStudy)
     if (input.fieldOfStudy !== undefined) {
       updates.fieldOfStudy = input.fieldOfStudy
     }
@@ -134,7 +155,7 @@ export const accountService = {
       updates.lastUsernameChangedAt = new Date()
     }
 
-    const updatedUser = await accountRepository.updateUser(userId, updates)
+    const updatedUser = await accountRepository.updateUser(userId, updates, unsets)
     if (!updatedUser) {
       throw new AppError(500, 'UPDATE_FAILED', 'Không thể cập nhật thông tin lúc này.')
     }
@@ -149,6 +170,8 @@ export const accountService = {
       avatarUrl: updatedUser.avatarUrl ?? undefined,
       phone: updatedUser.phone ?? undefined,
       userType: (updatedUser.userType as SafeUser['userType']) ?? undefined,
+      gender: (updatedUser.gender as SafeUser['gender']) ?? undefined,
+      dateOfBirth: updatedUser.dateOfBirth ? new Date(updatedUser.dateOfBirth).toISOString().slice(0, 10) : undefined,
       organization: updatedUser.organization ?? undefined,
       fieldOfStudy: updatedUser.fieldOfStudy ?? undefined,
       profileCompleted: Boolean(updatedUser.profileCompleted),

@@ -8,6 +8,7 @@ const chatGroupMemberSchema = new Schema(
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     role: { type: String, enum: CHAT_GROUP_ROLE_VALUES, required: true, default: 'member' },
     joinedAt: { type: Date, required: true, default: Date.now },
+    lastReadAt: { type: Date, default: Date.now },
   },
   { timestamps: true },
 )

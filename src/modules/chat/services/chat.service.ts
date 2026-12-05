@@ -2,8 +2,12 @@ import { isValidObjectId } from 'mongoose'
 
 import { AppError } from '@/shared/errors/app-error.js'
 import { chatRepository } from '@/modules/chat/repositories/chat.repository.js'
+import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import type {
   BlockedUserItem,
+  ChatPreferences,
+  ChatProfileVisibility,
+  ChatUserProfileDetail,
   ChatUserSummary,
   FriendRequestItem,
   FriendSearchResult,
@@ -19,6 +23,13 @@ interface PersistedUser {
   fullName: string
   username: string
   avatarUrl?: string | null
+  email?: string
+  phone?: string | null
+  userType?: 'student' | 'pupil' | 'worker' | 'teacher' | 'other'
+  gender?: 'male' | 'female' | 'other'
+  dateOfBirth?: Date | string | null
+  organization?: string | null
+  fieldOfStudy?: string | null
 }
 
 interface PersistedFriendship {
@@ -39,6 +50,7 @@ interface PersistedBlock {
 export interface ChatFriendsRepositoryContract {
   findChannelsByUserId: (userId: string) => PromiseLike<unknown[]>
   findActiveUserById: (userId: string) => PromiseLike<unknown | null>
+  findActiveUserProfileById?: (userId: string) => PromiseLike<unknown | null>
   findActiveUserByExactIdentifier: (identifier: string) => PromiseLike<unknown | null>
   findActiveUsersByIds: (userIds: string[], query?: string, limit?: number) => PromiseLike<unknown[]>
   findUsersByIds: (userIds: string[]) => PromiseLike<unknown[]>
@@ -124,10 +136,24 @@ const requireRequestId = (requestId: string): void => {
 const isDuplicateKeyError = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && (error as { code?: unknown }).code === 11000
 
-export const createChatService = (repository: ChatFriendsRepositoryContract) => {
-  const requireActiveUser = async (userId: string): Promise<void> => {
+const canViewProfileField = (
+  visibility: ChatProfileVisibility,
+  relation: FriendshipSearchRelation,
+): boolean => {
+  if (relation === 'self') return true
+  if (visibility === 'everyone') return true
+  if (visibility === 'friends') return relation === 'friend'
+  return false
+}
+
+export const createChatService = (
+  repository: ChatFriendsRepositoryContract,
+  getUserPreferences: (userId: string) => Promise<ChatPreferences> = chatPreferencesService.getPreferences,
+) => {
+  const requireActiveUser = async (userId: string): Promise<PersistedUser> => {
     const user = await repository.findActiveUserById(userId)
     if (!user) throw new AppError(403, 'ACTIVE_ACCOUNT_REQUIRED', 'Tài khoản không thể sử dụng chức năng này.')
+    return user as PersistedUser
   }
 
   const getBlockedUserIds = async (userId: string): Promise<Set<string>> => {
@@ -152,7 +178,7 @@ export const createChatService = (repository: ChatFriendsRepositoryContract) => 
       ])
       const friendIds = friendships
         .map((item) => otherUserId(item as PersistedFriendship, userId))
-        .filter((friendId) => !blockedUserIds.has(friendId))
+        .filter((friendId) => friendId !== userId && !blockedUserIds.has(friendId))
       const query = typeof rawQuery === 'string' && rawQuery.trim()
         ? normalizeQuery(rawQuery)
         : undefined
@@ -161,7 +187,7 @@ export const createChatService = (repository: ChatFriendsRepositoryContract) => 
     },
 
     async searchUsers(userId: string, rawQuery: unknown): Promise<FriendSearchResult[]> {
-      await requireActiveUser(userId)
+      const currentUserRaw = await requireActiveUser(userId)
       const query = normalizeQuery(rawQuery)
       const [friendships, pendingRequests, blockedUserIds, exactUser] = await Promise.all([
         repository.findAcceptedFriendshipsForUser(userId),
@@ -169,12 +195,18 @@ export const createChatService = (repository: ChatFriendsRepositoryContract) => 
         getBlockedUserIds(userId),
         repository.findActiveUserByExactIdentifier(query),
       ])
-      const friendIds = new Set(friendships.map((item) => otherUserId(item as PersistedFriendship, userId)))
+      const friendIds = new Set(
+        friendships
+          .map((item) => otherUserId(item as PersistedFriendship, userId))
+          .filter((friendId) => friendId !== userId),
+      )
       const pendingByUserId = new Map<string, FriendshipSearchRelation>()
       for (const item of pendingRequests) {
         const request = item as PersistedFriendship
         const targetId = otherUserId(request, userId)
-        pendingByUserId.set(targetId, String(request.requestedById) === userId ? 'outgoing' : 'incoming')
+        if (targetId !== userId) {
+          pendingByUserId.set(targetId, String(request.requestedById) === userId ? 'outgoing' : 'incoming')
+        }
       }
       const friendUsers = await repository.findActiveUsersByIds([...friendIds], query, FRIEND_SEARCH_LIMIT)
       const resultById = new Map<string, FriendSearchResult>()
@@ -184,7 +216,9 @@ export const createChatService = (repository: ChatFriendsRepositoryContract) => 
       }
       if (exactUser) {
         const user = toUserSummary(exactUser)
-        if (user.id !== userId && !blockedUserIds.has(user.id)) {
+        if (user.id === userId) {
+          resultById.set(user.id, { ...user, relation: 'self', exactMatch: true })
+        } else if (!blockedUserIds.has(user.id)) {
           resultById.set(user.id, {
             ...user,
             relation: friendIds.has(user.id) ? 'friend' : (pendingByUserId.get(user.id) ?? 'none'),
@@ -192,7 +226,74 @@ export const createChatService = (repository: ChatFriendsRepositoryContract) => 
           })
         }
       }
+      if (!resultById.has(userId)) {
+        const currentSummary = toUserSummary(currentUserRaw)
+        const normalizedSelfName = currentSummary.fullName.toLocaleLowerCase('vi-VN')
+        const normalizedSelfUsername = currentSummary.username.toLocaleLowerCase('vi-VN')
+        if (normalizedSelfName.includes(query) || normalizedSelfUsername.includes(query)) {
+          resultById.set(userId, { ...currentSummary, relation: 'self', exactMatch: false })
+        }
+      }
       return [...resultById.values()].sort((left, right) => left.username.localeCompare(right.username, 'vi'))
+    },
+
+    async getUserProfile(viewerUserId: string, targetUserId: string): Promise<ChatUserProfileDetail> {
+      await requireActiveUser(viewerUserId)
+      if (!isValidObjectId(targetUserId)) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
+      }
+
+      const targetRaw = await (repository.findActiveUserProfileById
+        ? repository.findActiveUserProfileById(targetUserId)
+        : repository.findActiveUserById(targetUserId))
+      if (!targetRaw) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
+      }
+      const target = targetRaw as PersistedUser
+      const [userAId, userBId] = canonicalPair(viewerUserId, targetUserId)
+
+      let relation: FriendshipSearchRelation = viewerUserId === targetUserId ? 'self' : 'none'
+      let conversationId: string | undefined
+
+      if (viewerUserId !== targetUserId) {
+        if (await repository.findBlockBetween(viewerUserId, targetUserId)) {
+          throw new AppError(403, 'USER_INTERACTION_BLOCKED', 'Không thể xem thông tin tài khoản này.')
+        }
+        const friendshipRaw = await repository.findFriendshipByPair(userAId, userBId)
+        const friendship = friendshipRaw as PersistedFriendship | null
+        if (friendship) {
+          if (friendship.status === 'accepted') {
+            relation = 'friend'
+            conversationId = String(friendship._id)
+          } else {
+            relation = String(friendship.requestedById) === viewerUserId ? 'outgoing' : 'incoming'
+          }
+        }
+      } else {
+        const selfFriendshipRaw = await repository.findFriendshipByPair(viewerUserId, viewerUserId)
+        const selfFriendship = selfFriendshipRaw as PersistedFriendship | null
+        if (selfFriendship?.status === 'accepted') {
+          conversationId = String(selfFriendship._id)
+        }
+      }
+
+      const preferences = await getUserPreferences(targetUserId)
+      const dateOfBirth = target.dateOfBirth
+        ? new Date(target.dateOfBirth).toISOString().slice(0, 10)
+        : undefined
+
+      return {
+        ...toUserSummary(target),
+        ...(target.userType ? { userType: target.userType } : {}),
+        ...(target.organization ? { organization: target.organization } : {}),
+        ...(target.fieldOfStudy ? { fieldOfStudy: target.fieldOfStudy } : {}),
+        ...(canViewProfileField(preferences.emailVisibility, relation) && target.email ? { email: target.email } : {}),
+        ...(canViewProfileField(preferences.phoneVisibility, relation) && target.phone ? { phone: target.phone } : {}),
+        ...(canViewProfileField(preferences.genderVisibility, relation) && target.gender ? { gender: target.gender } : {}),
+        ...(canViewProfileField(preferences.dateOfBirthVisibility, relation) && dateOfBirth ? { dateOfBirth } : {}),
+        relation,
+        ...(conversationId ? { conversationId } : {}),
+      }
     },
 
     async sendFriendRequest(userId: string, input: unknown): Promise<FriendRequestItem> {

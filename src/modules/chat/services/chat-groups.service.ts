@@ -1,21 +1,34 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import path from 'node:path'
 
 import { isValidObjectId } from 'mongoose'
 
 import { env } from '@/config/env.js'
+import { AVATAR_CLOUDINARY_FOLDER, AVATAR_IMAGE_SIZE_PX } from '@/shared/config/avatar-storage.config.js'
+import { cloudinary, isCloudinaryConfigured } from '@/shared/config/cloudinary.config.js'
 import { AppError } from '@/shared/errors/app-error.js'
 import { CHAT_GROUP_INVITE_LIFETIME_MS, CHAT_GROUP_PERMISSIONS, type ChatGroupRole } from '@/modules/chat/config/chat.config.js'
 import { chatGroupsRepository } from '@/modules/chat/repositories/chat-groups.repository.js'
+import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
 import type {
   ChatConversationLastMessage,
   ChatGroupDetail,
   ChatGroupInvitePreview,
   ChatGroupInviteResult,
+  ChatGroupJoinRequestItem,
   ChatGroupMemberItem,
   ChatGroupSummary,
   ChatUserSummary,
+  IncomingChatGroupInvitationItem,
 } from '@/modules/chat/types/chat.types.js'
-import { validateCreateChatGroup } from '@/modules/chat/validations/chat-groups.validation.js'
+import {
+  validateAddGroupMembers,
+  validateCreateChatGroup,
+  validateJoinGroupAnswers,
+  validateUpdateChatGroup,
+  validateUpdateGroupMemberRole,
+} from '@/modules/chat/validations/chat-groups.validation.js'
 
 interface PersistedUser {
   _id: unknown
@@ -28,8 +41,11 @@ interface PersistedGroup {
   _id: unknown
   name: string
   description: string
+  avatarUrl?: string | null
   ownerId: unknown
   inviteLinksEnabled: boolean
+  requireJoinApproval?: boolean
+  joinQuestions?: string[]
   historyVisibility: 'from_join' | 'all'
   createdAt?: Date
   updatedAt?: Date
@@ -40,12 +56,23 @@ interface PersistedMembership {
   userId: unknown
   role: ChatGroupRole
   joinedAt: Date
+  lastReadAt?: Date | null
+  updatedAt?: Date
 }
 
 interface PersistedInvitation {
   _id: unknown
   groupId: unknown
   inviteeId: unknown
+  invitedById?: unknown
+  createdAt?: Date
+}
+
+interface PersistedJoinRequest {
+  _id: unknown
+  groupId: unknown
+  userId: unknown
+  answers?: Array<{ question: string; answer: string }>
   createdAt?: Date
 }
 
@@ -54,6 +81,7 @@ interface PersistedMessage {
   groupId: unknown
   senderId: unknown
   content: string
+  poll?: { question: string } | null
   createdAt?: Date
 }
 
@@ -100,15 +128,22 @@ export interface ChatGroupsRepositoryContract {
   deleteGroupBundle: (groupId: string) => PromiseLike<void>
   findMembershipsByUser: (userId: string) => PromiseLike<unknown[]>
   findGroupsByIds: (groupIds: readonly string[]) => PromiseLike<unknown[]>
-  findLatestMessagesByGroupIds: (groupIds: readonly string[]) => PromiseLike<unknown[]>
+  findLatestMessagesByGroupIds: (groupIds: readonly string[], viewerUserId?: string) => PromiseLike<unknown[]>
   findMembersByGroupIds: (groupIds: readonly string[]) => PromiseLike<unknown[]>
   findPendingInvitationsByGroupIds: (groupIds: readonly string[]) => PromiseLike<unknown[]>
+  findUnreadStatsByUser?: (
+    access: Array<{ groupId: string; userId: string; after: Date }>,
+  ) => PromiseLike<Array<{ groupId: string; unreadCount: number; unreadMentionCount: number }>>
+  markGroupAsRead?: (groupId: string, userId: string, readAt: Date) => PromiseLike<unknown>
   findGroupById: (groupId: string) => PromiseLike<unknown | null>
   findMembership: (groupId: string, userId: string) => PromiseLike<unknown | null>
   findMembersByGroupId: (groupId: string) => PromiseLike<unknown[]>
   findPendingInvitationsByGroupId: (groupId: string) => PromiseLike<unknown[]>
   findInviteLinkByTokenHash: (tokenHash: string) => PromiseLike<unknown | null>
   findPendingInvitation: (groupId: string, inviteeId: string) => PromiseLike<unknown | null>
+  findPendingInvitationsForInvitee?: (inviteeId: string) => PromiseLike<unknown[]>
+  findInvitationByIdForInvitee?: (invitationId: string, inviteeId: string) => PromiseLike<unknown | null>
+  declineInvitation?: (invitationId: string, inviteeId: string) => PromiseLike<unknown>
   createMember: (input: {
     groupId: string
     userId: string
@@ -116,7 +151,36 @@ export interface ChatGroupsRepositoryContract {
     joinedAt: Date
   }) => PromiseLike<unknown>
   deleteMember: (groupId: string, userId: string) => PromiseLike<unknown>
+  updateGroup?: (
+    groupId: string,
+    update: {
+      name?: string
+      description?: string
+      avatarUrl?: string
+      inviteLinksEnabled?: boolean
+      historyVisibility?: 'from_join' | 'all'
+      requireJoinApproval?: boolean
+      joinQuestions?: string[]
+      ownerId?: string
+    },
+  ) => PromiseLike<unknown | null>
+  updateMemberRole?: (groupId: string, userId: string, role: ChatGroupRole) => PromiseLike<unknown | null>
   acceptInvitation: (groupId: string, inviteeId: string, acceptedAt: Date) => PromiseLike<unknown>
+  cancelPendingInvitationById?: (groupId: string, invitationId: string) => PromiseLike<unknown>
+  findPendingJoinRequestsByGroupId?: (groupId: string) => PromiseLike<unknown[]>
+  findPendingJoinRequest?: (groupId: string, userId: string) => PromiseLike<unknown | null>
+  findJoinRequestById?: (groupId: string, requestId: string) => PromiseLike<unknown | null>
+  createJoinRequest?: (input: {
+    groupId: string
+    userId: string
+    answers: Array<{ question: string; answer: string }>
+  }) => PromiseLike<unknown>
+  resolveJoinRequest?: (
+    requestId: string,
+    status: 'approved' | 'rejected',
+    reviewedById: string,
+    reviewedAt: Date,
+  ) => PromiseLike<unknown | null>
 }
 
 interface ChatGroupsServiceOptions {
@@ -202,13 +266,17 @@ export const createChatGroupsService = (
     memberCount: number,
     pendingInvitationCount: number,
     lastMessage?: ChatConversationLastMessage,
+    unreadStats: { unreadCount: number; unreadMentionCount: number } = { unreadCount: 0, unreadMentionCount: 0 },
   ): ChatGroupSummary => ({
     id: String(group._id),
     name: group.name,
     description: group.description,
+    ...(group.avatarUrl ? { avatarUrl: group.avatarUrl } : {}),
     role,
     memberCount,
     pendingInvitationCount,
+    unreadCount: unreadStats.unreadCount,
+    unreadMentionCount: unreadStats.unreadMentionCount,
     historyVisibility: group.historyVisibility,
     inviteLinksEnabled: group.inviteLinksEnabled,
     ...(lastMessage ? { lastMessage } : {}),
@@ -225,7 +293,7 @@ export const createChatGroupsService = (
     const senderId = String(message.senderId)
     return {
       id: String(message._id),
-      content: message.content,
+      content: formatMessageSidebarPreview(message.content, message.poll),
       sender: sender ?? {
         id: senderId,
         fullName: 'Tài khoản không còn tồn tại',
@@ -340,9 +408,15 @@ export const createChatGroupsService = (
         return {
           group: {
             ...toSummary(group, 'owner', members.length, invitations.length),
+            requireJoinApproval: Boolean(group.requireJoinApproval),
+            joinQuestions: group.joinQuestions ?? [],
             members,
             invitations,
+            joinRequests: [],
             canManageInvites: true,
+            canManagePins: true,
+            canManageMembers: true,
+            canManageSettings: true,
           },
           invite,
         }
@@ -360,7 +434,7 @@ export const createChatGroupsService = (
       const [groups, counts, latestMessagesRaw] = await Promise.all([
         repository.findGroupsByIds(groupIds),
         loadGroupCounts(groupIds),
-        repository.findLatestMessagesByGroupIds(groupIds),
+        repository.findLatestMessagesByGroupIds(groupIds, userId),
       ])
       const latestMessages = latestMessagesRaw as PersistedMessage[]
       const senderIds = [...new Set(latestMessages.map((message) => String(message.senderId)))]
@@ -377,6 +451,23 @@ export const createChatGroupsService = (
         const membership = item as PersistedMembership
         return [String(membership.groupId), membership]
       }))
+      const unreadAccess = groups.map((rawGroup) => {
+        const group = rawGroup as PersistedGroup
+        const gid = String(group._id)
+        const membership = membershipByGroupId.get(gid)
+        const baseline = membership?.lastReadAt ?? membership?.updatedAt ?? membership?.joinedAt ?? new Date(0)
+        const after = group.historyVisibility === 'from_join' && membership && membership.joinedAt > baseline
+          ? membership.joinedAt
+          : baseline
+        return { groupId: gid, userId, after }
+      })
+      const unreadRows = repository.findUnreadStatsByUser
+        ? await repository.findUnreadStatsByUser(unreadAccess)
+        : []
+      const unreadByGroupId = new Map(
+        unreadRows.map((row) => [row.groupId, { unreadCount: row.unreadCount, unreadMentionCount: row.unreadMentionCount }] as const),
+      )
+
       return groups.map((rawGroup) => {
         const group = rawGroup as PersistedGroup
         const groupId = String(group._id)
@@ -398,22 +489,35 @@ export const createChatGroupsService = (
               userId,
             )
             : undefined,
+          unreadByGroupId.get(groupId),
         )
       }).sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+    },
+
+    async markAsRead(userId: string, groupId: string): Promise<{ readAt: string }> {
+      await requireActiveUser(userId)
+      await requireGroupMembership(groupId, userId)
+      const readAt = now()
+      await repository.markGroupAsRead?.(groupId, userId, readAt)
+      return { readAt: readAt.toISOString() }
     },
 
     async getGroup(userId: string, groupId: string): Promise<ChatGroupDetail> {
       await requireActiveUser(userId)
       const { group, membership } = await requireGroupMembership(groupId, userId)
-      const [membersRaw, invitationsRaw] = await Promise.all([
+      const permissions = CHAT_GROUP_PERMISSIONS[membership.role]
+      const [membersRaw, invitationsRaw, joinRequestsRaw] = await Promise.all([
         repository.findMembersByGroupId(groupId),
         repository.findPendingInvitationsByGroupId(groupId),
+        permissions.canManageMembers
+          ? (repository.findPendingJoinRequestsByGroupId?.(groupId) ?? Promise.resolve([]))
+          : Promise.resolve([]),
       ])
-      const canManageInvites = CHAT_GROUP_PERMISSIONS[membership.role].canManageInvites
-      const visibleInvitations = canManageInvites ? invitationsRaw : []
+      const canManageInvites = permissions.canManageInvites
       const userIds = [
         ...membersRaw.map((item) => String((item as PersistedMembership).userId)),
-        ...visibleInvitations.map((item) => String((item as PersistedInvitation).inviteeId)),
+        ...invitationsRaw.map((item) => String((item as PersistedInvitation).inviteeId)),
+        ...joinRequestsRaw.map((item) => String((item as PersistedJoinRequest).userId)),
       ]
       const users = await repository.findActiveUsersByIds([...new Set(userIds)])
       const usersById = new Map(users.map((rawUser) => {
@@ -425,7 +529,7 @@ export const createChatGroupsService = (
         const user = usersById.get(String(member.userId))
         return user ? [{ role: member.role, joinedAt: member.joinedAt.toISOString(), user }] : []
       })
-      const invitations = visibleInvitations.flatMap((rawInvitation) => {
+      const invitations = invitationsRaw.flatMap((rawInvitation) => {
         const invitation = rawInvitation as PersistedInvitation
         const user = usersById.get(String(invitation.inviteeId))
         return user ? [{
@@ -434,11 +538,27 @@ export const createChatGroupsService = (
           user,
         }] : []
       })
+      const joinRequests: ChatGroupJoinRequestItem[] = joinRequestsRaw.flatMap((rawReq) => {
+        const req = rawReq as PersistedJoinRequest
+        const user = usersById.get(String(req.userId))
+        return user ? [{
+          id: String(req._id),
+          createdAt: req.createdAt?.toISOString() ?? new Date(0).toISOString(),
+          user,
+          answers: req.answers ?? [],
+        }] : []
+      })
       return {
         ...toSummary(group, membership.role, members.length, invitationsRaw.length),
+        requireJoinApproval: Boolean(group.requireJoinApproval),
+        joinQuestions: group.joinQuestions ?? [],
         members,
         invitations,
+        joinRequests,
         canManageInvites,
+        canManagePins: permissions.canManagePins,
+        canManageMembers: permissions.canManageMembers,
+        canManageSettings: permissions.canManageSettings,
       }
     },
 
@@ -460,30 +580,56 @@ export const createChatGroupsService = (
       await requireActiveUser(userId)
       const group = await resolveInvite(rawToken)
       const groupId = String(group._id)
-      const [membership, invitation, members] = await Promise.all([
+      const [membership, invitation, members, pendingJoinRequest] = await Promise.all([
         repository.findMembership(groupId, userId),
         repository.findPendingInvitation(groupId, userId),
         repository.findMembersByGroupId(groupId),
+        repository.findPendingJoinRequest?.(groupId, userId) ?? Promise.resolve(null),
       ])
       return {
         group: {
           id: groupId,
           name: group.name,
           description: group.description,
+          ...(group.avatarUrl ? { avatarUrl: group.avatarUrl } : {}),
           memberCount: members.length,
           historyVisibility: group.historyVisibility,
         },
         alreadyMember: Boolean(membership),
         invitedDirectly: Boolean(invitation),
+        requireJoinApproval: Boolean(group.requireJoinApproval),
+        joinQuestions: group.joinQuestions ?? [],
+        hasPendingJoinRequest: Boolean(pendingJoinRequest),
       }
     },
 
-    async joinByInvite(userId: string, rawToken: string): Promise<ChatGroupSummary> {
+    async joinByInvite(
+      userId: string,
+      rawToken: string,
+      rawBody?: unknown,
+    ): Promise<ChatGroupSummary & { pendingApproval?: boolean }> {
       await requireActiveUser(userId)
       const group = await resolveInvite(rawToken)
       const groupId = String(group._id)
       if (await repository.findMembership(groupId, userId)) {
         throw new AppError(409, 'ALREADY_GROUP_MEMBER', 'Bạn đã là thành viên của nhóm này.')
+      }
+      const pendingInvitation = await repository.findPendingInvitation(groupId, userId)
+      if (group.requireJoinApproval && !pendingInvitation) {
+        const existingRequest = await repository.findPendingJoinRequest?.(groupId, userId)
+        if (existingRequest) {
+          throw new AppError(409, 'JOIN_REQUEST_ALREADY_PENDING', 'Bạn đã gửi yêu cầu tham gia nhóm và đang chờ duyệt.')
+        }
+        const answers = validateJoinGroupAnswers(rawBody, group.joinQuestions ?? [])
+        await repository.createJoinRequest?.({ groupId, userId, answers })
+        const [members, invitations] = await Promise.all([
+          repository.findMembersByGroupId(groupId),
+          repository.findPendingInvitationsByGroupId(groupId),
+        ])
+        return {
+          ...toSummary(group, 'member', members.length, invitations.length),
+          pendingApproval: true,
+        }
       }
       const joinedAt = now()
       try {
@@ -505,6 +651,351 @@ export const createChatGroupsService = (
         repository.findPendingInvitationsByGroupId(groupId),
       ])
       return toSummary(group, 'member', members.length, invitations.length)
+    },
+
+    async cancelInvitation(userId: string, groupId: string, invitationId: string): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageInvites) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền hủy lời mời tham gia nhóm.')
+      }
+      if (!isValidObjectId(invitationId)) {
+        throw new AppError(404, 'GROUP_INVITE_INVALID', 'Không tìm thấy lời mời tham gia nhóm.')
+      }
+      await repository.cancelPendingInvitationById?.(groupId, invitationId)
+      return this.getGroup(userId, groupId)
+    },
+
+    async approveJoinRequest(
+      userId: string,
+      groupId: string,
+      requestId: string,
+    ): Promise<{ group: ChatGroupDetail; approvedUserId: string }> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageMembers) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền duyệt thành viên mới.')
+      }
+      if (!isValidObjectId(requestId)) {
+        throw new AppError(404, 'JOIN_REQUEST_NOT_FOUND', 'Không tìm thấy yêu cầu tham gia nhóm.')
+      }
+      const joinRequestRaw = await repository.findJoinRequestById?.(groupId, requestId)
+      if (!joinRequestRaw) {
+        throw new AppError(404, 'JOIN_REQUEST_NOT_FOUND', 'Yêu cầu tham gia nhóm không còn tồn tại hoặc đã được xử lý.')
+      }
+      const joinRequest = joinRequestRaw as PersistedJoinRequest
+      const applicantId = String(joinRequest.userId)
+      const reviewedAt = now()
+      await repository.resolveJoinRequest?.(requestId, 'approved', userId, reviewedAt)
+      const existingMembership = await repository.findMembership(groupId, applicantId)
+      if (!existingMembership) {
+        try {
+          await repository.createMember({ groupId, userId: applicantId, role: 'member', joinedAt: reviewedAt })
+        } catch (error) {
+          if (!isDuplicateKeyError(error)) throw error
+        }
+      }
+      await repository.acceptInvitation(groupId, applicantId, reviewedAt)
+      return {
+        group: await this.getGroup(userId, groupId),
+        approvedUserId: applicantId,
+      }
+    },
+
+    async rejectJoinRequest(userId: string, groupId: string, requestId: string): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageMembers) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền từ chối yêu cầu tham gia nhóm.')
+      }
+      if (!isValidObjectId(requestId)) {
+        throw new AppError(404, 'JOIN_REQUEST_NOT_FOUND', 'Không tìm thấy yêu cầu tham gia nhóm.')
+      }
+      const joinRequestRaw = await repository.findJoinRequestById?.(groupId, requestId)
+      if (!joinRequestRaw) {
+        throw new AppError(404, 'JOIN_REQUEST_NOT_FOUND', 'Yêu cầu tham gia nhóm không còn tồn tại hoặc đã được xử lý.')
+      }
+      await repository.resolveJoinRequest?.(requestId, 'rejected', userId, now())
+      return this.getGroup(userId, groupId)
+    },
+
+    async updateGroup(userId: string, groupId: string, rawInput: unknown): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageSettings) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền chỉnh sửa thông tin nhóm.')
+      }
+      const update = validateUpdateChatGroup(rawInput)
+      const updated = await repository.updateGroup?.(groupId, update)
+      if (!updated) throw new AppError(404, 'CHAT_GROUP_NOT_FOUND', 'Không tìm thấy nhóm trò chuyện.')
+      return this.getGroup(userId, groupId)
+    },
+
+    async uploadGroupAvatar(
+      userId: string,
+      groupId: string,
+      file: Express.Multer.File,
+    ): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageSettings) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền đổi ảnh đại diện nhóm.')
+      }
+
+      let avatarUrl: string
+      if (isCloudinaryConfigured) {
+        avatarUrl = await new Promise<string>((resolve, reject) => {
+          const uploadStream = cloudinary.uploader.upload_stream(
+            {
+              folder: AVATAR_CLOUDINARY_FOLDER,
+              public_id: `group_${groupId}`,
+              overwrite: true,
+              invalidate: true,
+              transformation: [{
+                width: AVATAR_IMAGE_SIZE_PX,
+                height: AVATAR_IMAGE_SIZE_PX,
+                crop: 'fill',
+                gravity: 'auto',
+              }],
+            },
+            (error, result) => {
+              if (error || !result) {
+                reject(new AppError(502, 'CLOUDINARY_UPLOAD_FAILED', 'Không thể tải ảnh nhóm lên Cloudinary lúc này.'))
+              } else {
+                resolve(result.secure_url)
+              }
+            },
+          )
+          uploadStream.end(file.buffer)
+        })
+      } else {
+        const uploadsDir = path.resolve(process.cwd(), 'public', 'uploads', 'avatars')
+        await fs.mkdir(uploadsDir, { recursive: true })
+        const ext = path.extname(file.originalname) || '.png'
+        const fileName = `group_${groupId}_${Date.now()}${ext}`
+        await fs.writeFile(path.join(uploadsDir, fileName), file.buffer)
+        avatarUrl = `/uploads/avatars/${fileName}`
+      }
+
+      const updated = await repository.updateGroup?.(groupId, { avatarUrl })
+      if (!updated) throw new AppError(404, 'CHAT_GROUP_NOT_FOUND', 'Không tìm thấy nhóm trò chuyện.')
+      return this.getGroup(userId, groupId)
+    },
+
+    async addMembers(userId: string, groupId: string, rawInput: unknown): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageMembers) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền thêm thành viên vào nhóm.')
+      }
+      const { participantIds } = validateAddGroupMembers(rawInput)
+      const [existingMembersRaw, existingInvitationsRaw, users, friendships, blocks] = await Promise.all([
+        repository.findMembersByGroupId(groupId),
+        repository.findPendingInvitationsByGroupId(groupId),
+        repository.findActiveUsersByIds(participantIds),
+        repository.findAcceptedFriendships(userId, participantIds),
+        repository.findBlocksBetween(userId, participantIds),
+      ])
+      if (users.length !== participantIds.length) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', {
+          participantIds: 'Một hoặc nhiều tài khoản không còn khả dụng.',
+        })
+      }
+      if (blocks.length > 0) {
+        throw new AppError(403, 'USER_INTERACTION_BLOCKED', 'Không thể thêm một hoặc nhiều tài khoản đã bị chặn.')
+      }
+      const existingMemberIds = new Set(existingMembersRaw.map((item) => String((item as PersistedMembership).userId)))
+      const pendingInviteeIds = new Set(existingInvitationsRaw.map((item) => String((item as PersistedInvitation).inviteeId)))
+      const eligibleIds = participantIds.filter((id) => id !== userId && !existingMemberIds.has(id))
+      if (eligibleIds.length === 0) {
+        return this.getGroup(userId, groupId)
+      }
+      const friendIds = new Set(friendships.map((item) => friendshipTargetId(item, userId)))
+      const directMemberIds = eligibleIds.filter((id) => friendIds.has(id))
+      const inviteIds = eligibleIds.filter((id) => !friendIds.has(id) && !pendingInviteeIds.has(id))
+      const joinedAt = now()
+      if (directMemberIds.length > 0) {
+        await repository.insertMembers(
+          directMemberIds.map((targetId) => ({ groupId, userId: targetId, role: 'member' as const, joinedAt })),
+        )
+        await Promise.all(
+          directMemberIds.map((targetId) => repository.acceptInvitation(groupId, targetId, joinedAt)),
+        )
+      }
+      if (inviteIds.length > 0) {
+        await repository.insertInvitations(
+          inviteIds.map((inviteeId) => ({ groupId, inviteeId, invitedById: userId })),
+        )
+      }
+      return this.getGroup(userId, groupId)
+    },
+
+    async updateMemberRole(
+      userId: string,
+      groupId: string,
+      targetUserId: string,
+      rawInput: unknown,
+    ): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (membership.role !== 'owner') {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Chỉ trưởng nhóm mới có quyền phân quyền thành viên.')
+      }
+      if (!isValidObjectId(targetUserId) || targetUserId === userId) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Thành viên được chọn không hợp lệ.')
+      }
+      const targetMembership = await repository.findMembership(groupId, targetUserId) as PersistedMembership | null
+      if (!targetMembership) {
+        throw new AppError(404, 'CHAT_GROUP_MEMBER_NOT_FOUND', 'Không tìm thấy thành viên trong nhóm.')
+      }
+      const { role } = validateUpdateGroupMemberRole(rawInput)
+      if (role === 'owner') {
+        await Promise.all([
+          repository.updateMemberRole?.(groupId, userId, 'manager'),
+          repository.updateMemberRole?.(groupId, targetUserId, 'owner'),
+          repository.updateGroup?.(groupId, { ownerId: targetUserId }),
+        ])
+      } else {
+        await repository.updateMemberRole?.(groupId, targetUserId, role)
+      }
+      return this.getGroup(userId, groupId)
+    },
+
+    async removeMember(userId: string, groupId: string, targetUserId: string): Promise<ChatGroupDetail> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageMembers) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền xóa thành viên khỏi nhóm.')
+      }
+      if (!isValidObjectId(targetUserId) || targetUserId === userId) {
+        throw new AppError(422, 'VALIDATION_ERROR', 'Thành viên cần xóa không hợp lệ.')
+      }
+      const targetMembership = await repository.findMembership(groupId, targetUserId) as PersistedMembership | null
+      if (!targetMembership) {
+        throw new AppError(404, 'CHAT_GROUP_MEMBER_NOT_FOUND', 'Không tìm thấy thành viên trong nhóm.')
+      }
+      if (targetMembership.role === 'owner') {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Không thể xóa trưởng nhóm.')
+      }
+      if (membership.role === 'manager' && targetMembership.role === 'manager') {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Phó nhóm không thể xóa phó nhóm khác.')
+      }
+      await repository.deleteMember(groupId, targetUserId)
+      return this.getGroup(userId, groupId)
+    },
+
+    async leaveGroup(userId: string, groupId: string): Promise<void> {
+      await requireActiveUser(userId)
+      const { membership } = await requireGroupMembership(groupId, userId)
+      if (membership.role === 'owner') {
+        throw new AppError(
+          409,
+          'GROUP_OWNER_TRANSFER_REQUIRED',
+          'Trưởng nhóm cần chuyển quyền trưởng nhóm cho thành viên khác trước khi rời nhóm.',
+        )
+      }
+      await repository.deleteMember(groupId, userId)
+    },
+
+    async getMyInvitations(userId: string): Promise<IncomingChatGroupInvitationItem[]> {
+      await requireActiveUser(userId)
+      const invitationsRaw = await (repository.findPendingInvitationsForInvitee?.(userId) ?? Promise.resolve([]))
+      const invitations = invitationsRaw as PersistedInvitation[]
+      if (invitations.length === 0) return []
+
+      const groupIds = [...new Set(invitations.map((item) => String(item.groupId)))]
+      const inviterIds = [...new Set(invitations.flatMap((item) => (item.invitedById ? [String(item.invitedById)] : [])))]
+      const [groupsRaw, counts, invitersRaw, myMemberships] = await Promise.all([
+        repository.findGroupsByIds(groupIds),
+        loadGroupCounts(groupIds),
+        repository.findActiveUsersByIds(inviterIds),
+        repository.findMembershipsByUser(userId),
+      ])
+
+      const memberGroupIds = new Set(myMemberships.map((item) => String((item as PersistedMembership).groupId)))
+      const groupsById = new Map(
+        groupsRaw.map((raw) => {
+          const item = raw as PersistedGroup
+          return [String(item._id), item] as const
+        }),
+      )
+      const invitersById = new Map(
+        invitersRaw.map((raw) => {
+          const summary = toUserSummary(raw)
+          return [summary.id, summary] as const
+        }),
+      )
+
+      return invitations.flatMap((invitation) => {
+        const gid = String(invitation.groupId)
+        if (memberGroupIds.has(gid)) return []
+        const group = groupsById.get(gid)
+        if (!group) return []
+        const inviterId = invitation.invitedById ? String(invitation.invitedById) : String(group.ownerId)
+        const invitedBy = invitersById.get(inviterId) ?? {
+          id: inviterId,
+          fullName: 'Thành viên EduTrack',
+          username: 'thanh-vien',
+        }
+        return [{
+          id: String(invitation._id),
+          createdAt: invitation.createdAt?.toISOString() ?? new Date(0).toISOString(),
+          group: {
+            id: gid,
+            name: group.name,
+            description: group.description,
+            ...(group.avatarUrl ? { avatarUrl: group.avatarUrl } : {}),
+            memberCount: counts.memberCounts.get(gid) ?? 0,
+            historyVisibility: group.historyVisibility,
+          },
+          invitedBy,
+        }]
+      })
+    },
+
+    async acceptInvitationById(userId: string, invitationId: string): Promise<ChatGroupSummary> {
+      await requireActiveUser(userId)
+      if (!isValidObjectId(invitationId)) {
+        throw new AppError(404, 'GROUP_INVITE_INVALID', 'Lời mời tham gia nhóm không tồn tại hoặc đã hết hạn.')
+      }
+      const invitationRaw = await repository.findInvitationByIdForInvitee?.(invitationId, userId)
+      if (!invitationRaw) {
+        throw new AppError(404, 'GROUP_INVITE_INVALID', 'Lời mời tham gia nhóm không tồn tại hoặc đã hết hạn.')
+      }
+      const invitation = invitationRaw as PersistedInvitation
+      const gid = String(invitation.groupId)
+      const groupRaw = await repository.findGroupById(gid)
+      if (!groupRaw) {
+        throw new AppError(404, 'GROUP_INVITE_INVALID', 'Nhóm trò chuyện không còn tồn tại.')
+      }
+      const group = groupRaw as PersistedGroup
+      const existingMembership = await repository.findMembership(gid, userId) as PersistedMembership | null
+      const joinedAt = now()
+      if (!existingMembership) {
+        try {
+          await repository.createMember({ groupId: gid, userId, role: 'member', joinedAt })
+        } catch (error) {
+          if (!isDuplicateKeyError(error)) throw error
+        }
+      }
+      await repository.acceptInvitation(gid, userId, joinedAt)
+      const [members, pendingInvitations] = await Promise.all([
+        repository.findMembersByGroupId(gid),
+        repository.findPendingInvitationsByGroupId(gid),
+      ])
+      return toSummary(group, existingMembership?.role ?? 'member', members.length, pendingInvitations.length)
+    },
+
+    async declineInvitationById(userId: string, invitationId: string): Promise<void> {
+      await requireActiveUser(userId)
+      if (!isValidObjectId(invitationId)) {
+        throw new AppError(404, 'GROUP_INVITE_INVALID', 'Lời mời tham gia nhóm không tồn tại hoặc đã hết hạn.')
+      }
+      const invitationRaw = await repository.findInvitationByIdForInvitee?.(invitationId, userId)
+      if (!invitationRaw) {
+        throw new AppError(404, 'GROUP_INVITE_INVALID', 'Lời mời tham gia nhóm không tồn tại hoặc đã hết hạn.')
+      }
+      await repository.declineInvitation?.(invitationId, userId)
     },
   }
 }
