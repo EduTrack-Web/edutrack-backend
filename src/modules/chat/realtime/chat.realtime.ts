@@ -7,8 +7,24 @@ import { AppError } from '@/shared/errors/app-error.js'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { verifyAccessToken } from '@/modules/auth/services/token.service.js'
 import { chatMessagesService } from '@/modules/chat/services/chat-messages.service.js'
+import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
-import type { ChatMessageItem, ChatPresenceItem, DirectChatMessageItem } from '@/modules/chat/types/chat.types.js'
+import type {
+  ChatConversationReadEvent,
+  ChatConversationUpdatedEvent,
+  ChatGroupInvitationReceivedEvent,
+  ChatGroupMembershipAddedEvent,
+  ChatGroupMembershipRemovedEvent,
+  ChatMessageItem,
+  ChatMessagePinUpdatedEvent,
+  ChatMessagePollUpdatedEvent,
+  ChatMessageReactionUpdatedEvent,
+  ChatMessageUpdatedEvent,
+  ChatPresenceItem,
+  ChatTypingEvent,
+  DirectChatMessageItem,
+  DirectMessageReactionUpdatedEvent,
+} from '@/modules/chat/types/chat.types.js'
 
 export const CHAT_SOCKET_SERVER_KEY = 'chatSocketServer'
 export const CHAT_SOCKET_PATH = '/api/v1/socket.io'
@@ -18,6 +34,11 @@ interface JoinGroupPayload {
 }
 
 interface JoinDirectConversationPayload {
+  conversationId: string
+}
+
+interface TypingPayload {
+  conversationType: 'group' | 'direct'
   conversationId: string
 }
 
@@ -38,16 +59,31 @@ interface ClientToServerEvents {
     acknowledge?: (result: SocketAcknowledgement) => void,
   ) => void
   'chat:leave-direct-conversation': (payload: unknown) => void
+  'chat:typing-start': (payload: unknown) => void
+  'chat:typing-stop': (payload: unknown) => void
 }
 
 interface ServerToClientEvents {
   'chat:message-created': (message: ChatMessageItem) => void
+  'chat:message-updated': (payload: ChatMessageUpdatedEvent) => void
+  'chat:message-reaction-updated': (payload: ChatMessageReactionUpdatedEvent) => void
+  'chat:message-pin-updated': (payload: ChatMessagePinUpdatedEvent) => void
+  'chat:message-poll-updated': (payload: ChatMessagePollUpdatedEvent) => void
   'chat:direct-message-created': (message: DirectChatMessageItem) => void
+  'chat:direct-message-reaction-updated': (payload: DirectMessageReactionUpdatedEvent) => void
+  'chat:conversation-updated': (payload: ChatConversationUpdatedEvent) => void
+  'chat:conversation-read': (payload: ChatConversationReadEvent) => void
+  'chat:group-membership-removed': (payload: ChatGroupMembershipRemovedEvent) => void
+  'chat:group-membership-added': (payload: ChatGroupMembershipAddedEvent) => void
+  'chat:group-invitation-received': (payload: ChatGroupInvitationReceivedEvent) => void
+  'chat:typing': (payload: ChatTypingEvent) => void
   'chat:presence-changed': (presence: ChatPresenceItem) => void
 }
 
 interface SocketData {
   userId: string
+  fullName?: string
+  joinedRooms?: Set<string>
 }
 
 export type ChatSocketServer = Server<
@@ -59,10 +95,13 @@ export type ChatSocketServer = Server<
 
 const groupRoom = (groupId: string): string => `chat:group:${groupId}`
 const directConversationRoom = (conversationId: string): string => `chat:direct:${conversationId}`
+const userRoom = (userId: string): string => `chat:user:${userId}`
+
 const socketIdsByUserId = new Map<string, Set<string>>()
+const hiddenPresenceUserIds = new Set<string>()
 
 export const isChatUserOnline = (userId: string): boolean =>
-  (socketIdsByUserId.get(userId)?.size ?? 0) > 0
+  !hiddenPresenceUserIds.has(userId) && (socketIdsByUserId.get(userId)?.size ?? 0) > 0
 
 export const getOnlineChatUsersCount = (): number => socketIdsByUserId.size
 
@@ -112,6 +151,22 @@ const parseDirectConversationPayload = (value: unknown): JoinDirectConversationP
   return typeof conversationId === 'string' ? { conversationId } : null
 }
 
+const parseTypingPayload = (value: unknown): TypingPayload | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const candidate = value as Record<string, unknown>
+  if (
+    (candidate.conversationType === 'group' || candidate.conversationType === 'direct')
+    && typeof candidate.conversationId === 'string'
+    && candidate.conversationId.length > 0
+  ) {
+    return {
+      conversationType: candidate.conversationType,
+      conversationId: candidate.conversationId,
+    }
+  }
+  return null
+}
+
 export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer => {
   const io: ChatSocketServer = new Server(httpServer, {
     path: CHAT_SOCKET_PATH,
@@ -134,20 +189,41 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
   })
 
   io.on('connection', (socket) => {
-    if (registerOnlineSocket(socket.data.userId, socket.id)) {
-      io.emit('chat:presence-changed', { userId: socket.data.userId, isOnline: true })
-    }
+    const userId = socket.data.userId
+    socket.data.joinedRooms = new Set<string>()
+    void socket.join(userRoom(userId))
+
+    const isFirstSocket = registerOnlineSocket(userId, socket.id)
+    void Promise.all([
+      chatPreferencesService.getVisibilityByUserIds([userId]).catch(() => new Map()),
+      UserModel.findById(userId).select('fullName').lean().catch(() => null),
+    ]).then(([visibilityMap, userDoc]) => {
+      if (userDoc && typeof userDoc === 'object' && 'fullName' in userDoc && typeof userDoc.fullName === 'string') {
+        socket.data.fullName = userDoc.fullName
+      }
+      const showActivity = visibilityMap.get(userId)?.showActivityStatus ?? true
+      if (!showActivity) {
+        hiddenPresenceUserIds.add(userId)
+      } else {
+        hiddenPresenceUserIds.delete(userId)
+        if (isFirstSocket) {
+          emitPresenceToVisibleUsers(io, { userId, isOnline: true })
+        }
+      }
+    })
 
     socket.on('disconnect', () => {
-      if (!unregisterOnlineSocket(socket.data.userId, socket.id)) return
+      if (!unregisterOnlineSocket(userId, socket.id)) return
       const lastActiveAt = new Date()
-      io.emit('chat:presence-changed', {
-        userId: socket.data.userId,
-        isOnline: false,
-        lastActiveAt: lastActiveAt.toISOString(),
-      })
+      if (!hiddenPresenceUserIds.has(userId)) {
+        emitPresenceToVisibleUsers(io, {
+          userId,
+          isOnline: false,
+          lastActiveAt: lastActiveAt.toISOString(),
+        })
+      }
       void UserModel.updateOne(
-        { _id: socket.data.userId },
+        { _id: userId },
         { $set: { lastActiveAt } },
       ).catch(() => undefined)
     })
@@ -159,8 +235,10 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
         return
       }
       try {
-        await chatMessagesService.assertMembership(socket.data.userId, payload.groupId)
-        await socket.join(groupRoom(payload.groupId))
+        await chatMessagesService.assertMembership(userId, payload.groupId)
+        const room = groupRoom(payload.groupId)
+        await socket.join(room)
+        socket.data.joinedRooms?.add(room)
         acknowledge?.({ success: true })
       } catch (error) {
         const appError = error instanceof AppError ? error : null
@@ -174,7 +252,11 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
 
     socket.on('chat:leave-group', (rawPayload) => {
       const payload = parseJoinPayload(rawPayload)
-      if (payload) void socket.leave(groupRoom(payload.groupId))
+      if (payload) {
+        const room = groupRoom(payload.groupId)
+        socket.data.joinedRooms?.delete(room)
+        void socket.leave(room)
+      }
     })
 
     socket.on('chat:join-direct-conversation', async (rawPayload, acknowledge) => {
@@ -184,8 +266,10 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
         return
       }
       try {
-        await directConversationsService.assertParticipant(socket.data.userId, payload.conversationId)
-        await socket.join(directConversationRoom(payload.conversationId))
+        await directConversationsService.assertParticipant(userId, payload.conversationId)
+        const room = directConversationRoom(payload.conversationId)
+        await socket.join(room)
+        socket.data.joinedRooms?.add(room)
         acknowledge?.({ success: true })
       } catch (error) {
         const appError = error instanceof AppError ? error : null
@@ -199,15 +283,75 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
 
     socket.on('chat:leave-direct-conversation', (rawPayload) => {
       const payload = parseDirectConversationPayload(rawPayload)
-      if (payload) void socket.leave(directConversationRoom(payload.conversationId))
+      if (payload) {
+        const room = directConversationRoom(payload.conversationId)
+        socket.data.joinedRooms?.delete(room)
+        void socket.leave(room)
+      }
     })
+
+    const emitTyping = (rawPayload: unknown, isTyping: boolean) => {
+      const payload = parseTypingPayload(rawPayload)
+      if (!payload) return
+      const room = payload.conversationType === 'group'
+        ? groupRoom(payload.conversationId)
+        : directConversationRoom(payload.conversationId)
+      if (!socket.data.joinedRooms?.has(room)) return
+      socket.to(room).emit('chat:typing', {
+        conversationType: payload.conversationType,
+        conversationId: payload.conversationId,
+        userId,
+        fullName: socket.data.fullName ?? 'Thành viên',
+        isTyping,
+      })
+    }
+
+    socket.on('chat:typing-start', (rawPayload) => emitTyping(rawPayload, true))
+    socket.on('chat:typing-stop', (rawPayload) => emitTyping(rawPayload, false))
   })
 
   return io
 }
 
+const emitPresenceToVisibleUsers = (
+  io: ChatSocketServer,
+  payload: { userId: string; isOnline: boolean; lastActiveAt?: string },
+): void => {
+  for (const [recipientUserId, sockets] of socketIdsByUserId) {
+    if (hiddenPresenceUserIds.has(recipientUserId)) continue
+    for (const socketId of sockets) {
+      io.to(socketId).emit('chat:presence-changed', payload)
+    }
+  }
+}
+
+export const publishUserPresenceVisibility = (
+  io: ChatSocketServer | undefined,
+  userId: string,
+  showActivityStatus: boolean,
+): void => {
+  if (showActivityStatus) {
+    hiddenPresenceUserIds.delete(userId)
+    if (io && (socketIdsByUserId.get(userId)?.size ?? 0) > 0) {
+      emitPresenceToVisibleUsers(io, { userId, isOnline: true })
+    }
+  } else {
+    hiddenPresenceUserIds.add(userId)
+    if (io) {
+      emitPresenceToVisibleUsers(io, { userId, isOnline: false })
+    }
+  }
+}
+
 export const publishChatMessage = (io: ChatSocketServer, message: ChatMessageItem): void => {
   io.to(groupRoom(message.groupId)).emit('chat:message-created', message)
+}
+
+export const publishChatMessageReaction = (
+  io: ChatSocketServer,
+  payload: ChatMessageReactionUpdatedEvent,
+): void => {
+  io.to(groupRoom(payload.groupId)).emit('chat:message-reaction-updated', payload)
 }
 
 export const publishDirectChatMessage = (
@@ -215,4 +359,85 @@ export const publishDirectChatMessage = (
   message: DirectChatMessageItem,
 ): void => {
   io.to(directConversationRoom(message.conversationId)).emit('chat:direct-message-created', message)
+}
+
+export const publishDirectMessageReaction = (
+  io: ChatSocketServer,
+  payload: DirectMessageReactionUpdatedEvent,
+): void => {
+  io.to(directConversationRoom(payload.conversationId)).emit('chat:direct-message-reaction-updated', payload)
+}
+
+export const publishConversationUpdated = (
+  io: ChatSocketServer,
+  recipientUserIds: readonly string[],
+  payload: ChatConversationUpdatedEvent,
+): void => {
+  for (const recipientId of new Set(recipientUserIds)) {
+    io.to(userRoom(recipientId)).emit('chat:conversation-updated', payload)
+  }
+}
+
+export const publishConversationRead = (
+  io: ChatSocketServer,
+  recipientUserIds: readonly string[],
+  payload: ChatConversationReadEvent,
+): void => {
+  const room = payload.conversationType === 'group'
+    ? groupRoom(payload.conversationId)
+    : directConversationRoom(payload.conversationId)
+  io.to(room).emit('chat:conversation-read', payload)
+  for (const recipientId of new Set(recipientUserIds)) {
+    io.to(userRoom(recipientId)).emit('chat:conversation-read', payload)
+  }
+}
+
+export const publishChatMessageUpdated = (
+  io: ChatSocketServer,
+  payload: ChatMessageUpdatedEvent,
+): void => {
+  const room = payload.conversationType === 'group'
+    ? groupRoom(payload.conversationId)
+    : directConversationRoom(payload.conversationId)
+  io.to(room).emit('chat:message-updated', payload)
+}
+
+export const publishChatMessagePinUpdated = (
+  io: ChatSocketServer,
+  payload: ChatMessagePinUpdatedEvent,
+): void => {
+  const room = payload.conversationType === 'group'
+    ? groupRoom(payload.conversationId)
+    : directConversationRoom(payload.conversationId)
+  io.to(room).emit('chat:message-pin-updated', payload)
+}
+
+export const publishChatMessagePoll = (
+  io: ChatSocketServer,
+  payload: ChatMessagePollUpdatedEvent,
+): void => {
+  io.to(groupRoom(payload.groupId)).emit('chat:message-poll-updated', payload)
+}
+
+export const publishGroupMembershipRemoved = (
+  io: ChatSocketServer,
+  groupId: string,
+  userId: string,
+): void => {
+  io.in(userRoom(userId)).socketsLeave(groupRoom(groupId))
+  io.to(userRoom(userId)).emit('chat:group-membership-removed', { groupId, userId })
+}
+
+export const publishGroupMembershipAdded = (
+  io: ChatSocketServer,
+  payload: ChatGroupMembershipAddedEvent,
+): void => {
+  io.to(userRoom(payload.userId)).emit('chat:group-membership-added', payload)
+}
+
+export const publishGroupInvitationReceived = (
+  io: ChatSocketServer,
+  payload: ChatGroupInvitationReceivedEvent,
+): void => {
+  io.to(userRoom(payload.inviteeId)).emit('chat:group-invitation-received', payload)
 }

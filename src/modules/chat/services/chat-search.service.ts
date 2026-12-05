@@ -50,8 +50,18 @@ export interface ChatSearchRepositoryContract {
   findGroupMemberships: (userId: string) => PromiseLike<unknown[]>
   findActiveGroupsByIds: (groupIds: readonly string[]) => PromiseLike<unknown[]>
   findUsersByIds: (userIds: readonly string[]) => PromiseLike<unknown[]>
-  searchDirectMessages: (conversationIds: readonly string[], query: string, limit: number) => PromiseLike<unknown[]>
-  searchGroupMessages: (access: readonly GroupMessageSearchAccess[], query: string, limit: number) => PromiseLike<unknown[]>
+  searchDirectMessages: (
+    conversationIds: readonly string[],
+    query: string,
+    limit: number,
+    viewerUserId?: string,
+  ) => PromiseLike<unknown[]>
+  searchGroupMessages: (
+    access: readonly GroupMessageSearchAccess[],
+    query: string,
+    limit: number,
+    viewerUserId?: string,
+  ) => PromiseLike<unknown[]>
 }
 
 const normalizeSearchQuery = (rawQuery: unknown): string => {
@@ -110,8 +120,8 @@ export const createChatSearchService = (repository: ChatSearchRepositoryContract
 
     const conversationIds = conversations.map((conversation) => String(conversation._id))
     const [rawDirectMessages, rawGroupMessages] = await Promise.all([
-      repository.searchDirectMessages(conversationIds, query, CHAT_SEARCH_MESSAGE_LIMIT),
-      repository.searchGroupMessages(groupAccess, query, CHAT_SEARCH_MESSAGE_LIMIT),
+      repository.searchDirectMessages(conversationIds, query, CHAT_SEARCH_MESSAGE_LIMIT, userId),
+      repository.searchGroupMessages(groupAccess, query, CHAT_SEARCH_MESSAGE_LIMIT, userId),
     ])
     const allMessages = [...rawDirectMessages, ...rawGroupMessages] as PersistedMessage[]
     const senderIds = [...new Set(allMessages.map((message) => String(message.senderId)))]

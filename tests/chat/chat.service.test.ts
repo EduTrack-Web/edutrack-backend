@@ -240,3 +240,40 @@ test('rejects unblocking a relationship that does not exist', async () => {
     (error: unknown) => error instanceof AppError && error.code === 'BLOCK_NOT_FOUND',
   )
 })
+
+test('filters profile fields by privacy visibility and supports self-search', async () => {
+  const richTarget = {
+    _id: strangerUserId,
+    fullName: 'Người Dùng Lạ',
+    username: 'stranger-rich',
+    email: 'stranger@example.com',
+    phone: '0901234567',
+    gender: 'female' as const,
+    dateOfBirth: new Date('2002-05-15T00:00:00.000Z'),
+    userType: 'student' as const,
+    organization: 'HCMUTE',
+  }
+  const repository = createRepository({
+    findActiveUserProfileById: async (id) => (id === strangerUserId ? richTarget : null),
+    findActiveUserByExactIdentifier: async (id) => (id === 'current' ? user(currentUserId, 'current') : null),
+  })
+  const service = createChatService(repository, async () => ({
+    showActivityStatus: true,
+    showReadReceipts: true,
+    emailVisibility: 'everyone',
+    phoneVisibility: 'private',
+    genderVisibility: 'friends',
+    dateOfBirthVisibility: 'everyone',
+  }))
+
+  const profileForStranger = await service.getUserProfile(currentUserId, strangerUserId)
+  assert.equal(profileForStranger.email, 'stranger@example.com')
+  assert.equal(profileForStranger.phone, undefined)
+  assert.equal(profileForStranger.gender, undefined)
+  assert.equal(profileForStranger.dateOfBirth, '2002-05-15')
+  assert.equal(profileForStranger.organization, 'HCMUTE')
+
+  const selfMatches = await service.searchUsers(currentUserId, 'current')
+  assert.equal(selfMatches[0]?.id, currentUserId)
+  assert.equal(selfMatches[0]?.relation, 'self')
+})
