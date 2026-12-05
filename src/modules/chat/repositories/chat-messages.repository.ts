@@ -77,6 +77,7 @@ export const chatMessagesRepository = {
     senderId: string
     clientMessageId: string
     content: string
+    attachmentId?: string
   }) => ChatMessageModel.create(input),
 
   findByClientMessageId: (groupId: string, senderId: string, clientMessageId: string) =>

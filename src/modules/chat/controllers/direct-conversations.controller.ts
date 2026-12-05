@@ -53,6 +53,7 @@ export const createDirectConversationMessage: RequestHandler = async (request, r
     userIdFrom(response.locals),
     pathValue(request.params.conversationId),
     request.body,
+    request.file,
   )
   if (result.created) {
     const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined

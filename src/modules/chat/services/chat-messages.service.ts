@@ -5,7 +5,10 @@ import { isValidObjectId } from 'mongoose'
 import { AppError } from '@/shared/errors/app-error.js'
 import { CHAT_MESSAGE_PAGE_SIZE } from '@/modules/chat/config/chat.config.js'
 import { chatMessagesRepository } from '@/modules/chat/repositories/chat-messages.repository.js'
+import { chatAttachmentStorageService } from '@/modules/chat/services/chat-attachment-storage.service.js'
+import { chatAttachmentsService } from '@/modules/chat/services/chat-attachments.service.js'
 import type {
+  ChatMessageAttachment,
   ChatMessageItem,
   ChatMessagePage,
   ChatUserSummary,
@@ -30,6 +33,7 @@ interface PersistedMessage {
   senderId: unknown
   clientMessageId: string
   content: string
+  attachmentId?: unknown
   createdAt?: Date
 }
 
@@ -60,6 +64,7 @@ export interface ChatMessagesRepositoryContract {
     senderId: string
     clientMessageId: string
     content: string
+    attachmentId?: string
   }) => PromiseLike<unknown>
   findByClientMessageId: (
     groupId: string,
@@ -126,6 +131,7 @@ const toUserSummary = (rawUser: unknown): ChatUserSummary => {
 const toMessageItem = (
   rawMessage: unknown,
   usersById: ReadonlyMap<string, ChatUserSummary>,
+  attachmentsById: ReadonlyMap<string, ChatMessageAttachment> = new Map(),
 ): ChatMessageItem => {
   const message = rawMessage as PersistedMessage
   const senderId = String(message.senderId)
@@ -137,11 +143,14 @@ const toMessageItem = (
   if (!message.createdAt) {
     throw new AppError(500, 'CHAT_MESSAGE_DATA_INVALID', 'Không thể đọc dữ liệu tin nhắn.')
   }
+  const attachmentId = message.attachmentId ? String(message.attachmentId) : ''
+  const attachment = attachmentId ? attachmentsById.get(attachmentId) : undefined
   return {
     id: String(message._id),
     groupId: String(message.groupId),
     clientMessageId: message.clientMessageId,
     content: message.content,
+    ...(attachment ? { attachment } : {}),
     sender,
     createdAt: message.createdAt.toISOString(),
   }
@@ -166,12 +175,19 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
 
   const mapMessages = async (rawMessages: unknown[]): Promise<ChatMessageItem[]> => {
     const senderIds = [...new Set(rawMessages.map((rawMessage) => String((rawMessage as PersistedMessage).senderId)))]
-    const users = await repository.findUsersByIds(senderIds)
+    const attachmentIds = rawMessages
+      .map((rawMessage) => (rawMessage as PersistedMessage).attachmentId)
+      .filter((id): id is NonNullable<typeof id> => Boolean(id))
+      .map((id) => String(id))
+    const [users, attachmentsById] = await Promise.all([
+      repository.findUsersByIds(senderIds),
+      chatAttachmentsService.loadAttachmentMap(attachmentIds),
+    ])
     const usersById = new Map(users.map((user) => {
       const summary = toUserSummary(user)
       return [summary.id, summary] as const
     }))
-    return rawMessages.map((message) => toMessageItem(message, usersById))
+    return rawMessages.map((message) => toMessageItem(message, usersById, attachmentsById))
   }
 
   return {
@@ -218,13 +234,40 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
       userId: string,
       groupId: string,
       rawInput: unknown,
+      file?: Express.Multer.File,
     ): Promise<{ message: ChatMessageItem; created: boolean }> {
-      const input: CreateChatMessageInput = validateCreateChatMessage(rawInput)
+      const input: CreateChatMessageInput = validateCreateChatMessage(rawInput, {
+        hasAttachment: Boolean(file),
+      })
+      const validatedFileMeta = file ? chatAttachmentStorageService.validateFile(file) : null
       await requireMembership(groupId, userId)
       const sender = await repository.findActiveUserById(userId)
       if (!sender) {
         throw new AppError(403, 'ACTIVE_ACCOUNT_REQUIRED', 'Tài khoản không thể sử dụng chức năng này.')
       }
+
+      const existing = await repository.findByClientMessageId(groupId, userId, input.clientMessageId)
+      if (existing) {
+        const senderSummary = toUserSummary(sender)
+        const existingAttachmentId = (existing as PersistedMessage).attachmentId
+        const attachmentsById = existingAttachmentId
+          ? await chatAttachmentsService.loadAttachmentMap([String(existingAttachmentId)])
+          : new Map<string, ChatMessageAttachment>()
+        return {
+          message: toMessageItem(existing, new Map([[senderSummary.id, senderSummary]]), attachmentsById),
+          created: false,
+        }
+      }
+
+      const uploadedAttachment = file && validatedFileMeta
+        ? await chatAttachmentsService.uploadAndPersistAttachment({
+          ownerId: userId,
+          conversationType: 'group',
+          conversationId: groupId,
+          file,
+          meta: validatedFileMeta,
+        })
+        : null
 
       let rawMessage: unknown
       let created = true
@@ -234,8 +277,12 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
           senderId: userId,
           clientMessageId: input.clientMessageId,
           content: input.content,
+          ...(uploadedAttachment ? { attachmentId: uploadedAttachment.attachment.id } : {}),
         })
       } catch (error) {
+        if (uploadedAttachment) {
+          await uploadedAttachment.rollback()
+        }
         if (!isDuplicateKeyError(error)) throw error
         rawMessage = await repository.findByClientMessageId(groupId, userId, input.clientMessageId)
         if (!rawMessage) throw error
@@ -246,8 +293,13 @@ export const createChatMessagesService = (repository: ChatMessagesRepositoryCont
       await repository.touchGroup(groupId, persistedMessage.createdAt ?? new Date())
 
       const senderSummary = toUserSummary(sender)
+      const attachmentsById = uploadedAttachment
+        ? new Map([[uploadedAttachment.attachment.id, uploadedAttachment.attachment]])
+        : persistedMessage.attachmentId
+          ? await chatAttachmentsService.loadAttachmentMap([String(persistedMessage.attachmentId)])
+          : new Map<string, ChatMessageAttachment>()
       return {
-        message: toMessageItem(rawMessage, new Map([[senderSummary.id, senderSummary]])),
+        message: toMessageItem(rawMessage, new Map([[senderSummary.id, senderSummary]]), attachmentsById),
         created,
       }
     },

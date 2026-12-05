@@ -92,6 +92,8 @@ export const verifyOtp = async (otpId: string, code: string, purpose: OtpPurpose
   return otp
 }
 
+const MAX_ACTIVE_SESSIONS_PER_USER = 10
+
 const createSession = async (user: { _id: unknown; role: string }, context: { userAgent?: string; ipAddress?: string }) => {
   const refreshToken = createRefreshToken()
   const session = await authRepository.createSession({
@@ -101,6 +103,7 @@ const createSession = async (user: { _id: unknown; role: string }, context: { us
     lastUsedAt: new Date(),
     ...context,
   })
+  await authRepository.trimExcessActiveSessions(String(user._id), MAX_ACTIVE_SESSIONS_PER_USER)
   return { accessToken: createAccessToken(String(user._id), user.role), refreshToken, sessionId: String(session._id) }
 }
 

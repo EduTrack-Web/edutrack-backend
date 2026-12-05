@@ -44,6 +44,22 @@ export const accountRepository = {
       .select('+tokenHash')
       .lean(),
 
+  findActiveSessionById: (userId: string, sessionId: string) =>
+    SessionModel.findOne({
+      _id: sessionId,
+      userId,
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: new Date() },
+    })
+      .select('+tokenHash')
+      .lean(),
+
+  revokeSessionById: (userId: string, sessionId: string) =>
+    SessionModel.updateOne(
+      { _id: sessionId, userId, revokedAt: { $exists: false } },
+      { $set: { revokedAt: new Date() } },
+    ),
+
   revokeOtherSessions: (userId: string, currentTokenHash?: string) => {
     const filter = currentTokenHash
       ? { userId, revokedAt: { $exists: false }, tokenHash: { $ne: currentTokenHash } }

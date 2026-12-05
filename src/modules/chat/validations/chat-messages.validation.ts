@@ -12,7 +12,10 @@ export interface CreateChatMessageInput {
 
 const clientMessageIdPattern = /^[A-Za-z0-9_-]+$/u
 
-export const validateCreateChatMessage = (rawInput: unknown): CreateChatMessageInput => {
+export const validateCreateChatMessage = (
+  rawInput: unknown,
+  options: { hasAttachment?: boolean } = {},
+): CreateChatMessageInput => {
   const input = typeof rawInput === 'object' && rawInput !== null && !Array.isArray(rawInput)
     ? rawInput as Record<string, unknown>
     : {}
@@ -20,8 +23,8 @@ export const validateCreateChatMessage = (rawInput: unknown): CreateChatMessageI
 
   const content = typeof input.content === 'string' ? input.content.trim() : ''
   const contentLength = Array.from(content).length
-  if (!content) {
-    fieldErrors.content = 'Vui lòng nhập nội dung tin nhắn.'
+  if (!content && !options.hasAttachment) {
+    fieldErrors.content = 'Vui lòng nhập nội dung tin nhắn hoặc đính kèm tệp.'
   } else if (contentLength > CHAT_MESSAGE_TEXT_MAX_LENGTH) {
     fieldErrors.content = `Nội dung tin nhắn không được vượt quá ${CHAT_MESSAGE_TEXT_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`
   }

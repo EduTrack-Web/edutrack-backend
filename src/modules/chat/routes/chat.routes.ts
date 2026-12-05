@@ -35,6 +35,8 @@ import {
 } from '@/modules/chat/controllers/direct-conversations.controller.js'
 import { searchChatMessages } from '@/modules/chat/controllers/chat-search.controller.js'
 import { reportChatMessage } from '@/modules/chat/controllers/chat-reports.controller.js'
+import { getChatAttachment } from '@/modules/chat/controllers/chat-attachments.controller.js'
+import { parseOptionalChatAttachment } from '@/modules/chat/services/chat-attachment-storage.service.js'
 
 export const chatRouter = Router()
 const chatSearchLimiter = rateLimit({
@@ -58,14 +60,15 @@ chatRouter.get('/groups', getChatGroups)
 chatRouter.post('/groups', requireCsrf, createChatGroup)
 chatRouter.get('/groups/:groupId', getChatGroup)
 chatRouter.get('/groups/:groupId/messages', getChatGroupMessages)
-chatRouter.post('/groups/:groupId/messages', requireCsrf, createChatGroupMessage)
+chatRouter.post('/groups/:groupId/messages', requireCsrf, parseOptionalChatAttachment, createChatGroupMessage)
 chatRouter.post('/groups/:groupId/invite-links', requireCsrf, createChatGroupInviteLink)
 chatRouter.get('/group-invitations/:token', previewChatGroupInvite)
 chatRouter.post('/group-invitations/:token/membership', requireCsrf, joinChatGroupByInvite)
 chatRouter.get('/direct-conversations', getDirectConversations)
 chatRouter.get('/direct-conversations/:conversationId', getDirectConversation)
 chatRouter.get('/direct-conversations/:conversationId/messages', getDirectConversationMessages)
-chatRouter.post('/direct-conversations/:conversationId/messages', requireCsrf, createDirectConversationMessage)
+chatRouter.post('/direct-conversations/:conversationId/messages', requireCsrf, parseOptionalChatAttachment, createDirectConversationMessage)
+chatRouter.get('/attachments/:attachmentId', getChatAttachment)
 chatRouter.get('/channels', getChannels)
 chatRouter.get('/friendships', getFriends)
 chatRouter.get('/friend-candidates', searchFriendUsers)

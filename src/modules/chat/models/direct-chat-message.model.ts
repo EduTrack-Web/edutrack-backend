@@ -18,12 +18,13 @@ const directChatMessageSchema = new Schema(
     },
     content: {
       type: String,
-      required: true,
+      default: '',
       validate: {
         validator: (value: string) => Array.from(value).length <= CHAT_MESSAGE_TEXT_MAX_LENGTH,
         message: `Nội dung tin nhắn không được vượt quá ${CHAT_MESSAGE_TEXT_MAX_LENGTH.toLocaleString('vi-VN')} ký tự.`,
       },
     },
+    attachmentId: { type: Schema.Types.ObjectId, ref: 'ChatAttachment', default: null },
     isDeletedByAdmin: { type: Boolean, default: false },
     deletedByAdminAt: { type: Date },
   },

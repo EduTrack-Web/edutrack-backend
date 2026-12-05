@@ -29,6 +29,7 @@ export const createChatGroupMessage: RequestHandler = async (request, response) 
     userIdFrom(response.locals),
     pathValue(request.params.groupId),
     request.body,
+    request.file,
   )
   if (result.created) {
     const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
