@@ -25,6 +25,7 @@ import {
   type MessageCursor,
   type PersistedMessageReaction,
 } from '@/modules/chat/services/chat-message-helpers.js'
+import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
   ChatArchiveResponse,
   ChatConversationLastMessage,
@@ -594,10 +595,19 @@ export const createDirectConversationsService = (
         throw new AppError(500, 'CHAT_MESSAGE_DATA_INVALID', 'Không thể đọc dữ liệu tin nhắn.')
       }
 
+      const participantId = otherUserId(friendship, userId)
+      if (created) {
+        dashboardRealtimeHub.emitToUser(participantId, 'dashboard:message-changed', {
+          action: 'created',
+          conversationType: 'direct',
+          conversationId,
+        })
+      }
+
       return {
         message: messageItem,
         created,
-        participantId: otherUserId(friendship, userId),
+        participantId,
       }
     },
 
@@ -792,6 +802,11 @@ export const createDirectConversationsService = (
       const friendship = await requireConversation(conversationId, userId)
       const readAt = new Date()
       await repository.markConversationAsRead?.(conversationId, userSideInConversation(friendship, userId), readAt)
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'direct',
+        conversationId,
+      })
       const participantId = otherUserId(friendship, userId)
       const visibilityMap = await getVisibilityByUserIds([userId, participantId])
       const viewerShowRead = visibilityMap.get(userId)?.showReadReceipts ?? true

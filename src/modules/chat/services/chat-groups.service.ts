@@ -11,6 +11,7 @@ import { AppError } from '@/shared/errors/app-error.js'
 import { CHAT_GROUP_INVITE_LIFETIME_MS, CHAT_GROUP_PERMISSIONS, type ChatGroupRole } from '@/modules/chat/config/chat.config.js'
 import { chatGroupsRepository } from '@/modules/chat/repositories/chat-groups.repository.js'
 import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
+import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
   ChatConversationLastMessage,
   ChatGroupDetail,
@@ -499,6 +500,11 @@ export const createChatGroupsService = (
       await requireGroupMembership(groupId, userId)
       const readAt = now()
       await repository.markGroupAsRead?.(groupId, userId, readAt)
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'group',
+        conversationId: groupId,
+      })
       return { readAt: readAt.toISOString() }
     },
 
