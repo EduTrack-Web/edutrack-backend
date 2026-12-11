@@ -7,6 +7,7 @@ import type {
   MaintenanceSummary,
   MaintenanceSummaryQuery,
 } from '@/modules/admin/types/admin-maintenance.types.js'
+import { ensureActiveAdminActor } from '@/modules/admin/services/admin.service.js'
 import { notesService } from '@/modules/notes/services/notes.service.js'
 
 export const adminMaintenanceService = {
@@ -19,7 +20,11 @@ export const adminMaintenanceService = {
   ): Promise<MaintenanceDetailResult> =>
     adminMaintenanceRepository.listCleanableItems(target, query),
 
-  runCleanup: async (input: CleanupExecutionInput): Promise<CleanupExecutionResult> => {
+  runCleanup: async (
+    actorId: string,
+    input: CleanupExecutionInput,
+  ): Promise<CleanupExecutionResult> => {
+    await ensureActiveAdminActor(actorId)
     const deleted = {
       pendingUsers: 0,
       expiredSessions: 0,

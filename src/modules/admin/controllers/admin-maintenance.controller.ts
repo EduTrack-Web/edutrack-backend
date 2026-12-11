@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express'
 
 import { adminMaintenanceService } from '@/modules/admin/services/admin-maintenance.service.js'
+import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import {
   parseCleanupBody,
   parseMaintenanceDetailQuery,
@@ -31,8 +32,9 @@ export const getAdminMaintenanceItems: RequestHandler = async (request, response
 
 export const runAdminMaintenanceCleanup: RequestHandler = async (request, response, next) => {
   try {
+    const auth = response.locals.auth as AuthenticatedRequestLocals
     const input = parseCleanupBody(request.body)
-    const data = await adminMaintenanceService.runCleanup(input)
+    const data = await adminMaintenanceService.runCleanup(auth.userId, input)
     response.json({
       success: true,
       message:

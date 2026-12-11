@@ -1,7 +1,5 @@
-import { Types } from 'mongoose'
-
 import { adminReportsRepository } from '@/modules/admin/repositories/admin-reports.repository.js'
-import { adminService } from '@/modules/admin/services/admin.service.js'
+import { adminService, ensureActiveAdminActor } from '@/modules/admin/services/admin.service.js'
 import type {
   AdminReportDetail,
   AdminReportsListResult,
@@ -40,12 +38,14 @@ export const adminReportsService = {
     reportId: string,
     input: ResolveViolationReportInput,
   ): Promise<AdminReportDetail> => {
-    const report = await adminReportsRepository.findRawReportById(reportId)
-    if (!report) {
+    await ensureActiveAdminActor(actorId)
+
+    const existing = await adminReportsRepository.findRawReportById(reportId)
+    if (!existing) {
       throw new AppError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo vi phạm.')
     }
 
-    if (report.status !== 'pending') {
+    if (existing.status !== 'pending') {
       throw new AppError(
         409,
         'REPORT_ALREADY_HANDLED',
@@ -53,52 +53,62 @@ export const adminReportsService = {
       )
     }
 
-    const reportedUserId = String(report.reportedUserId)
+    const shouldDeleteContent = input.action !== 'dismiss' && Boolean(input.deleteContent)
+    const claimed = await adminReportsRepository.claimPendingReport(reportId, actorId, {
+      status: input.action === 'dismiss' ? 'dismissed' : 'resolved',
+      actionTaken: input.action,
+      contentDeleted: shouldDeleteContent,
+      ...(input.resolutionNote ? { resolutionNote: input.resolutionNote } : {}),
+    })
 
-    if (input.action === 'lock_user') {
-      await adminService.lockUser(
-        actorId,
-        reportedUserId,
-        input.lockReason ?? 'Vi phạm quy tắc cộng đồng qua nội dung tin nhắn.',
+    if (!claimed) {
+      throw new AppError(
+        409,
+        'REPORT_ALREADY_HANDLED',
+        'Báo cáo vi phạm này đã được xử lý trước đó.',
       )
     }
 
-    if (input.action !== 'dismiss' && input.deleteContent) {
-      await adminReportsRepository.markTargetMessageDeleted(
-        report.targetType,
-        String(report.targetId),
-      )
-      report.contentDeleted = true
-    }
+    const reportedUserId = String(claimed.reportedUserId)
 
-    if (input.action === 'warn_user' || (input.action === 'delete_content' && input.resolutionNote)) {
-      const message =
-        input.resolutionNote ??
-        'Tin nhắn của bạn đã bị gỡ bỏ do vi phạm quy tắc cộng đồng. Vui lòng tuân thủ quy định khi trao đổi trên EduTrack.'
-      await notificationService.createNotification({
-        userId: reportedUserId,
-        type: 'system',
-        title:
-          input.action === 'warn_user'
-            ? 'Cảnh báo vi phạm quy tắc cộng đồng'
-            : 'Thông báo gỡ bỏ nội dung vi phạm',
-        message,
-        metadata: {
-          reportId: String(report._id),
-          action: input.action,
-        },
-      })
-    }
+    try {
+      if (input.action === 'lock_user') {
+        await adminService.lockUser(
+          actorId,
+          reportedUserId,
+          input.lockReason ?? 'Vi phạm quy tắc cộng đồng qua nội dung tin nhắn.',
+        )
+      }
 
-    report.status = input.action === 'dismiss' ? 'dismissed' : 'resolved'
-    report.actionTaken = input.action
-    if (input.resolutionNote) {
-      report.resolutionNote = input.resolutionNote
-    }
-    report.resolvedBy = new Types.ObjectId(actorId)
-    report.resolvedAt = new Date()
+      if (shouldDeleteContent) {
+        await adminReportsRepository.markTargetMessageDeleted(
+          claimed.targetType,
+          String(claimed.targetId),
+        )
+      }
 
-    await report.save()
+      if (input.action === 'warn_user' || (input.action === 'delete_content' && input.resolutionNote)) {
+        const message =
+          input.resolutionNote ??
+          'Tin nhắn của bạn đã bị gỡ bỏ do vi phạm quy tắc cộng đồng. Vui lòng tuân thủ quy định khi trao đổi trên EduTrack.'
+        await notificationService.createNotification({
+          userId: reportedUserId,
+          type: 'system',
+          title:
+            input.action === 'warn_user'
+              ? 'Cảnh báo vi phạm quy tắc cộng đồng'
+              : 'Thông báo gỡ bỏ nội dung vi phạm',
+          message,
+          metadata: {
+            reportId: String(claimed._id),
+            action: input.action,
+          },
+        })
+      }
+    } catch (error) {
+      await adminReportsRepository.revertReportToPending(reportId)
+      throw error
+    }
 
     const updated = await adminReportsRepository.getReportDetail(reportId)
     if (!updated) {

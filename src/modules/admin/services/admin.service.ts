@@ -6,10 +6,27 @@ import type {
 } from '@/modules/admin/types/admin.types.js'
 import { sendAccountLockedEmail } from '@/modules/auth/services/email.service.js'
 import type { UserRole } from '@/modules/auth/types/auth.types.js'
+import { disconnectChatUserSockets } from '@/modules/chat/realtime/chat.realtime.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
-const ensureActiveAdminActor = async (actorId: string): Promise<void> => {
+let roleDemotionQueue: Promise<void> = Promise.resolve()
+
+const withRoleDemotionLock = async <T>(task: () => Promise<T>): Promise<T> => {
+  const prev = roleDemotionQueue
+  let release!: () => void
+  roleDemotionQueue = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await prev
+  try {
+    return await task()
+  } finally {
+    release()
+  }
+}
+
+export const ensureActiveAdminActor = async (actorId: string): Promise<void> => {
   const actor = await adminRepository.findActorById(actorId)
   if (!actor || actor.role !== 'admin' || actor.status !== 'active') {
     throw new AppError(403, 'ADMIN_ACCESS_REQUIRED', 'Tài khoản quản trị không hợp lệ hoặc đã bị khóa.')
@@ -90,6 +107,8 @@ export const adminService = {
       throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản người dùng.')
     }
 
+    disconnectChatUserSockets(targetUserId)
+
     // Gửi email thông báo best-effort để không làm fail thao tác khóa nếu chưa cấu hình mail.
     void sendAccountLockedEmail(updated.email, updated.fullName, reason).catch((error: unknown) => {
       console.warn(
@@ -157,21 +176,43 @@ export const adminService = {
       )
     }
 
+    let updated: AdminUserListItem | null = null
     if (target.role === 'admin' && nextRole === 'user') {
-      const activeAdminsCount = await adminRepository.countActiveAdmins()
-      if (activeAdminsCount <= 1) {
-        throw new AppError(
-          409,
-          'LAST_ADMIN_PROTECTED',
-          'Không thể thu hồi quyền của quản trị viên duy nhất còn hoạt động.',
-        )
-      }
+      updated = await withRoleDemotionLock(async () => {
+        const activeAdminsCount = await adminRepository.countActiveAdmins()
+        if (activeAdminsCount <= 1) {
+          throw new AppError(
+            409,
+            'LAST_ADMIN_PROTECTED',
+            'Không thể thu hồi quyền của quản trị viên duy nhất còn hoạt động.',
+          )
+        }
+
+        const demoted = await adminRepository.updateUserRoleAndRevokeSessions(targetUserId, nextRole)
+        if (!demoted) {
+          return null
+        }
+
+        const remainingAdmins = await adminRepository.countActiveAdmins()
+        if (remainingAdmins < 1) {
+          await adminRepository.restoreAdminRole(targetUserId)
+          throw new AppError(
+            409,
+            'LAST_ADMIN_PROTECTED',
+            'Không thể thu hồi quyền của quản trị viên duy nhất còn hoạt động.',
+          )
+        }
+        return demoted
+      })
+    } else {
+      updated = await adminRepository.updateUserRoleAndRevokeSessions(targetUserId, nextRole)
     }
 
-    const updated = await adminRepository.updateUserRoleAndRevokeSessions(targetUserId, nextRole)
     if (!updated) {
       throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản người dùng.')
     }
+
+    disconnectChatUserSockets(targetUserId)
 
     await notificationService.createNotification({
       userId: targetUserId,
@@ -210,6 +251,7 @@ export const adminService = {
     }
 
     const revokedCount = await adminRepository.revokeAllUserSessions(targetUserId)
+    disconnectChatUserSockets(targetUserId)
     if (revokedCount > 0) {
       await notificationService.createNotification({
         userId: targetUserId,

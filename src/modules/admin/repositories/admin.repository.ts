@@ -116,10 +116,15 @@ export const adminRepository = {
     }
 
     const skip = (query.page - 1) * query.limit
+    const sortDirection = query.sortOrder === 'asc' ? 1 : -1
+    const sortSpec: Record<string, 1 | -1> =
+      query.sortBy === 'createdAt'
+        ? { createdAt: sortDirection }
+        : { [query.sortBy]: sortDirection, createdAt: -1 }
     const [users, totalItems, statusCounts] = await Promise.all([
       UserModel.find(filter)
         .select(ADMIN_USER_PROJECTION)
-        .sort({ createdAt: -1 })
+        .sort(sortSpec)
         .skip(skip)
         .limit(query.limit)
         .lean<RawAdminUserRecord[]>(),
@@ -201,20 +206,26 @@ export const adminRepository = {
     role: UserRole,
   ): Promise<AdminUserListItem | null> => {
     const now = new Date()
-    const updated = await UserModel.findByIdAndUpdate(
-      userId,
+    const updated = await UserModel.findOneAndUpdate(
+      { _id: userId, role: { $ne: role } },
       { $set: { role } },
       { new: true },
     )
       .select(ADMIN_USER_PROJECTION)
       .lean<RawAdminUserRecord | null>()
 
+    if (!updated) return null
+
     await SessionModel.updateMany(
       { userId: new Types.ObjectId(userId), revokedAt: { $exists: false } },
       { $set: { revokedAt: now } },
     )
 
-    return updated ? toAdminUserListItem(updated, 0) : null
+    return toAdminUserListItem(updated, 0)
+  },
+
+  restoreAdminRole: async (userId: string): Promise<void> => {
+    await UserModel.updateOne({ _id: userId }, { $set: { role: 'admin' } })
   },
 
   revokeAllUserSessions: async (userId: string): Promise<number> => {
