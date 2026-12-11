@@ -12,6 +12,7 @@ import {
   CHAT_SOCKET_SERVER_KEY,
   createChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
+import { registerDashboardRealtime } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import { registerNotesRealtime } from '@/modules/notes/realtime/notes.realtime.js'
 
 const startServer = async (): Promise<void> => {
@@ -25,6 +26,7 @@ const startServer = async (): Promise<void> => {
   const server = createServer(app)
   const chatSocketServer = createChatSocketServer(server)
   registerNotesRealtime(chatSocketServer)
+  registerDashboardRealtime(chatSocketServer)
   app.set(CHAT_SOCKET_SERVER_KEY, chatSocketServer)
 
   server.listen(env.port, () => {
