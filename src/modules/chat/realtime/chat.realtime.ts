@@ -167,13 +167,16 @@ const parseTypingPayload = (value: unknown): TypingPayload | null => {
   return null
 }
 
+let activeChatIo: ChatSocketServer | null = null
+
 export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer => {
   const io: ChatSocketServer = new Server(httpServer, {
     path: CHAT_SOCKET_PATH,
     cors: { origin: env.clientOrigins, credentials: true },
   })
+  activeChatIo = io
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = readCookie(socket.handshake.headers.cookie, 'edutrack_access')
     if (!token) {
       next(new Error('AUTHENTICATION_REQUIRED'))
@@ -181,6 +184,11 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
     }
     try {
       const payload = verifyAccessToken(token)
+      const user = await UserModel.findById(payload.userId).select('status').lean()
+      if (!user || user.status !== 'active') {
+        next(new Error('ACCOUNT_NOT_ACTIVE'))
+        return
+      }
       socket.data.userId = payload.userId
       next()
     } catch {
@@ -440,4 +448,8 @@ export const publishGroupInvitationReceived = (
   payload: ChatGroupInvitationReceivedEvent,
 ): void => {
   io.to(userRoom(payload.inviteeId)).emit('chat:group-invitation-received', payload)
+}
+
+export const disconnectChatUserSockets = (userId: string): void => {
+  activeChatIo?.in(userRoom(userId)).disconnectSockets(true)
 }

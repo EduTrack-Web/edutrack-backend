@@ -3,6 +3,8 @@ import type { UserRole, UserStatus, UserType } from '@/modules/auth/types/auth.t
 export type AdminUserStatusFilter = 'all' | UserStatus
 export type AdminUserRoleFilter = 'all' | UserRole
 export type AdminAuthProvider = 'local' | 'google'
+export type AdminUserSortBy = 'createdAt' | 'fullName' | 'status' | 'role'
+export type AdminUserSortOrder = 'asc' | 'desc'
 
 export interface AdminUsersQuery {
   page: number
@@ -10,6 +12,8 @@ export interface AdminUsersQuery {
   search: string
   status: AdminUserStatusFilter
   role: AdminUserRoleFilter
+  sortBy: AdminUserSortBy
+  sortOrder: AdminUserSortOrder
 }
 
 export interface AdminUserListItem {

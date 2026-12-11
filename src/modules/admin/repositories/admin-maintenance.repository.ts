@@ -76,21 +76,31 @@ export const adminMaintenanceRepository = {
 
   deleteStalePendingUsers: async (pendingDays: number): Promise<number> => {
     const pendingCutoff = getPendingCutoff(pendingDays)
-    const candidates = await UserModel.find({
-      status: 'pending',
-      emailVerified: false,
-      role: 'user',
-      createdAt: { $lt: pendingCutoff },
-    })
-      .select('_id')
-      .lean<Array<{ _id: Types.ObjectId }>>()
+    const BATCH_SIZE = 500
+    let totalDeleted = 0
 
-    if (candidates.length === 0) return 0
+    while (true) {
+      const candidates = await UserModel.find({
+        status: 'pending',
+        emailVerified: false,
+        role: 'user',
+        createdAt: { $lt: pendingCutoff },
+      })
+        .select('_id')
+        .limit(BATCH_SIZE)
+        .lean<Array<{ _id: Types.ObjectId }>>()
 
-    const userIds = candidates.map((item) => item._id)
-    await OtpModel.deleteMany({ userId: { $in: userIds } })
-    const result = await UserModel.deleteMany({ _id: { $in: userIds } })
-    return result.deletedCount ?? 0
+      if (candidates.length === 0) break
+
+      const userIds = candidates.map((item) => item._id)
+      await OtpModel.deleteMany({ userId: { $in: userIds } })
+      const result = await UserModel.deleteMany({ _id: { $in: userIds } })
+      totalDeleted += result.deletedCount ?? 0
+
+      if (candidates.length < BATCH_SIZE) break
+    }
+
+    return totalDeleted
   },
 
   deleteExpiredSessionsAndOtps: async (): Promise<{ sessions: number; otps: number }> => {
