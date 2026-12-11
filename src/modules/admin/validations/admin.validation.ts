@@ -2,10 +2,15 @@ import { Types } from 'mongoose'
 
 import type {
   AdminUserRoleFilter,
+  AdminUserSortBy,
+  AdminUserSortOrder,
   AdminUsersQuery,
   AdminUserStatusFilter,
   LockUserInput,
 } from '@/modules/admin/types/admin.types.js'
+
+const VALID_SORT_FIELDS = new Set<AdminUserSortBy>(['createdAt', 'fullName', 'status', 'role'])
+const VALID_SORT_ORDERS = new Set<AdminUserSortOrder>(['asc', 'desc'])
 import type { UserRole } from '@/modules/auth/types/auth.types.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
@@ -50,7 +55,17 @@ export const parseAdminUsersQuery = (query: Record<string, unknown>): AdminUsers
     ? (rawRole as AdminUserRoleFilter)
     : 'all'
 
-  return { page, limit, search, status, role }
+  const rawSortBy = typeof query.sortBy === 'string' ? query.sortBy.trim() : 'createdAt'
+  const sortBy: AdminUserSortBy = VALID_SORT_FIELDS.has(rawSortBy as AdminUserSortBy)
+    ? (rawSortBy as AdminUserSortBy)
+    : 'createdAt'
+
+  const rawSortOrder = typeof query.sortOrder === 'string' ? query.sortOrder.trim() : 'desc'
+  const sortOrder: AdminUserSortOrder = VALID_SORT_ORDERS.has(rawSortOrder as AdminUserSortOrder)
+    ? (rawSortOrder as AdminUserSortOrder)
+    : 'desc'
+
+  return { page, limit, search, status, role, sortBy, sortOrder }
 }
 
 export const parseLockUserBody = (body: unknown): LockUserInput => {

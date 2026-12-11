@@ -320,4 +320,47 @@ export const adminReportsRepository = {
       await DirectChatMessageModel.findByIdAndUpdate(targetId, update)
     }
   },
+
+  claimPendingReport: async (
+    reportId: string,
+    actorId: string,
+    input: {
+      status: 'resolved' | 'dismissed'
+      actionTaken: 'dismiss' | 'delete_content' | 'warn_user' | 'lock_user'
+      contentDeleted: boolean
+      resolutionNote?: string
+    },
+  ) => {
+    if (!Types.ObjectId.isValid(reportId)) return null
+    return ViolationReportModel.findOneAndUpdate(
+      { _id: reportId, status: 'pending' },
+      {
+        $set: {
+          status: input.status,
+          actionTaken: input.actionTaken,
+          contentDeleted: input.contentDeleted,
+          resolvedBy: new Types.ObjectId(actorId),
+          resolvedAt: new Date(),
+          ...(input.resolutionNote ? { resolutionNote: input.resolutionNote } : {}),
+        },
+      },
+      { new: true },
+    )
+  },
+
+  revertReportToPending: async (reportId: string): Promise<void> => {
+    if (!Types.ObjectId.isValid(reportId)) return
+    await ViolationReportModel.updateOne(
+      { _id: reportId },
+      {
+        $set: { status: 'pending', contentDeleted: false },
+        $unset: {
+          actionTaken: '',
+          resolutionNote: '',
+          resolvedBy: '',
+          resolvedAt: '',
+        },
+      },
+    )
+  },
 }
