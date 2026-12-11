@@ -3,6 +3,7 @@ import { isValidObjectId } from 'mongoose'
 import { AppError } from '@/shared/errors/app-error.js'
 import { chatRepository } from '@/modules/chat/repositories/chat.repository.js'
 import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
+import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
   BlockedUserItem,
   ChatPreferences,
@@ -326,6 +327,11 @@ export const createChatService = (
       }
       try {
         const created = await repository.createFriendRequest(userAId, userBId, userId) as PersistedFriendship
+        dashboardRealtimeHub.emitToUsers([userId, target.id], 'dashboard:message-changed', {
+          action: 'created',
+          conversationType: 'direct',
+          conversationId: String(created._id),
+        })
         return {
           id: String(created._id),
           direction: 'outgoing',
@@ -386,7 +392,13 @@ export const createChatService = (
         await repository.deleteRelationshipBetween(userAId, userBId)
         throw new AppError(404, 'USER_NOT_FOUND', 'Tài khoản không còn khả dụng.')
       }
-      return toUserSummary(target)
+      const targetSummary = toUserSummary(target)
+      dashboardRealtimeHub.emitToUsers([userId, targetId], 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'direct',
+        conversationId: String(friendship._id),
+      })
+      return targetSummary
     },
 
     async declineFriendRequest(userId: string, requestId: string): Promise<void> {
@@ -394,6 +406,11 @@ export const createChatService = (
       requireRequestId(requestId)
       const deleted = await repository.declineFriendRequest(requestId, userId)
       if (!deleted) throw new AppError(404, 'FRIEND_REQUEST_NOT_FOUND', 'Không tìm thấy lời mời kết bạn.')
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'direct',
+        conversationId: requestId,
+      })
     },
 
     async revokeFriendRequest(userId: string, requestId: string): Promise<void> {
@@ -401,6 +418,11 @@ export const createChatService = (
       requireRequestId(requestId)
       const deleted = await repository.revokeFriendRequest(requestId, userId)
       if (!deleted) throw new AppError(404, 'FRIEND_REQUEST_NOT_FOUND', 'Không tìm thấy lời mời kết bạn đang chờ để thu hồi.')
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'direct',
+        conversationId: requestId,
+      })
     },
 
     async getBlockedUsers(userId: string): Promise<BlockedUserItem[]> {

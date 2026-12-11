@@ -4,6 +4,7 @@ import { AppError } from '../../../shared/errors/app-error.js'
 import { CalendarCategoryModel } from '../models/calendar-category.model.js'
 import { EventModel } from '../models/event.model.js'
 import { calendarRepository } from '../repositories/calendar.repository.js'
+import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import { googleCalendarRepository } from '../repositories/google-calendar.repository.js'
 import { wakeUpGoogleSyncWorker } from '@/jobs/google-sync-runner.js'
 import { googleCalendarSyncService } from './google-calendar-sync.service.js'
@@ -1003,6 +1004,11 @@ export const calendarService = {
       })
     }
 
+    dashboardRealtimeHub.emitToUser(userId, 'dashboard:event-changed', {
+      action: 'created',
+      eventId: result.id,
+    })
+
     return result
   },
 
@@ -1568,6 +1574,11 @@ export const calendarService = {
       })
     }
 
+    dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
+      action: 'updated',
+      eventId: result.id,
+    })
+
     return result
   },
 
@@ -1620,6 +1631,11 @@ export const calendarService = {
       message: `${guestName} đã ${statusLabel} lời mời tham gia sự kiện "${result.title}".`,
       eventId: result.id,
       link: '/calendar',
+    })
+
+    dashboardRealtimeHub.emitToUsers([ownerId, userId], 'dashboard:event-changed', {
+      action: 'updated',
+      eventId: result.id,
     })
 
     return result
@@ -1807,6 +1823,10 @@ export const calendarService = {
       await EventModel.deleteMany({ userId: rawOwnerId, recurringEventId: eventId })
     }
     await noteEventLinksService.deleteLinksForEvents(deletedEventIds)
+    dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
+      action: 'deleted',
+      eventId,
+    })
   },
 
   toggleTaskComplete: async (
@@ -1880,7 +1900,12 @@ export const calendarService = {
           originalStartDate: targetDate,
           remindersSent: [],
         })
-        return mapEventResponse(createdStandalone as unknown as RawEventDoc)
+        const standaloneResp = mapEventResponse(createdStandalone as unknown as RawEventDoc)
+        dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
+          action: 'completed',
+          eventId: standaloneResp.id,
+        })
+        return standaloneResp
       }
 
       if (mode === 'following' && targetDateKey > baseStartKey) {
@@ -1944,7 +1969,12 @@ export const calendarService = {
           { $set: { recurringEventId: createdFollowing._id } },
         )
 
-        return mapEventResponse(createdFollowing as unknown as RawEventDoc)
+        const followingResp = mapEventResponse(createdFollowing as unknown as RawEventDoc)
+        dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
+          action: 'completed',
+          eventId: followingResp.id,
+        })
+        return followingResp
       }
     }
 
@@ -1953,7 +1983,12 @@ export const calendarService = {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy nhiệm vụ yêu cầu')
     }
 
-    return mapEventResponse(updated as unknown as RawEventDoc)
+    const resp = mapEventResponse(updated as unknown as RawEventDoc)
+    dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
+      action: 'completed',
+      eventId: resp.id,
+    })
+    return resp
   },
 
   exportCategoryIcs: async (userId: string, categoryId: string): Promise<{ icsContent: string; filename: string }> => {

@@ -10,6 +10,7 @@ import {
   NOTE_TRASH_RETENTION_MS,
   type NoteBackground,
 } from '@/modules/notes/config/notes.config.js'
+import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
 import { noteTagsRepository } from '@/modules/notes/repositories/note-tags.repository.js'
 import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
@@ -278,7 +279,14 @@ export const createNotesService = (
 
   async createNote(userId: string): Promise<NoteDetail> {
     const note = await repository.createNote(userId, NOTE_DEFAULT_TITLE, emptyDocument)
-    return toDetail(note as PersistedNote)
+    const detail = toDetail(note as PersistedNote)
+    dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
+      action: 'created',
+      noteId: detail.id,
+      title: detail.title,
+      updatedAt: detail.updatedAt,
+    })
+    return detail
   },
 
   async duplicateNote(userId: string, noteId: string, input: unknown): Promise<NoteDetail> {
@@ -433,6 +441,16 @@ export const createNotesService = (
         updatedAt: detail.updatedAt,
       },
     })
+    dashboardRealtimeHub.emitToUsers(
+      [String(persistedNote.ownerId), userId],
+      'dashboard:note-changed',
+      {
+        action: 'updated',
+        noteId: detail.id,
+        title: detail.title,
+        updatedAt: detail.updatedAt,
+      },
+    )
     return detail
   },
 
@@ -441,6 +459,10 @@ export const createNotesService = (
     const purgeAt = new Date(now.getTime() + NOTE_TRASH_RETENTION_MS)
     const note = await repository.moveOwnedNoteToTrash(userId, noteId, now, purgeAt)
     if (!note) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
+    dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
+      action: 'trashed',
+      noteId,
+    })
     return toTrashedSummary(note as PersistedNote)
   },
 
@@ -448,7 +470,14 @@ export const createNotesService = (
     requireValidId(noteId)
     const note = await repository.restoreOwnedNote(userId, noteId)
     if (!note) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú trong thùng rác.')
-    return toDetail(note as PersistedNote)
+    const detail = toDetail(note as PersistedNote)
+    dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
+      action: 'restored',
+      noteId: detail.id,
+      title: detail.title,
+      updatedAt: detail.updatedAt,
+    })
+    return detail
   },
 
   async deleteNotePermanently(userId: string, noteId: string): Promise<void> {
@@ -463,6 +492,10 @@ export const createNotesService = (
     await linkCleanup?.deleteByNote(noteId)
     await collaborationHooks?.deleteCommentsByNote?.(noteId)
     await collaborationHooks?.deleteAccessRequestsByNote?.(noteId)
+    dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
+      action: 'deleted',
+      noteId,
+    })
   },
 
   async purgeExpiredNotes(now = new Date()): Promise<{ deleted: number; failed: number }> {

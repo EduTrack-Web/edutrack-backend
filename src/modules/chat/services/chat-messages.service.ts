@@ -27,6 +27,7 @@ import {
   type MessageCursor,
   type PersistedMessageReaction,
 } from '@/modules/chat/services/chat-message-helpers.js'
+import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
   ChatArchiveResponse,
   ChatMessageAttachment,
@@ -560,6 +561,17 @@ export const createChatMessagesService = (
       const memberUserIds = created && repository.findGroupMemberUserIds
         ? await repository.findGroupMemberUserIds(groupId)
         : []
+
+      if (created && memberUserIds.length > 0) {
+        const recipientIds = memberUserIds.filter((memberId) => memberId !== userId)
+        if (recipientIds.length > 0) {
+          dashboardRealtimeHub.emitToUsers(recipientIds, 'dashboard:message-changed', {
+            action: 'created',
+            conversationType: 'group',
+            conversationId: groupId,
+          })
+        }
+      }
 
       if (created && messageItem.mentions && messageItem.mentions.length > 0) {
         const groupName = group.name?.trim() || 'nhóm trò chuyện'
