@@ -5,8 +5,6 @@ import type { Request, RequestHandler, Response } from 'express'
 import { env } from '@/config/env.js'
 import { AppError } from '@/shared/errors/app-error.js'
 import { CSRF_COOKIE } from '@/shared/middleware/csrf.js'
-import { avatarStorageService, shouldImportGoogleAvatar } from '@/shared/services/avatar-storage.service.js'
-import { UserModel } from '@/modules/auth/models/user.model.js'
 import { authService } from '@/modules/auth/services/auth.service.js'
 import { accessMaxAge, refreshMaxAge, verifyAccessToken } from '@/modules/auth/services/token.service.js'
 import type { OtpPurpose } from '@/modules/auth/types/auth.types.js'
@@ -147,9 +145,8 @@ export const logout: RequestHandler = async (request, response) => {
 
 export const me: RequestHandler = async (_request, response) => {
   const auth = response.locals.auth as { userId: string }
-  const user = await UserModel.findById(auth.userId)
-  if (!user || user.status !== 'active') throw new AppError(401, 'ACCOUNT_UNAVAILABLE', 'Tài khoản không khả dụng.')
-  response.json({ success: true, data: { user: authService.toSafeUser(user) } })
+  const user = await authService.getCurrentUser(auth.userId)
+  response.json({ success: true, data: { user } })
 }
 
 const requireGoogleConfig = () => {
@@ -303,23 +300,10 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     if (!linkUserId) {
       throw new AppError(400, 'GOOGLE_STATE_INVALID', 'Phiên liên kết Google không hợp lệ hoặc đã hết hạn.')
     }
-    const existingLinkedUser = await UserModel.findOne({ googleId: data.sub })
-    if (existingLinkedUser && String(existingLinkedUser._id) !== linkUserId) {
-      throw new AppError(409, 'GOOGLE_ALREADY_LINKED', 'Tài khoản Google này đã được liên kết với một tài khoản EduTrack khác.')
-    }
-
-    const userToLink = await UserModel.findById(linkUserId)
-    if (!userToLink || userToLink.status !== 'active') {
-      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản người dùng để liên kết.')
-    }
-
-    userToLink.googleId = data.sub
-    const googleAvatarUrl = typeof data.picture === 'string' ? data.picture : undefined
-    if (googleAvatarUrl && shouldImportGoogleAvatar(userToLink.avatarUrl, googleAvatarUrl)) {
-      const storedAvatarUrl = await avatarStorageService.importGoogleAvatar(linkUserId, googleAvatarUrl)
-      userToLink.set('avatarUrl', storedAvatarUrl)
-    }
-    await userToLink.save()
+    await authService.linkGoogleAccount(linkUserId, {
+      googleId: data.sub,
+      ...(typeof data.picture === 'string' ? { avatarUrl: data.picture } : {}),
+    })
 
     response.redirect(`${env.frontendUrl}/account?oauthSuccess=GOOGLE_LINKED`)
     return
