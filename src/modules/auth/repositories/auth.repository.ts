@@ -14,6 +14,12 @@ export const authRepository = {
 
   findUserByGoogleId: (googleId: string) => UserModel.findOne({ googleId }).select('+googleId'),
 
+  findUserById: (userId: string, includePasswordHash = false) =>
+    UserModel.findById(userId).select(includePasswordHash ? '+passwordHash' : ''),
+
+  activateUserById: (userId: string) =>
+    UserModel.findByIdAndUpdate(userId, { status: 'active', emailVerified: true }, { returnDocument: 'after' }),
+
   usernameExists: (username: string) => UserModel.exists({ username }),
 
   createUser: (data: Record<string, unknown>) => UserModel.create(data),

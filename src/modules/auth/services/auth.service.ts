@@ -132,8 +132,7 @@ export const authService = {
 
   async verifyRegistration(otpId: string, code: string) {
     const otp = await verifyOtp(otpId, code, 'registration')
-    const { UserModel } = await import('@/modules/auth/models/user.model.js')
-    const updated = await UserModel.findByIdAndUpdate(otp.userId, { status: 'active', emailVerified: true }, { returnDocument: 'after' })
+    const updated = await authRepository.activateUserById(String(otp.userId))
     if (!updated) throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản.')
     return toSafeUser(updated)
   },
@@ -172,8 +171,7 @@ export const authService = {
 
   async verifyTwoFactor(otpId: string, code: string, context: { userAgent?: string; ipAddress?: string }) {
     const otp = await verifyOtp(otpId, code, 'login-2fa')
-    const { UserModel } = await import('@/modules/auth/models/user.model.js')
-    const user = await UserModel.findById(otp.userId)
+    const user = await authRepository.findUserById(String(otp.userId))
     if (!user || user.status !== 'active') throw new AppError(401, 'ACCOUNT_UNAVAILABLE', 'Tài khoản không khả dụng.')
     user.lastLoginAt = new Date()
     await user.save()
@@ -193,8 +191,7 @@ export const authService = {
   async resendOtp(otpId: string, purpose: OtpPurpose) {
     const previous = await authRepository.findOtpById(otpId)
     if (!previous || previous.purpose !== purpose) throw new AppError(400, 'OTP_INVALID', 'Yêu cầu gửi lại OTP không hợp lệ.')
-    const { UserModel } = await import('@/modules/auth/models/user.model.js')
-    const user = await UserModel.findById(previous.userId)
+    const user = await authRepository.findUserById(String(previous.userId))
     if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản.')
     return { otpId: await issueOtp(String(user._id), user.email, purpose) }
   },
@@ -203,8 +200,7 @@ export const authService = {
     validatePassword(password, 'newPassword')
     if (password !== confirmPassword) throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', { confirmPassword: 'Mật khẩu xác nhận không khớp.' })
     const otp = await verifyOtp(otpId, code, 'password-reset')
-    const { UserModel } = await import('@/modules/auth/models/user.model.js')
-    const user = await UserModel.findById(otp.userId).select('+passwordHash')
+    const user = await authRepository.findUserById(String(otp.userId), true)
     if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản.')
     if (user.passwordHash && await bcrypt.compare(password, user.passwordHash)) throw new AppError(422, 'PASSWORD_REUSED', 'Mật khẩu mới phải khác mật khẩu cũ.')
     user.passwordHash = await bcrypt.hash(password, 12)
@@ -215,8 +211,7 @@ export const authService = {
   async refresh(refreshToken: string, context: { userAgent?: string; ipAddress?: string }) {
     const session = await authRepository.findSessionByHash(hashToken(refreshToken))
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Phiên đăng nhập đã hết hạn.')
-    const { UserModel } = await import('@/modules/auth/models/user.model.js')
-    const user = await UserModel.findById(session.userId)
+    const user = await authRepository.findUserById(String(session.userId))
     if (!user || user.status !== 'active') throw new AppError(401, 'ACCOUNT_UNAVAILABLE', 'Tài khoản không khả dụng.')
     session.revokedAt = new Date()
     await session.save()
@@ -257,6 +252,31 @@ export const authService = {
     user.lastLoginAt = new Date()
     await user.save()
     return { user: toSafeUser(user), tokens: await createSession(user, context) }
+  },
+
+  async getCurrentUser(userId: string) {
+    const user = await authRepository.findUserById(userId)
+    if (!user || user.status !== 'active') throw new AppError(401, 'ACCOUNT_UNAVAILABLE', 'Tài khoản không khả dụng.')
+    return toSafeUser(user)
+  },
+
+  async linkGoogleAccount(userId: string, profile: { googleId: string; avatarUrl?: string }) {
+    const existingLinkedUser = await authRepository.findUserByGoogleId(profile.googleId)
+    if (existingLinkedUser && String(existingLinkedUser._id) !== userId) {
+      throw new AppError(409, 'GOOGLE_ALREADY_LINKED', 'Tài khoản Google này đã được liên kết với một tài khoản EduTrack khác.')
+    }
+
+    const userToLink = await authRepository.findUserById(userId)
+    if (!userToLink || userToLink.status !== 'active') {
+      throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản người dùng để liên kết.')
+    }
+
+    userToLink.googleId = profile.googleId
+    if (profile.avatarUrl && shouldImportGoogleAvatar(userToLink.avatarUrl, profile.avatarUrl)) {
+      const storedAvatarUrl = await avatarStorageService.importGoogleAvatar(userId, profile.avatarUrl)
+      userToLink.set('avatarUrl', storedAvatarUrl)
+    }
+    await userToLink.save()
   },
 
   toSafeUser,
