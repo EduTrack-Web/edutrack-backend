@@ -4,6 +4,7 @@ import { adminReportsService } from '@/modules/admin/services/admin-reports.serv
 import {
   parseAdminReportId,
   parseAdminReportsQuery,
+  parseBulkResolveReportsBody,
   parseResolveReportBody,
 } from '@/modules/admin/validations/admin-reports.validation.js'
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
@@ -41,6 +42,21 @@ export const resolveAdminReport: RequestHandler = async (request, response, next
           ? 'Đã đánh dấu báo cáo là không vi phạm.'
           : 'Đã xử lý báo cáo vi phạm thành công.',
       data: { report },
+    })
+  } catch (error: unknown) {
+    next(error)
+  }
+}
+
+export const bulkResolveAdminReports: RequestHandler = async (request, response, next) => {
+  try {
+    const auth = response.locals.auth as AuthenticatedRequestLocals
+    const input = parseBulkResolveReportsBody(request.body)
+    const result = await adminReportsService.bulkResolveReports(auth.userId, input)
+    response.json({
+      success: true,
+      message: `Đã xử lý ${result.resolvedCount} báo cáo vi phạm.`,
+      data: result,
     })
   } catch (error: unknown) {
     next(error)

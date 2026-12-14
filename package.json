@@ -28,6 +28,7 @@
     "holidays:validate": "tsx src/jobs/sync-official-holidays.ts --validate-only",
     "holidays:sync": "tsx src/jobs/sync-official-holidays.ts",
     "admin:promote": "tsx src/jobs/promote-admin.ts",
+    "admin:seed-demo": "tsx src/jobs/seed-admin-demo.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc && tsc-alias",
     "start": "node dist/server.js",

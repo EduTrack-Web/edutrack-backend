@@ -4,6 +4,8 @@ import type {
   AdminReportDetail,
   AdminReportsListResult,
   AdminReportsQuery,
+  BulkResolveViolationReportsInput,
+  BulkResolveViolationReportsResult,
   ResolveViolationReportInput,
 } from '@/modules/admin/types/admin-reports.types.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
@@ -115,5 +117,45 @@ export const adminReportsService = {
       throw new AppError(404, 'REPORT_NOT_FOUND', 'Không tìm thấy báo cáo vi phạm.')
     }
     return updated
+  },
+
+  bulkResolveReports: async (
+    actorId: string,
+    input: BulkResolveViolationReportsInput,
+  ): Promise<BulkResolveViolationReportsResult> => {
+    await ensureActiveAdminActor(actorId)
+
+    let resolvedCount = 0
+    let skippedCount = 0
+    let failedCount = 0
+    const processedIds: string[] = []
+
+    for (const reportId of input.reportIds) {
+      try {
+        await adminReportsService.resolveReport(actorId, reportId, {
+          action: input.action,
+          ...(input.resolutionNote ? { resolutionNote: input.resolutionNote } : {}),
+          deleteContent: input.deleteContent,
+        })
+        resolvedCount += 1
+        processedIds.push(reportId)
+      } catch (error: unknown) {
+        if (
+          error instanceof AppError &&
+          (error.code === 'REPORT_NOT_FOUND' || error.code === 'REPORT_ALREADY_HANDLED')
+        ) {
+          skippedCount += 1
+        } else {
+          failedCount += 1
+        }
+      }
+    }
+
+    return {
+      resolvedCount,
+      skippedCount,
+      failedCount,
+      processedIds,
+    }
   },
 }
