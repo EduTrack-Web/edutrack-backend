@@ -2,6 +2,8 @@ import { Types } from 'mongoose'
 
 import type {
   AdminReportsQuery,
+  BulkResolveViolationReportsInput,
+  BulkViolationResolutionAction,
   ResolveViolationReportInput,
   ViolationReportReasonFilter,
   ViolationReportStatusFilter,
@@ -28,6 +30,12 @@ const VALID_ACTIONS = new Set<ViolationResolutionAction>([
   'warn_user',
   'lock_user',
 ])
+const VALID_BULK_ACTIONS = new Set<BulkViolationResolutionAction>([
+  'dismiss',
+  'delete_content',
+  'warn_user',
+])
+const MAX_BULK_REPORT_IDS = 50
 
 const parsePositiveInt = (rawValue: unknown, fallback: number, max?: number): number => {
   if (typeof rawValue !== 'string' || !rawValue.trim()) {
@@ -104,5 +112,56 @@ export const parseResolveReportBody = (body: unknown): ResolveViolationReportInp
     ...(resolutionNote ? { resolutionNote } : {}),
     deleteContent,
     ...(lockReason ? { lockReason } : {}),
+  }
+}
+
+export const parseBulkResolveReportsBody = (body: unknown): BulkResolveViolationReportsInput => {
+  const payload = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
+  const fieldErrors: Record<string, string> = {}
+
+  const rawIds = Array.isArray(payload.reportIds) ? payload.reportIds : []
+  const uniqueIds: string[] = []
+  const seen = new Set<string>()
+  for (const item of rawIds) {
+    if (typeof item !== 'string') continue
+    const trimmed = item.trim()
+    if (!Types.ObjectId.isValid(trimmed) || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    uniqueIds.push(trimmed)
+  }
+
+  if (uniqueIds.length === 0) {
+    fieldErrors.reportIds = 'Vui lòng chọn ít nhất 1 báo cáo vi phạm hợp lệ.'
+  } else if (uniqueIds.length > MAX_BULK_REPORT_IDS) {
+    fieldErrors.reportIds = `Chỉ có thể xử lý tối đa ${MAX_BULK_REPORT_IDS} báo cáo mỗi lần.`
+  }
+
+  const rawAction = typeof payload.action === 'string' ? payload.action.trim() : ''
+  if (!VALID_BULK_ACTIONS.has(rawAction as BulkViolationResolutionAction)) {
+    fieldErrors.action = 'Hành động xử lý hàng loạt không hợp lệ.'
+  }
+
+  const resolutionNote =
+    typeof payload.resolutionNote === 'string' ? payload.resolutionNote.trim() : ''
+  if (resolutionNote.length > 500) {
+    fieldErrors.resolutionNote = 'Ghi chú xử lý không được vượt quá 500 ký tự.'
+  }
+
+  if (rawAction === 'warn_user' && resolutionNote.length < 5) {
+    fieldErrors.resolutionNote = 'Vui lòng nhập nội dung cảnh báo (từ 5 đến 500 ký tự).'
+  }
+
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Thông tin xử lý hàng loạt chưa hợp lệ.', fieldErrors)
+  }
+
+  const deleteContent =
+    rawAction === 'delete_content' || Boolean(payload.deleteContent === true)
+
+  return {
+    reportIds: uniqueIds,
+    action: rawAction as BulkViolationResolutionAction,
+    ...(resolutionNote ? { resolutionNote } : {}),
+    deleteContent,
   }
 }

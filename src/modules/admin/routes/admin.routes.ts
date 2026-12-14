@@ -6,6 +6,7 @@ import {
   runAdminMaintenanceCleanup,
 } from '@/modules/admin/controllers/admin-maintenance.controller.js'
 import {
+  bulkResolveAdminReports,
   getAdminReportDetail,
   getAdminReports,
   resolveAdminReport,
@@ -39,6 +40,7 @@ adminRouter.patch('/users/:userId/unlock', requireCsrf, unlockAdminUser)
 adminRouter.patch('/users/:userId/role', requireCsrf, updateAdminUserRole)
 adminRouter.post('/users/:userId/revoke-sessions', requireCsrf, revokeAdminUserSessions)
 adminRouter.get('/reports', getAdminReports)
+adminRouter.post('/reports/bulk-resolve', requireCsrf, bulkResolveAdminReports)
 adminRouter.get('/reports/:reportId', getAdminReportDetail)
 adminRouter.post('/reports/:reportId/resolve', requireCsrf, resolveAdminReport)
 adminRouter.get('/stats/overview', getAdminStatsOverview)

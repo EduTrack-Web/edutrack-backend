@@ -269,8 +269,9 @@ export const validateCreateEvent = (input: unknown): CreateEventInput => {
   const data = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
 
   const rawTitle = typeof data.title === 'string' ? data.title.trim() : ''
-  const normalizedTitle = rawTitle || 'Không có tiêu đề'
-  if (normalizedTitle.length > 150) {
+  if (!rawTitle) {
+    errors.title = 'Vui lòng nhập tiêu đề'
+  } else if (rawTitle.length > 150) {
     errors.title = 'Tiêu đề không được vượt quá 150 ký tự'
   }
 
@@ -412,7 +413,7 @@ export const validateCreateEvent = (input: unknown): CreateEventInput => {
   }
 
   return {
-    title: normalizedTitle,
+    title: rawTitle,
     entryType: rawEntryType,
     priority: rawPriority,
     startDate: rawStartDate,
@@ -447,11 +448,12 @@ export const validateUpdateEvent = (input: unknown): UpdateEventInput => {
 
   if ('title' in data) {
     const rawTitle = typeof data.title === 'string' ? data.title.trim() : ''
-    const normalizedTitle = rawTitle || 'Không có tiêu đề'
-    if (normalizedTitle.length > 150) {
+    if (!rawTitle) {
+      errors.title = 'Vui lòng nhập tiêu đề'
+    } else if (rawTitle.length > 150) {
       errors.title = 'Tiêu đề không được vượt quá 150 ký tự'
     } else {
-      result.title = normalizedTitle
+      result.title = rawTitle
     }
   }
 

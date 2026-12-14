@@ -13,7 +13,48 @@ import type {
 
 const isValidObjectId = (id: string): boolean => Types.ObjectId.isValid(id)
 
+export const TASK_DEFAULT_CATEGORY_NAME = 'Nhiệm vụ & Deadline'
+
 export const calendarRepository = {
+  ensureTaskCategoryForUser: async (userId: string) => {
+    let taskCategory = await CalendarCategoryModel.findOne({
+      userId,
+      name: TASK_DEFAULT_CATEGORY_NAME,
+    }).lean()
+
+    if (!taskCategory) {
+      try {
+        const created = await CalendarCategoryModel.create({
+          userId,
+          name: TASK_DEFAULT_CATEGORY_NAME,
+          color: '#3B82F6',
+          description: 'Nhóm mặc định cho toàn bộ nhiệm vụ và deadline',
+          isDefault: true,
+          isVisible: true,
+        })
+        taskCategory = await CalendarCategoryModel.findById(created._id).lean()
+      } catch (err: unknown) {
+        const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: unknown }).code : undefined
+        if (code === 11000) {
+          taskCategory = await CalendarCategoryModel.findOne({
+            userId,
+            name: TASK_DEFAULT_CATEGORY_NAME,
+          }).lean()
+        } else {
+          throw err
+        }
+      }
+    }
+
+    if (taskCategory) {
+      await EventModel.updateMany(
+        { userId, entryType: 'task', calendarId: null },
+        { $set: { calendarId: taskCategory._id } },
+      )
+    }
+
+    return taskCategory
+  },
   findCalendarPreferences: (userId: string) =>
     UserModel.findById(userId).select('preferences.calendar').lean(),
 
@@ -76,6 +117,8 @@ export const calendarRepository = {
         { $set: { 'preferences.calendar.defaultCalendarInitialized': true } },
       )
     }
+
+    await calendarRepository.ensureTaskCategoryForUser(userId)
 
     if (userEmail) {
       const cleanEmail = userEmail.trim().toLowerCase()

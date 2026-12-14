@@ -86,9 +86,25 @@ export interface AdminReportsListResult {
   summary: AdminReportsSummary
 }
 
+export type BulkViolationResolutionAction = 'dismiss' | 'delete_content' | 'warn_user'
+
 export interface ResolveViolationReportInput {
   action: ViolationResolutionAction
   resolutionNote?: string
   deleteContent: boolean
   lockReason?: string
+}
+
+export interface BulkResolveViolationReportsInput {
+  reportIds: string[]
+  action: BulkViolationResolutionAction
+  resolutionNote?: string
+  deleteContent: boolean
+}
+
+export interface BulkResolveViolationReportsResult {
+  resolvedCount: number
+  skippedCount: number
+  failedCount: number
+  processedIds: string[]
 }
