@@ -138,6 +138,7 @@ const eventSchema = new Schema(
       interval: {
         type: Number,
         min: 1,
+        max: 99,
         default: 1,
       },
       daysOfWeek: {
@@ -150,6 +151,8 @@ const eventSchema = new Schema(
       },
       count: {
         type: Number,
+        min: 1,
+        max: 365,
         default: null,
       },
     },
