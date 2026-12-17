@@ -43,4 +43,11 @@ export const env = {
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || undefined,
   geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+  geminiFallbackModels: (
+    process.env.GEMINI_FALLBACK_MODELS !== undefined
+      ? process.env.GEMINI_FALLBACK_MODELS.split(',')
+          .map((item) => item.trim())
+          .filter(Boolean)
+      : ['gemini-2.5-flash', 'gemini-2.5-flash-lite']
+  ) as readonly string[],
 } as const
