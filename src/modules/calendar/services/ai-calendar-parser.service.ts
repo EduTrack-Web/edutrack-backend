@@ -10,9 +10,122 @@ import type {
 import { AppError } from '@/shared/errors/app-error.js'
 
 const GEMINI_TIMEOUT_MS = 15_000
+const GEMINI_RETRY_DELAY_MS = 500
 const MIN_PROMPT_LENGTH = 3
 const MAX_PROMPT_LENGTH = 500
 const DEFAULT_TIME_ZONE = 'Asia/Ho_Chi_Minh'
+const TRANSIENT_HTTP_STATUSES = new Set([500, 502, 503, 504])
+const FALLBACK_HTTP_STATUSES = new Set([404, 429, 500, 502, 503, 504])
+
+export const buildGeminiModelQueue = (
+  primaryModel: string,
+  fallbackModels: readonly string[],
+): string[] => {
+  const seen = new Set<string>()
+  const queue: string[] = []
+  for (const raw of [primaryModel, ...fallbackModels]) {
+    const model = raw.trim()
+    if (!model || seen.has(model)) continue
+    seen.add(model)
+    queue.push(model)
+  }
+  return queue
+}
+
+const waitMs = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+/**
+ * Call Gemini generateContent with one short retry on transient 5xx errors
+ * and automatic fallback across configured models when 503/429 occurs.
+ */
+export const requestGeminiGenerateContent = async (
+  body: Record<string, unknown>,
+  options: { retryDelayMs?: number } = {},
+): Promise<Response> => {
+  const models = buildGeminiModelQueue(env.geminiModel, env.geminiFallbackModels)
+  const retryDelayMs = options.retryDelayMs ?? GEMINI_RETRY_DELAY_MS
+  let lastStatus: number | null = null
+  let hadNetworkFailure = false
+
+  for (const model of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.geminiApiKey ?? '')}`
+    const maxAttempts = 2
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let response: Response
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+        })
+      } catch {
+        hadNetworkFailure = true
+        if (attempt < maxAttempts) {
+          await waitMs(retryDelayMs)
+          continue
+        }
+        break
+      }
+
+      if (response.ok) {
+        return response
+      }
+
+      lastStatus = response.status
+      console.warn('[AiCalendarParser] Gemini API non-OK status:', response.status, 'model:', model)
+
+      if (TRANSIENT_HTTP_STATUSES.has(response.status) && attempt < maxAttempts) {
+        await waitMs(retryDelayMs)
+        continue
+      }
+
+      if (FALLBACK_HTTP_STATUSES.has(response.status)) {
+        break
+      }
+
+      throw new AppError(
+        502,
+        'AI_REQUEST_FAILED',
+        'Dịch vụ AI không phản hồi hợp lệ. Vui lòng thử lại sau.',
+      )
+    }
+  }
+
+  if (lastStatus === 429) {
+    throw new AppError(
+      429,
+      'AI_RATE_LIMITED',
+      'Dịch vụ AI đang quá tải hoặc hết hạn mức. Vui lòng thử lại sau.',
+    )
+  }
+
+  if (lastStatus === 503) {
+    throw new AppError(
+      503,
+      'AI_UNAVAILABLE',
+      'Dịch vụ AI đang quá tải tạm thời. Vui lòng thử lại sau vài giây hoặc nhập trực tiếp.',
+    )
+  }
+
+  if (hadNetworkFailure && lastStatus === null) {
+    throw new AppError(
+      502,
+      'AI_REQUEST_FAILED',
+      'Không thể kết nối dịch vụ AI lúc này. Vui lòng thử lại hoặc nhập thủ công.',
+    )
+  }
+
+  throw new AppError(
+    502,
+    'AI_REQUEST_FAILED',
+    'Dịch vụ AI không phản hồi hợp lệ. Vui lòng thử lại sau.',
+  )
+}
 
 const VALID_FREQUENCIES: ReadonlySet<RecurrenceFrequency> = new Set([
   'none',
@@ -379,47 +492,15 @@ export const aiCalendarParserService = {
       .filter(Boolean)
       .join('\n')
 
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent?key=${encodeURIComponent(env.geminiApiKey)}`
-
-    let response: Response
-    try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json',
-            responseSchema: RESPONSE_SCHEMA,
-          },
-        }),
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-      })
-    } catch {
-      throw new AppError(
-        502,
-        'AI_REQUEST_FAILED',
-        'Không thể kết nối dịch vụ AI lúc này. Vui lòng thử lại hoặc nhập thủ công.',
-      )
-    }
-
-    if (!response.ok) {
-      console.warn('[AiCalendarParser] Gemini API non-OK status:', response.status)
-      if (response.status === 429) {
-        throw new AppError(
-          429,
-          'AI_RATE_LIMITED',
-          'Dịch vụ AI đang quá tải hoặc hết hạn mức. Vui lòng thử lại sau.',
-        )
-      }
-      throw new AppError(
-        502,
-        'AI_REQUEST_FAILED',
-        'Dịch vụ AI không phản hồi hợp lệ. Vui lòng thử lại sau.',
-      )
-    }
+    const response = await requestGeminiGenerateContent({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text }] }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: RESPONSE_SCHEMA,
+      },
+    })
 
     const payload = (await response.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
