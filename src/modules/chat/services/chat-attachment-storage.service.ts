@@ -15,21 +15,60 @@ export interface ValidatedAttachmentMeta {
   sizeBytes: number
 }
 
-const ALLOWED_EXTENSION_MAP: Readonly<
-  Record<string, { mimeType: string; resourceType: 'image' | 'raw' }>
-> = {
-  '.jpg': { mimeType: 'image/jpeg', resourceType: 'image' },
-  '.jpeg': { mimeType: 'image/jpeg', resourceType: 'image' },
-  '.png': { mimeType: 'image/png', resourceType: 'image' },
-  '.webp': { mimeType: 'image/webp', resourceType: 'image' },
-  '.gif': { mimeType: 'image/gif', resourceType: 'image' },
-  '.pdf': { mimeType: 'application/pdf', resourceType: 'raw' },
+interface AllowedExtensionRule {
+  mimeType: string
+  acceptedMimeTypes: readonly string[]
+  requireExplicitMime: boolean
+  resourceType: 'image' | 'raw'
+}
+
+const ALLOWED_EXTENSION_MAP: Readonly<Record<string, AllowedExtensionRule>> = {
+  '.jpg': {
+    mimeType: 'image/jpeg',
+    acceptedMimeTypes: ['image/jpeg', 'image/pjpeg'],
+    requireExplicitMime: true,
+    resourceType: 'image',
+  },
+  '.jpeg': {
+    mimeType: 'image/jpeg',
+    acceptedMimeTypes: ['image/jpeg', 'image/pjpeg'],
+    requireExplicitMime: true,
+    resourceType: 'image',
+  },
+  '.png': {
+    mimeType: 'image/png',
+    acceptedMimeTypes: ['image/png'],
+    requireExplicitMime: true,
+    resourceType: 'image',
+  },
+  '.webp': {
+    mimeType: 'image/webp',
+    acceptedMimeTypes: ['image/webp'],
+    requireExplicitMime: true,
+    resourceType: 'image',
+  },
+  '.gif': {
+    mimeType: 'image/gif',
+    acceptedMimeTypes: ['image/gif'],
+    requireExplicitMime: true,
+    resourceType: 'image',
+  },
+  '.pdf': {
+    mimeType: 'application/pdf',
+    acceptedMimeTypes: ['application/pdf'],
+    requireExplicitMime: true,
+    resourceType: 'raw',
+  },
   '.docx': {
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    acceptedMimeTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    requireExplicitMime: false,
     resourceType: 'raw',
   },
   '.pptx': {
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    acceptedMimeTypes: ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    requireExplicitMime: false,
     resourceType: 'raw',
   },
 }
@@ -165,6 +204,22 @@ export const chatAttachmentStorageService = {
     const ext = path.extname(originalName).toLowerCase()
     const allowed = ALLOWED_EXTENSION_MAP[ext]
     if (!allowed) {
+      throw new AppError(
+        422,
+        'UNSUPPORTED_ATTACHMENT_TYPE',
+        'Định dạng tệp không được hỗ trợ. Chỉ chấp nhận hình ảnh, PDF, DOCX hoặc PPTX.',
+        {
+          file: 'Định dạng tệp không được hỗ trợ. Chỉ chấp nhận hình ảnh, PDF, DOCX hoặc PPTX.',
+        },
+      )
+    }
+
+    const normalizedMime = (file.mimetype ?? '').trim().toLowerCase()
+    const isFallbackBinaryMime = !normalizedMime || normalizedMime === 'application/octet-stream'
+    const isMimeAllowed = allowed.requireExplicitMime
+      ? allowed.acceptedMimeTypes.includes(normalizedMime)
+      : isFallbackBinaryMime || allowed.acceptedMimeTypes.includes(normalizedMime)
+    if (!isMimeAllowed) {
       throw new AppError(
         422,
         'UNSUPPORTED_ATTACHMENT_TYPE',
