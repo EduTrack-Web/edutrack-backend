@@ -22,7 +22,7 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "test": "tsx --test tests/**/*.test.ts",
+    "test": "tsx --test \"tests/**/*.test.ts\"",
     "cleanup:notes": "tsx src/jobs/purge-expired-notes.ts",
     "migrate:google-avatars": "tsx src/jobs/migrate-google-avatars.ts",
     "holidays:validate": "tsx src/jobs/validate-official-holidays.ts",
@@ -31,6 +31,7 @@
     "admin:promote": "tsx src/jobs/promote-admin.ts",
     "admin:seed-demo": "tsx src/jobs/seed-admin-demo.ts",
     "typecheck": "tsc --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json",
     "build": "tsc && tsc-alias",
     "start": "node dist/server.js",
     "worker": "tsx src/worker.ts",
