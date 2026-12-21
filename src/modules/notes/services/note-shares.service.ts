@@ -146,7 +146,7 @@ export const createNoteSharesService = (
     if (!effectivePermission) return null
     return {
       note,
-      access: toSharedNoteAccess(effectivePermission, Boolean(directPermission)),
+      access: toSharedNoteAccess(effectivePermission, directPermission === 'edit'),
     }
   }
 
@@ -192,7 +192,7 @@ export const createNoteSharesService = (
         const directPermission = directByNoteId.get(noteId) ?? null
         const effectivePermission = maxPermission(directPermission, inheritedPermissions[noteId] ?? null)
         if (effectivePermission) {
-          result[noteId] = toSharedNoteAccess(effectivePermission, Boolean(directPermission))
+          result[noteId] = toSharedNoteAccess(effectivePermission, directPermission === 'edit')
         }
       }
       return result

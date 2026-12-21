@@ -7,6 +7,7 @@ import { connectDatabase, disconnectDatabase } from '@/config/database.js'
 import { env } from '@/config/env.js'
 import { seedDevelopmentUsers } from '@/config/seed.js'
 import { startGoogleSyncScheduler } from '@/jobs/google-sync-scheduler.js'
+import { startNoteTrashPurgeScheduler } from '@/jobs/note-trash-scheduler.js'
 import { startReminderScheduler } from '@/jobs/reminder-scheduler.js'
 import {
   CHAT_SOCKET_SERVER_KEY,
@@ -34,11 +35,13 @@ const startServer = async (): Promise<void> => {
   })
 
   const reminderTimer = startReminderScheduler()
+  const noteTrashPurgeTimer = startNoteTrashPurgeScheduler()
   const googleSyncWorker = env.runEmbeddedWorker ? startGoogleSyncScheduler() : null
 
   const shutdown = (signal: NodeJS.Signals): void => {
     console.info(`Received ${signal}, shutting down`)
     clearInterval(reminderTimer)
+    clearInterval(noteTrashPurgeTimer)
     chatSocketServer.disconnectSockets(true)
     server.close(() => {
       chatSocketServer.close()
