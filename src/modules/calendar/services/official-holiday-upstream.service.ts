@@ -10,6 +10,8 @@ import {
  */
 export const UPSTREAM_PACKAGE_VERSION = '1.5.4'
 const UPSTREAM_TIMEOUT_MS = 10_000
+const DEFAULT_MAX_FETCH_ATTEMPTS = 3
+const DEFAULT_RETRY_DELAY_MS = 1_000
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
 export const buildUpstreamHolidayUrl = (year: number): string =>
@@ -87,14 +89,51 @@ export type UpstreamHolidayFetchResult =
   | { status: 'not_found' }
   | { status: 'ok'; payload: unknown }
 
-/** Fetches one year. HTTP 404 means "no data for this year yet"; any other non-2xx status is an error. */
+export interface UpstreamFetchOptions {
+  maxAttempts?: number
+  retryDelayMs?: number
+}
+
+const isRetryableStatus = (status: number): boolean => status === 429 || status >= 500
+
+const sleep = (ms: number): Promise<void> =>
+  ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve()
+
+/**
+ * Fetches one year with bounded retry on transient network errors, timeouts, HTTP 429, and HTTP 5xx.
+ * HTTP 404 means "no data for this year yet"; other 4xx statuses fail immediately without retrying.
+ */
 export const fetchUpstreamHolidayPayload = async (
   year: number,
   fetchImpl: typeof fetch = fetch,
+  options: UpstreamFetchOptions = {},
 ): Promise<UpstreamHolidayFetchResult> => {
   const url = buildUpstreamHolidayUrl(year)
-  const response = await fetchImpl(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) })
-  if (response.status === 404) return { status: 'not_found' }
-  if (!response.ok) throw new Error(`Upstream ${url} trả về HTTP ${response.status}.`)
-  return { status: 'ok', payload: await response.json() }
+  const maxAttempts = Math.max(1, options.maxAttempts ?? DEFAULT_MAX_FETCH_ATTEMPTS)
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS)
+
+  let lastError: unknown
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) })
+      if (response.status === 404) return { status: 'not_found' }
+      if (!response.ok) {
+        const httpError = new Error(`Upstream ${url} trả về HTTP ${response.status}.`)
+        if (!isRetryableStatus(response.status) || attempt === maxAttempts) throw httpError
+        lastError = httpError
+      } else {
+        return { status: 'ok', payload: await response.json() }
+      }
+    } catch (error: unknown) {
+      if (error instanceof SyntaxError || attempt === maxAttempts) throw error
+      if (error instanceof Error && /^Upstream .* trả về HTTP (?!429|5\d\d)\d+\.$/.test(error.message)) {
+        throw error
+      }
+      lastError = error
+    }
+
+    await sleep(retryDelayMs)
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(`Upstream ${url} thất bại sau ${maxAttempts} lần thử.`)
 }

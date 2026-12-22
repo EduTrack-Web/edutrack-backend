@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { CalendarEventResponse } from '@/modules/calendar/types/calendar.types.js'
+import type { CalendarCategoryResponse, CalendarEventResponse } from '@/modules/calendar/types/calendar.types.js'
 import { expandEventOccurrencesInRange } from '@/modules/dashboard/services/dashboard-recurrence.js'
 import {
   createDashboardService,
@@ -13,6 +13,23 @@ import {
   parseDashboardDateRange,
 } from '@/modules/dashboard/validation/dashboard.validation.js'
 import { AppError } from '@/shared/errors/app-error.js'
+
+const makeCalendarCategory = (
+  id: string,
+  name: string,
+  color: string,
+  userId = 'user-1',
+): CalendarCategoryResponse => ({
+  id,
+  userId,
+  name,
+  color,
+  description: '',
+  isVisible: true,
+  isDefault: false,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+})
 
 const makeCalendarEvent = (overrides: Partial<CalendarEventResponse> = {}): CalendarEventResponse => ({
   id: 'ev-1',
@@ -306,7 +323,7 @@ test('dashboardService.getAnalytics computes daily activity, category breakdown,
         startDate: '2026-12-09T02:00:00.000Z',
         endDate: '2026-12-09T04:00:00.000Z',
         isCompleted: true,
-        calendar: { id: 'cat-study', name: 'Học tập', color: '#1F108E' },
+        calendar: makeCalendarCategory('cat-study', 'Học tập', '#1F108E'),
       }),
       makeCalendarEvent({
         id: 'ev-b',
@@ -367,14 +384,14 @@ test('dashboardService.getAnalytics groups shared and Google calendars distinctl
         userId: 'user-1',
         startDate: '2026-12-09T02:00:00.000Z',
         endDate: '2026-12-09T04:00:00.000Z',
-        calendar: { id: 'cat-1', name: 'Lịch của tôi', color: '#F59E0B' },
+        calendar: makeCalendarCategory('cat-1', 'Lịch của tôi', '#F59E0B'),
       }),
       makeCalendarEvent({
         id: 'ev-own-dup',
         userId: 'user-1',
         startDate: '2026-12-10T02:00:00.000Z',
         endDate: '2026-12-10T03:00:00.000Z',
-        calendar: { id: 'cat-dup', name: 'Lịch của tôi', color: '#F59E0B' },
+        calendar: makeCalendarCategory('cat-dup', 'Lịch của tôi', '#F59E0B'),
       }),
       makeCalendarEvent({
         id: 'ev-guest',
@@ -382,7 +399,7 @@ test('dashboardService.getAnalytics groups shared and Google calendars distinctl
         creator: { id: 'user-2', fullName: 'Pham Thi Tuyet Minh', email: 'minh@example.com' },
         startDate: '2026-12-09T05:00:00.000Z',
         endDate: '2026-12-09T07:00:00.000Z',
-        calendar: { id: 'cat-2', name: 'Lịch của tôi', color: '#F59E0B' },
+        calendar: makeCalendarCategory('cat-2', 'Lịch của tôi', '#F59E0B', 'user-2'),
       }),
       makeCalendarEvent({
         id: 'ev-google',

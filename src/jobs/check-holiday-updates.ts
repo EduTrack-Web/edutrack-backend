@@ -13,10 +13,11 @@ import {
 } from '@/modules/calendar/validations/lunar-calendar.validation.js'
 
 /**
- * `npm run holidays:check-updates [-- --year <YYYY>] [-- --dry-run]`
+ * `npm run holidays:check-updates [-- --year <YYYY>] [-- --dry-run] [-- --force]`
  *
  * For each target year that is not confirmed locally, fetches the upstream reference data and writes
  * `official-holidays/<year>.json` as a `status: "draft"` proposal for human review.
+ * Existing draft files are preserved unless `--force` is passed so manual review edits are not lost.
  * Target years: `--year`, else the `TARGET_YEAR` env variable, else the current and next UTC year.
  * Writes `changed=true|false` to `$GITHUB_OUTPUT` when that variable is set; runs the same way locally.
  * Exits 1 on invalid input, network or HTTP errors, and upstream payloads it cannot parse.
@@ -25,6 +26,7 @@ import {
 interface CliOptions {
   years: number[]
   dryRun: boolean
+  force: boolean
 }
 
 const parseTargetYear = (rawYear: string): number => {
@@ -40,11 +42,14 @@ const parseTargetYear = (rawYear: string): number => {
 const parseCliOptions = (args: readonly string[], targetYearEnv: string | undefined): CliOptions => {
   let rawYear = targetYearEnv?.trim() || undefined
   let dryRun = false
+  let force = false
 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--dry-run') {
       dryRun = true
+    } else if (arg === '--force') {
+      force = true
     } else if (arg === '--year') {
       rawYear = args[index + 1]
       if (rawYear === undefined) throw new Error('Thiếu giá trị cho --year.')
@@ -54,9 +59,9 @@ const parseCliOptions = (args: readonly string[], targetYearEnv: string | undefi
     }
   }
 
-  if (rawYear !== undefined) return { years: [parseTargetYear(rawYear)], dryRun }
+  if (rawYear !== undefined) return { years: [parseTargetYear(rawYear)], dryRun, force }
   const currentYear = new Date().getUTCFullYear()
-  return { years: [currentYear, currentYear + 1], dryRun }
+  return { years: [currentYear, currentYear + 1], dryRun, force }
 }
 
 const readExistingFile = async (filePath: string): Promise<string | null> =>
@@ -68,12 +73,17 @@ const readStatus = (rawText: string): unknown => {
 }
 
 /** Returns true when the year's draft file was (or, with --dry-run, would be) created or changed. */
-const checkYear = async (year: number, dryRun: boolean): Promise<boolean> => {
+const checkYear = async (year: number, dryRun: boolean, force: boolean): Promise<boolean> => {
   const filePath = officialHolidayDataFilePath(year)
   const existingText = await readExistingFile(filePath)
 
   if (existingText !== null && readStatus(existingText) === 'confirmed') {
     console.info(`[${year}] Already confirmed locally; skipped.`)
+    return false
+  }
+
+  if (existingText !== null && !force) {
+    console.info(`[${year}] Existing draft found locally; skipped to preserve manual review edits (pass --force to overwrite).`)
     return false
   }
 
@@ -106,12 +116,12 @@ const checkYear = async (year: number, dryRun: boolean): Promise<boolean> => {
 }
 
 const run = async (): Promise<void> => {
-  const { years, dryRun } = parseCliOptions(process.argv.slice(2), process.env.TARGET_YEAR)
+  const { years, dryRun, force } = parseCliOptions(process.argv.slice(2), process.env.TARGET_YEAR)
 
   let changed = false
   for (const year of years) {
     // Sequential on purpose: one request at a time keeps the log in year order.
-    changed = (await checkYear(year, dryRun)) || changed
+    changed = (await checkYear(year, dryRun, force)) || changed
   }
 
   console.info(`Holiday update check finished: changed=${changed}`)

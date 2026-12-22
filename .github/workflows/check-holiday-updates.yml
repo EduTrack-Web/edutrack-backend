@@ -14,12 +14,19 @@ permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: check-holiday-updates
+  cancel-in-progress: false
+
 jobs:
   check-holidays:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: develop
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -47,6 +54,7 @@ jobs:
         if: steps.check.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
+          token: ${{ secrets.HOLIDAY_PR_TOKEN || github.token }}
           commit-message: 'chore(calendar): propose draft official holidays for review'
           branch: chore/holiday-draft-proposal
           base: develop

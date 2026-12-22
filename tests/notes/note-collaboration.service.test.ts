@@ -173,8 +173,9 @@ test('access requests notify owner, upgrade permissions on approval, and reject 
 })
 
 test('validateNoteImageReferences rejects path traversal and mismatched Cloudinary URLs', () => {
-  const previousCloudName = env.cloudinaryCloudName
-  env.cloudinaryCloudName = 'demo-cloud'
+  const mutableEnv = env as { cloudinaryCloudName: string | undefined }
+  const previousCloudName = mutableEnv.cloudinaryCloudName
+  mutableEnv.cloudinaryCloudName = 'demo-cloud'
   try {
     const validDoc = {
       type: 'doc',
@@ -203,6 +204,6 @@ test('validateNoteImageReferences rejects path traversal and mismatched Cloudina
       (error: unknown) => error instanceof AppError && error.code === 'INVALID_NOTE_CONTENT',
     )
   } finally {
-    env.cloudinaryCloudName = previousCloudName
+    mutableEnv.cloudinaryCloudName = previousCloudName
   }
 })

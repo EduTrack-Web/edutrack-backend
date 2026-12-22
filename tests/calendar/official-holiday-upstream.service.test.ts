@@ -108,5 +108,33 @@ test('returns the parsed body on HTTP 200', async () => {
 })
 
 test('fails on other HTTP errors instead of skipping the year', async () => {
-  await assert.rejects(fetchUpstreamHolidayPayload(2026, fakeFetch(503)), /HTTP 503/)
+  await assert.rejects(
+    fetchUpstreamHolidayPayload(2026, fakeFetch(503), { maxAttempts: 2, retryDelayMs: 0 }),
+    /HTTP 503/,
+  )
+})
+
+test('retries transient HTTP 503 and network errors up to maxAttempts and succeeds when recovered', async () => {
+  let calls = 0
+  const flakyFetch: typeof fetch = async () => {
+    calls += 1
+    if (calls === 1) throw new TypeError('transient network failure')
+    if (calls === 2) return new Response('unavailable', { status: 503 })
+    return new Response(JSON.stringify(UPSTREAM_2026_EXCERPT), { status: 200 })
+  }
+
+  const result = await fetchUpstreamHolidayPayload(2026, flakyFetch, { maxAttempts: 3, retryDelayMs: 0 })
+  assert.equal(calls, 3)
+  assert.deepEqual(result, { status: 'ok', payload: UPSTREAM_2026_EXCERPT })
+})
+
+test('does not retry non-retryable HTTP 4xx errors', async () => {
+  let calls = 0
+  const badRequestFetch: typeof fetch = async () => {
+    calls += 1
+    return new Response('bad request', { status: 400 })
+  }
+
+  await assert.rejects(fetchUpstreamHolidayPayload(2026, badRequestFetch, { maxAttempts: 3, retryDelayMs: 0 }), /HTTP 400/)
+  assert.equal(calls, 1)
 })

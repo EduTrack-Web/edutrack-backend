@@ -260,6 +260,8 @@ test('filters profile fields by privacy visibility and supports self-search', as
   const service = createChatService(repository, async () => ({
     showActivityStatus: true,
     showReadReceipts: true,
+    soundEnabled: true,
+    messageBannerEnabled: true,
     emailVisibility: 'everyone',
     phoneVisibility: 'private',
     genderVisibility: 'friends',
