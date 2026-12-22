@@ -5,8 +5,8 @@ import { AppError } from '@/shared/errors/app-error.js'
 import { NOTE_IMAGE_MAX_SIZE_BYTES } from '@/modules/notes/config/notes.config.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 
-test('keeps the configured image limit at exactly 5 MB', () => {
-  assert.equal(NOTE_IMAGE_MAX_SIZE_BYTES, 5 * 1024 * 1024)
+test('keeps the configured image limit at exactly 10 MB', () => {
+  assert.equal(NOTE_IMAGE_MAX_SIZE_BYTES, 10 * 1024 * 1024)
 })
 
 test('rejects an unsupported declared image type before upload', async () => {

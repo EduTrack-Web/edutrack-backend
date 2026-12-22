@@ -5,7 +5,7 @@ import path from 'node:path'
 import { cloudinary, isCloudinaryConfigured } from '@/shared/config/cloudinary.config.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
-export const CHAT_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024
+export const CHAT_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
 
 export interface ValidatedAttachmentMeta {
   extension: string
@@ -173,8 +173,8 @@ export const parseOptionalChatAttachment = (
     }
     if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
       next(
-        new AppError(422, 'ATTACHMENT_TOO_LARGE', 'Dung lượng tệp không được vượt quá 25MB.', {
-          file: 'Dung lượng tệp không được vượt quá 25MB.',
+        new AppError(422, 'ATTACHMENT_TOO_LARGE', 'Dung lượng tệp không được vượt quá 50MB.', {
+          file: 'Dung lượng tệp không được vượt quá 50MB.',
         }),
       )
       return
@@ -195,8 +195,8 @@ export const chatAttachmentStorageService = {
       })
     }
     if (file.size > CHAT_ATTACHMENT_MAX_BYTES) {
-      throw new AppError(422, 'ATTACHMENT_TOO_LARGE', 'Dung lượng tệp không được vượt quá 25MB.', {
-        file: 'Dung lượng tệp không được vượt quá 25MB.',
+      throw new AppError(422, 'ATTACHMENT_TOO_LARGE', 'Dung lượng tệp không được vượt quá 50MB.', {
+        file: 'Dung lượng tệp không được vượt quá 50MB.',
       })
     }
 

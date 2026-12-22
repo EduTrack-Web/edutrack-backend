@@ -1,6 +1,7 @@
+import type { RequestHandler } from 'express'
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import multer from 'multer'
+import multer, { MulterError } from 'multer'
 import { AppError } from '@/shared/errors/app-error.js'
 import { authenticate } from '@/shared/middleware/authenticate.js'
 import { requireCsrf } from '@/shared/middleware/csrf.js'
@@ -79,10 +80,10 @@ import { getChatAttachment } from '@/modules/chat/controllers/chat-attachments.c
 import { parseOptionalChatAttachment } from '@/modules/chat/services/chat-attachment-storage.service.js'
 
 export const chatRouter = Router()
-const uploadGroupAvatarMiddleware = multer({
+const uploadGroupAvatar = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5 * 1024 * 1024,
+    fileSize: 10 * 1024 * 1024,
   },
   fileFilter: (_req, file, cb) => {
     const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
@@ -93,6 +94,24 @@ const uploadGroupAvatarMiddleware = multer({
     }
   },
 })
+
+const uploadGroupAvatarMiddleware: RequestHandler = (request, response, next) => {
+  uploadGroupAvatar.single('avatar')(request, response, (error: unknown) => {
+    if (error instanceof MulterError) {
+      next(
+        new AppError(
+          400,
+          error.code === 'LIMIT_FILE_SIZE' ? 'FILE_TOO_LARGE' : 'UPLOAD_ERROR',
+          error.code === 'LIMIT_FILE_SIZE'
+            ? 'Ảnh tải lên tối đa 10MB. Vui lòng chọn ảnh có dung lượng nhỏ hơn.'
+            : 'Tệp tải lên không hợp lệ.',
+        ),
+      )
+      return
+    }
+    next(error)
+  })
+}
 const chatSearchLimiter = rateLimit({
   windowMs: 60 * 1_000,
   limit: 60,
@@ -114,7 +133,7 @@ chatRouter.get('/groups', getChatGroups)
 chatRouter.post('/groups', requireCsrf, createChatGroup)
 chatRouter.get('/groups/:groupId', getChatGroup)
 chatRouter.patch('/groups/:groupId', requireCsrf, updateChatGroup)
-chatRouter.put('/groups/:groupId/avatar', requireCsrf, uploadGroupAvatarMiddleware.single('avatar'), uploadChatGroupAvatar)
+chatRouter.put('/groups/:groupId/avatar', requireCsrf, uploadGroupAvatarMiddleware, uploadChatGroupAvatar)
 chatRouter.post('/groups/:groupId/members', requireCsrf, addChatGroupMembers)
 chatRouter.delete('/groups/:groupId/members/me', requireCsrf, leaveChatGroup)
 chatRouter.patch('/groups/:groupId/members/:memberId', requireCsrf, updateChatGroupMemberRole)

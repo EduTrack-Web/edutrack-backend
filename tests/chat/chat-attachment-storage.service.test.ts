@@ -82,7 +82,7 @@ describe('chatAttachmentStorageService.validateFile', () => {
     )
   })
 
-  test('rejects empty files and files exceeding 25MB', () => {
+  test('rejects empty files and files exceeding 50MB', () => {
     assert.throws(
       () =>
         chatAttachmentStorageService.validateFile(

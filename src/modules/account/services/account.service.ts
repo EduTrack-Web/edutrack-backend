@@ -13,6 +13,7 @@ import type {
   DeleteAccountDto,
   Disable2faDto,
   ProfileSetupDto,
+  ProfileSetupUserResponse,
   SessionItemResponse,
   UpdateProfileDto,
   UserProfileResponse,
@@ -34,6 +35,69 @@ const calculateUsernameCooldown = (lastChangedAt?: Date | null): { canChange: bo
 
   const daysRemaining = Math.ceil((USERNAME_COOLDOWN_MS - elapsedMs) / (24 * 60 * 60 * 1000))
   return { canChange: false, daysRemaining }
+}
+
+const isMongoDuplicateKeyError = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000
+
+const prepareUsernameUpdate = async (params: {
+  userId: string
+  currentUsername: string
+  nextUsername?: string
+  lastUsernameChangedAt?: Date | null
+  enforceCooldown: boolean
+}): Promise<{ username: string; lastUsernameChangedAt: Date } | null> => {
+  const { userId, currentUsername, nextUsername, lastUsernameChangedAt, enforceCooldown } = params
+  if (!nextUsername || nextUsername === currentUsername) {
+    return null
+  }
+
+  if (enforceCooldown) {
+    const { canChange, daysRemaining } = calculateUsernameCooldown(lastUsernameChangedAt)
+    if (!canChange) {
+      throw new AppError(
+        400,
+        'USERNAME_CHANGE_COOLDOWN',
+        `Bạn chỉ có thể đổi tên đăng nhập sau ${daysRemaining} ngày nữa.`,
+        { username: `Chưa thể đổi tên đăng nhập. Vui lòng chờ ${daysRemaining} ngày nữa.` },
+      )
+    }
+  }
+
+  const existingUser = await accountRepository.findByUsername(nextUsername)
+  if (existingUser && String(existingUser._id) !== userId) {
+    throw new AppError(
+      409,
+      'USERNAME_ALREADY_EXISTS',
+      'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.',
+      { username: 'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.' },
+    )
+  }
+
+  return {
+    username: nextUsername,
+    lastUsernameChangedAt: new Date(),
+  }
+}
+
+const persistUserUpdates = async (
+  userId: string,
+  updates: Record<string, unknown>,
+  unsets?: Record<string, 1>,
+) => {
+  try {
+    return await accountRepository.updateUser(userId, updates, unsets)
+  } catch (error: unknown) {
+    if (isMongoDuplicateKeyError(error)) {
+      throw new AppError(
+        409,
+        'USERNAME_ALREADY_EXISTS',
+        'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.',
+        { username: 'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.' },
+      )
+    }
+    throw error
+  }
 }
 
 export const accountService = {
@@ -128,34 +192,19 @@ export const accountService = {
     }
 
     // 7. Xử lý đổi Username
-    if (input.username && input.username !== user.username) {
-      // 7.1. Kiểm tra thời hạn cách 14 ngày
-      const { canChange, daysRemaining } = calculateUsernameCooldown(user.lastUsernameChangedAt)
-      if (!canChange) {
-        throw new AppError(
-          400,
-          'USERNAME_CHANGE_COOLDOWN',
-          `Bạn chỉ có thể đổi tên đăng nhập sau ${daysRemaining} ngày nữa.`,
-          { username: `Chưa thể đổi tên đăng nhập. Vui lòng chờ ${daysRemaining} ngày nữa.` },
-        )
-      }
-
-      // 7.2. Kiểm tra trùng lặp username
-      const existingUser = await accountRepository.findByUsername(input.username)
-      if (existingUser && String(existingUser._id) !== userId) {
-        throw new AppError(
-          409,
-          'USERNAME_ALREADY_EXISTS',
-          'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.',
-          { username: 'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.' },
-        )
-      }
-
-      updates.username = input.username
-      updates.lastUsernameChangedAt = new Date()
+    const usernameUpdate = await prepareUsernameUpdate({
+      userId,
+      currentUsername: user.username,
+      nextUsername: input.username,
+      lastUsernameChangedAt: user.lastUsernameChangedAt,
+      enforceCooldown: true,
+    })
+    if (usernameUpdate) {
+      updates.username = usernameUpdate.username
+      updates.lastUsernameChangedAt = usernameUpdate.lastUsernameChangedAt
     }
 
-    const updatedUser = await accountRepository.updateUser(userId, updates, unsets)
+    const updatedUser = await persistUserUpdates(userId, updates, unsets)
     if (!updatedUser) {
       throw new AppError(500, 'UPDATE_FAILED', 'Không thể cập nhật thông tin lúc này.')
     }
@@ -210,7 +259,7 @@ export const accountService = {
     }
   },
 
-  async setupProfile(userId: string, input: ProfileSetupDto): Promise<UserProfileResponse> {
+  async setupProfile(userId: string, input: ProfileSetupDto): Promise<ProfileSetupUserResponse> {
     const user = await accountRepository.findById(userId)
     if (!user || user.status !== 'active') {
       throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
@@ -232,48 +281,33 @@ export const accountService = {
       updates.fieldOfStudy = input.fieldOfStudy
     }
 
-    // Xử lý đổi Username trong bước Onboarding
-    if (input.username && input.username !== user.username) {
-      const existingUser = await accountRepository.findByUsername(input.username)
-      if (existingUser && String(existingUser._id) !== userId) {
-        throw new AppError(
-          409,
-          'USERNAME_ALREADY_EXISTS',
-          'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.',
-          { username: 'Tên đăng nhập đã được sử dụng. Vui lòng chọn tên khác.' },
-        )
-      }
-      updates.username = input.username
-      updates.lastUsernameChangedAt = new Date()
+    // Chỉ miễn cooldown đổi username khi user đang trong quá trình onboarding lần đầu
+    const usernameUpdate = await prepareUsernameUpdate({
+      userId,
+      currentUsername: user.username,
+      nextUsername: input.username,
+      lastUsernameChangedAt: user.lastUsernameChangedAt,
+      enforceCooldown: Boolean(user.profileCompleted),
+    })
+    if (usernameUpdate) {
+      updates.username = usernameUpdate.username
+      updates.lastUsernameChangedAt = usernameUpdate.lastUsernameChangedAt
     }
 
-    const updatedUser = await accountRepository.updateUser(userId, updates)
+    const updatedUser = await persistUserUpdates(userId, updates)
     if (!updatedUser) {
       throw new AppError(500, 'SETUP_FAILED', 'Không thể hoàn thiện hồ sơ lúc này.')
     }
 
-    const cooldown = calculateUsernameCooldown(updatedUser.lastUsernameChangedAt)
-
+    // Trả về tối giản các trường phục vụ hoàn tất onboarding, tránh lộ thông tin bảo mật/tài khoản không cần thiết
     return {
       id: String(updatedUser._id),
       fullName: updatedUser.fullName,
       username: updatedUser.username,
-      email: updatedUser.email,
-      avatarUrl: updatedUser.avatarUrl ?? undefined,
-      phone: updatedUser.phone ?? undefined,
       userType: (updatedUser.userType as SafeUser['userType']) ?? undefined,
       organization: updatedUser.organization ?? undefined,
       fieldOfStudy: updatedUser.fieldOfStudy ?? undefined,
       profileCompleted: true,
-      role: updatedUser.role,
-      status: updatedUser.status,
-      emailVerified: updatedUser.emailVerified,
-      twoFactorEnabled: updatedUser.twoFactorEnabled,
-      lastUsernameChangedAt: updatedUser.lastUsernameChangedAt,
-      canChangeUsername: cooldown.canChange,
-      daysUntilNextUsernameChange: cooldown.daysRemaining,
-      hasPassword: Boolean(updatedUser.passwordHash),
-      isGoogleLinked: Boolean(updatedUser.googleId),
     }
   },
 
