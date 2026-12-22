@@ -35,37 +35,76 @@ const createRepository = (
   ...overrides,
 })
 
-test('grants direct collaborators permission to manage access', async () => {
-  const service = createNoteSharesService(createRepository({
+test('grants direct edit collaborators permission to manage access and denies view/comment', async () => {
+  const viewService = createNoteSharesService(createRepository({
     findShare: async () => ({ noteId, userId: collaboratorId, permission: 'view' }),
   }), noteRepository)
 
-  const access = await service.getNoteAccess(collaboratorId, noteId)
-
-  assert.deepEqual(access?.access, {
+  const viewAccess = await viewService.getNoteAccess(collaboratorId, noteId)
+  assert.deepEqual(viewAccess?.access, {
     role: 'view',
     canEdit: false,
     canComment: false,
+    canManageAccess: false,
+    isSharedWithMe: true,
+  })
+
+  const commentService = createNoteSharesService(createRepository({
+    findShare: async () => ({ noteId, userId: collaboratorId, permission: 'comment' }),
+  }), noteRepository)
+
+  const commentAccess = await commentService.getNoteAccess(collaboratorId, noteId)
+  assert.deepEqual(commentAccess?.access, {
+    role: 'comment',
+    canEdit: false,
+    canComment: true,
+    canManageAccess: false,
+    isSharedWithMe: true,
+  })
+
+  const editService = createNoteSharesService(createRepository({
+    findShare: async () => ({ noteId, userId: collaboratorId, permission: 'edit' }),
+  }), noteRepository)
+
+  const editAccess = await editService.getNoteAccess(collaboratorId, noteId)
+  assert.deepEqual(editAccess?.access, {
+    role: 'edit',
+    canEdit: true,
+    canComment: true,
     canManageAccess: true,
     isSharedWithMe: true,
   })
 })
 
-test('prevents a collaborator from promoting their own content permission', async () => {
+test('prevents an edit collaborator from modifying their own content permission', async () => {
   const service = createNoteSharesService(createRepository({
-    findShare: async () => ({ noteId, userId: collaboratorId, permission: 'view' }),
+    findShare: async () => ({ noteId, userId: collaboratorId, permission: 'edit' }),
   }), noteRepository)
 
   await assert.rejects(
-    service.setCollaborator(collaboratorId, noteId, { userId: collaboratorId, permission: 'edit' }),
+    service.setCollaborator(collaboratorId, noteId, { userId: collaboratorId, permission: 'view' }),
     (error: unknown) => error instanceof AppError && error.code === 'NOTE_SELF_PERMISSION_IMMUTABLE',
   )
 })
 
-test('allows a direct collaborator to grant another user access', async () => {
-  let grantedBy = ''
-  const service = createNoteSharesService(createRepository({
+test('allows a direct edit collaborator to grant access and blocks view collaborator', async () => {
+  const viewService = createNoteSharesService(createRepository({
     findShare: async () => ({ noteId, userId: collaboratorId, permission: 'view' }),
+    findActiveUserById: async () => ({ _id: targetId, fullName: 'Target User', username: 'target' }),
+  }), noteRepository)
+
+  await assert.rejects(
+    viewService.setCollaborator(
+      collaboratorId,
+      noteId,
+      { userId: targetId, permission: 'edit' },
+    ),
+    (error: unknown) => error instanceof AppError && error.code === 'NOTE_SHARE_FORBIDDEN',
+  )
+
+  let grantedBy = ''
+  const editService = createNoteSharesService(createRepository({
+    findShare: async () => ({ noteId, userId: collaboratorId, permission: 'edit' }),
     findActiveUserById: async () => ({ _id: targetId, fullName: 'Target User', username: 'target' }),
     upsertShare: async (_noteId, _userId, _permission, actorId) => {
       grantedBy = actorId
@@ -73,7 +112,7 @@ test('allows a direct collaborator to grant another user access', async () => {
     },
   }), noteRepository)
 
-  const collaborator = await service.setCollaborator(
+  const collaborator = await editService.setCollaborator(
     collaboratorId,
     noteId,
     { userId: targetId, permission: 'edit' },

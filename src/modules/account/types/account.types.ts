@@ -19,6 +19,16 @@ export interface ProfileSetupDto {
   fieldOfStudy?: string
 }
 
+export interface ProfileSetupUserResponse {
+  id: string
+  fullName: string
+  username: string
+  userType?: UserType
+  organization?: string
+  fieldOfStudy?: string
+  profileCompleted: boolean
+}
+
 export interface UserProfileResponse extends SafeUser {
   lastUsernameChangedAt?: Date | null
   canChangeUsername?: boolean
