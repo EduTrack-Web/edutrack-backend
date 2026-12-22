@@ -166,7 +166,7 @@ export const addChatGroupMembers: RequestHandler = async (request, response) => 
   response.status(201).json({
     success: true,
     data: { group },
-    message: 'Đã thêm thành viên / gửi lời mời vào nhóm.',
+    message: 'Đã thêm thành viên/gửi lời mời vào nhóm.',
   })
 }
 

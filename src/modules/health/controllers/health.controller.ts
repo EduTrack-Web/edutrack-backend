@@ -10,6 +10,7 @@ const databaseStates: Readonly<Record<number, string>> = {
 
 export const getHealth: RequestHandler = (_request, response) => {
   const databaseState = databaseStates[mongoose.connection.readyState] ?? 'unknown'
+  const commitSha = process.env.RENDER_GIT_COMMIT?.trim() || null
 
   response.status(200).json({
     success: true,
@@ -17,6 +18,7 @@ export const getHealth: RequestHandler = (_request, response) => {
       service: 'edutrack-backend',
       status: 'ok',
       database: databaseState,
+      commitSha,
       timestamp: new Date().toISOString(),
     },
   })
