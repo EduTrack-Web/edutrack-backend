@@ -449,30 +449,32 @@ test('triggerIntegrationSync executes incremental_sync immediately before resolv
     syncToken: '',
   }
 
-  let currentIncJob: {
-    _id: Types.ObjectId
-    userId: Types.ObjectId
-    integrationId: Types.ObjectId
-    calendarConnectionId: Types.ObjectId
-    mappingId: null
-    eventId: null
-    conflictId: null
-    jobType: 'incremental_sync'
-    status: 'pending' | 'running' | 'completed'
-    idempotencyKey: string
-    retriesUsed: number
-    maxRetries: number
-    nextRetryAt: Date
-    checkpoint: { nextPageToken: string; processedCount: number; pendingSyncToken: string }
-    leaseOwner: string | null
-    leaseExpiresAt: Date | null
-    lastErrorCode: string
-    lastErrorMessage: string
-    completedAt: Date | null
-    attemptHistory: never[]
-    createdAt: Date
-    updatedAt: Date
-  } | null = null
+  const jobState: {
+    current: {
+      _id: Types.ObjectId
+      userId: Types.ObjectId
+      integrationId: Types.ObjectId
+      calendarConnectionId: Types.ObjectId
+      mappingId: null
+      eventId: null
+      conflictId: null
+      jobType: 'incremental_sync'
+      status: 'pending' | 'running' | 'completed'
+      idempotencyKey: string
+      retriesUsed: number
+      maxRetries: number
+      nextRetryAt: Date
+      checkpoint: { nextPageToken: string; processedCount: number; pendingSyncToken: string }
+      leaseOwner: string | null
+      leaseExpiresAt: Date | null
+      lastErrorCode: string
+      lastErrorMessage: string
+      completedAt: Date | null
+      attemptHistory: never[]
+      createdAt: Date
+      updatedAt: Date
+    } | null
+  } = { current: null }
 
   const enqueuedJobTypes: Array<{ calId: string; jobType: string }> = []
   const createdEventTitles: string[] = []
@@ -492,70 +494,74 @@ test('triggerIntegrationSync executes incremental_sync immediately before resolv
     calId === activeCalId ? activeCalendarDoc : pendingFullCalendarDoc,
   )
   t.mock.method(googleCalendarRepository, 'upsertCalendarsFromGoogle', async () => undefined)
-  t.mock.method(googleCalendarRepository, 'enqueueJob', async (doc) => {
-    enqueuedJobTypes.push({
-      calId: String(doc.calendarConnectionId),
-      jobType: doc.jobType,
-    })
-    if (doc.jobType === 'incremental_sync') {
-      currentIncJob = {
-        _id: incJobId,
-        userId: new Types.ObjectId(userId),
-        integrationId: new Types.ObjectId(integrationId),
-        calendarConnectionId: new Types.ObjectId(activeCalId),
-        mappingId: null,
-        eventId: null,
-        conflictId: null,
-        jobType: 'incremental_sync',
-        status: 'pending',
-        idempotencyKey: '',
-        retriesUsed: 0,
-        maxRetries: 5,
-        nextRetryAt: new Date(),
-        checkpoint: { nextPageToken: '', processedCount: 0, pendingSyncToken: '' },
-        leaseOwner: null,
-        leaseExpiresAt: null,
-        lastErrorCode: '',
-        lastErrorMessage: '',
-        completedAt: null,
-        attemptHistory: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }
-    }
-    return null
-  })
   t.mock.method(
     googleCalendarRepository,
-    'claimActiveJobForCalendar',
-    async (calId: string, jobType: string, workerId: string) => {
-      if (calId === activeCalId && jobType === 'incremental_sync' && currentIncJob) {
-        currentIncJob = {
-          ...currentIncJob,
-          status: 'running',
-          leaseOwner: workerId,
-          leaseExpiresAt: new Date(Date.now() + 60_000),
+    'enqueueJob',
+    async (doc: Parameters<typeof googleCalendarRepository.enqueueJob>[0]) => {
+      enqueuedJobTypes.push({
+        calId: String(doc.calendarConnectionId),
+        jobType: doc.jobType,
+      })
+      if (doc.jobType === 'incremental_sync') {
+        jobState.current = {
+          _id: incJobId,
+          userId: new Types.ObjectId(userId),
+          integrationId: new Types.ObjectId(integrationId),
+          calendarConnectionId: new Types.ObjectId(activeCalId),
+          mappingId: null,
+          eventId: null,
+          conflictId: null,
+          jobType: 'incremental_sync',
+          status: 'pending',
+          idempotencyKey: '',
+          retriesUsed: 0,
+          maxRetries: 5,
+          nextRetryAt: new Date(),
+          checkpoint: { nextPageToken: '', processedCount: 0, pendingSyncToken: '' },
+          leaseOwner: null,
+          leaseExpiresAt: null,
+          lastErrorCode: '',
+          lastErrorMessage: '',
+          completedAt: null,
+          attemptHistory: [],
+          createdAt: new Date(),
+          updatedAt: new Date(),
         }
-        return currentIncJob
       }
       return null
     },
   )
-  t.mock.method(googleCalendarRepository, 'findJobById', async () => currentIncJob)
+  t.mock.method(
+    googleCalendarRepository,
+    'claimActiveJobForCalendar',
+    async (calId: string, jobType: string, workerId: string) => {
+      if (calId === activeCalId && jobType === 'incremental_sync' && jobState.current) {
+        jobState.current = {
+          ...jobState.current,
+          status: 'running',
+          leaseOwner: workerId,
+          leaseExpiresAt: new Date(Date.now() + 60_000),
+        }
+        return jobState.current
+      }
+      return null
+    },
+  )
+  t.mock.method(googleCalendarRepository, 'findJobById', async () => jobState.current)
   t.mock.method(googleCalendarRepository, 'extendJobLease', async () => ({ acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 0, upsertedId: null }))
-  t.mock.method(googleCalendarRepository, 'updateJobById', async (_id, fields) => {
-    if (currentIncJob && fields.status === 'completed') {
-      currentIncJob = { ...currentIncJob, status: 'completed', leaseOwner: null }
+  t.mock.method(googleCalendarRepository, 'updateJobById', async (_id: unknown, fields: Record<string, unknown>) => {
+    if (jobState.current && fields.status === 'completed') {
+      jobState.current = { ...jobState.current, status: 'completed', leaseOwner: null }
     }
-    return currentIncJob
+    return jobState.current
   })
   t.mock.method(googleCalendarRepository, 'findMappingByGoogleId', async () => null)
-  t.mock.method(googleCalendarRepository, 'createSyncedEvent', async (payload) => {
+  t.mock.method(googleCalendarRepository, 'createSyncedEvent', async (payload: Record<string, unknown>) => {
     createdEventTitles.push(String(payload.title))
     return { _id: new Types.ObjectId() } as Awaited<ReturnType<typeof googleCalendarRepository.createSyncedEvent>>
   })
   t.mock.method(googleCalendarRepository, 'upsertMapping', async () => null)
-  t.mock.method(googleCalendarRepository, 'updateCalendarById', async (_calId, fields) => {
+  t.mock.method(googleCalendarRepository, 'updateCalendarById', async (_calId: string, fields: Record<string, unknown>) => {
     if (typeof fields.syncToken === 'string') {
       savedNextSyncToken = fields.syncToken
     }
@@ -602,7 +608,7 @@ test('triggerIntegrationSync executes incremental_sync immediately before resolv
 
   assert.deepEqual(createdEventTitles, ['Sự kiện tạo từ Gmail phụ'])
   assert.equal(savedNextSyncToken, 'sync-token-after')
-  assert.equal(currentIncJob?.status, 'completed')
+  assert.equal(jobState.current?.status, 'completed')
 
   assert.deepEqual(enqueuedJobTypes, [
     { calId: pendingFullCalId, jobType: 'full_sync' },

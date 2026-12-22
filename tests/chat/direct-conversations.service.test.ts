@@ -191,6 +191,8 @@ test('supports reply and one-reaction-per-user toggle in direct conversations wh
       getVisibilityByUserIds: async () => new Map([[friendUserId, {
         showActivityStatus: false,
         showReadReceipts: false,
+        soundEnabled: true,
+        messageBannerEnabled: true,
         emailVisibility: 'friends',
         phoneVisibility: 'friends',
         genderVisibility: 'friends',

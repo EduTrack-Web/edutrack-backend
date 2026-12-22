@@ -341,7 +341,7 @@ export const validateCreateEvent = (input: unknown): CreateEventInput => {
 
   const rawSubmissionUrl = typeof data.submissionUrl === 'string' ? data.submissionUrl.trim() : ''
   if (rawSubmissionUrl && !isValidUrl(rawSubmissionUrl)) {
-    errors.submissionUrl = 'Link nộp bài / tài liệu không đúng định dạng URL'
+    errors.submissionUrl = 'Link nộp bài/tài liệu không đúng định dạng URL'
   }
 
   const rawColor = typeof data.color === 'string' ? data.color.trim() : ''
@@ -562,7 +562,7 @@ export const validateUpdateEvent = (input: unknown): UpdateEventInput => {
   if ('submissionUrl' in data) {
     const url = typeof data.submissionUrl === 'string' ? data.submissionUrl.trim() : ''
     if (url && !isValidUrl(url)) {
-      errors.submissionUrl = 'Link nộp bài / tài liệu không đúng định dạng URL'
+      errors.submissionUrl = 'Link nộp bài/tài liệu không đúng định dạng URL'
     } else {
       result.submissionUrl = url
     }
