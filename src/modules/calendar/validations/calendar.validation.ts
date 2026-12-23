@@ -82,6 +82,8 @@ function validateChecklistRules(items: SubtaskItem[]): string | undefined {
     items.some((item) => item.title.length > MAX_CHECKLIST_TITLE_LENGTH)
       ? `Mỗi bước tối đa ${MAX_CHECKLIST_TITLE_LENGTH} ký tự`
       : null,
+    // US-26.AC1: các mục kiểm tra con không trùng tên (không phân biệt hoa thường), giống quy tắc ở giao diện.
+    new Set(items.map((item) => item.title.toLowerCase())).size !== items.length ? 'Các bước không được trùng tên' : null,
   )
 }
 

@@ -255,6 +255,7 @@ export const deleteAccount: RequestHandler = async (req, res) => {
 
   const body = req.body as DeleteAccountDto & { otp?: string }
   const input: DeleteAccountDto = {
+    confirmText: typeof body?.confirmText === 'string' ? body.confirmText : undefined,
     password: body?.password,
     otpId: body?.otpId?.trim(),
     code: (body?.code || body?.otp)?.trim(),

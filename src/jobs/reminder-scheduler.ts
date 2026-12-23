@@ -2,6 +2,11 @@ import { EventModel } from '@/modules/calendar/models/event.model.js'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
 import { sendEventReminderEmail } from '@/modules/auth/services/email.service.js'
+import type { CalendarEventResponse } from '@/modules/calendar/types/calendar.types.js'
+import { expandEventOccurrencesInRange } from '@/modules/dashboard/services/dashboard-recurrence.js'
+
+/** Mốc nhắc xa nhất mà validation cho phép (40.320 phút = 28 ngày). */
+const MAX_REMINDER_LEAD_MS = 40_320 * 60 * 1000
 
 const formatDuration = (minutes: number): string => {
   if (minutes >= 1440) return `${Math.round(minutes / 1440)} ngày`
@@ -12,7 +17,7 @@ const formatDuration = (minutes: number): string => {
 export const checkAndSendReminders = async (): Promise<void> => {
   try {
     const now = new Date()
-    const twoDaysLater = new Date(now.getTime() + 48 * 60 * 60 * 1000)
+    const horizon = new Date(now.getTime() + MAX_REMINDER_LEAD_MS)
     const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000)
 
     const events = await EventModel.find({
@@ -22,8 +27,8 @@ export const checkAndSendReminders = async (): Promise<void> => {
         {
           'recurrence.frequency': 'none',
           $or: [
-            { startDate: { $gte: twoHoursAgo, $lte: twoDaysLater } },
-            { deadline: { $gte: twoHoursAgo, $lte: twoDaysLater } },
+            { startDate: { $gte: twoHoursAgo, $lte: horizon } },
+            { deadline: { $gte: twoHoursAgo, $lte: horizon } },
           ],
         },
         {
@@ -43,41 +48,17 @@ export const checkAndSendReminders = async (): Promise<void> => {
           occurrences.push(new Date(event.startDate))
         }
       } else {
-        const baseStart = new Date(event.startDate)
-        const freq = event.recurrence.frequency
-        const interval = Math.max(1, event.recurrence.interval || 1)
-        const until = event.recurrence.until ? new Date(event.recurrence.until) : null
-        const exceptionTimeSet = new Set(
-          (event.exceptionDates || []).map((d) =>
-            new Date(d as unknown as string | number | Date).toDateString(),
-          ),
-        )
-
-        let cur = new Date(baseStart)
-        let count = 0
-        const maxOccurrences = Math.min(event.recurrence.count || 365, 365)
-
-        while (count < maxOccurrences && cur <= twoDaysLater) {
-          if (until && cur > until) break
-
-          if (!exceptionTimeSet.has(cur.toDateString())) {
-            if (cur >= twoHoursAgo && cur <= twoDaysLater) {
-              occurrences.push(new Date(cur))
-            }
-          }
-
-          count++
-          if (freq === 'daily') {
-            cur = new Date(cur.getTime() + interval * 24 * 60 * 60 * 1000)
-          } else if (freq === 'weekly') {
-            cur = new Date(cur.getTime() + interval * 7 * 24 * 60 * 60 * 1000)
-          } else if (freq === 'monthly') {
-            const nextMonth = new Date(cur)
-            nextMonth.setMonth(nextMonth.getMonth() + interval)
-            cur = nextMonth
-          } else {
-            cur = new Date(cur.getTime() + interval * 24 * 60 * 60 * 1000)
-          }
+        // Dùng chung bộ khai triển chuỗi lặp với Dashboard để mọi tần suất (kể cả yearly/weekdays/custom) đúng quy tắc.
+        const leadMs = Math.max(0, ...(event.reminders || []).map((r) => r.minutesBefore)) * 60 * 1000
+        const occurrenceInput = {
+          id: String(event._id),
+          startDate: new Date(event.startDate).toISOString(),
+          endDate: new Date(event.endDate ?? event.startDate).toISOString(),
+          recurrence: event.recurrence,
+          exceptionDates: (event.exceptionDates || []).map((d) => new Date(d as unknown as string).toISOString()),
+        } as unknown as CalendarEventResponse
+        for (const occurrence of expandEventOccurrencesInRange(occurrenceInput, twoHoursAgo, new Date(now.getTime() + leadMs))) {
+          if (occurrence.startDate >= twoHoursAgo) occurrences.push(occurrence.startDate)
         }
       }
 

@@ -426,6 +426,11 @@ export const calendarRepository = {
   findEventById: async (userId: string, eventId: string, userEmail?: string) => {
     if (!isValidObjectId(eventId)) return null
     const accessCriteria: Record<string, unknown>[] = [{ userId }]
+    // Chủ nhóm lịch quản lý được mọi sự kiện trong lịch của mình, kể cả sự kiện do thành viên tạo (US-16, US-17).
+    const ownedCategories = await CalendarCategoryModel.find({ userId }).select('_id').lean()
+    if (ownedCategories.length > 0) {
+      accessCriteria.push({ calendarId: { $in: ownedCategories.map((c) => c._id) } })
+    }
     if (userEmail) {
       const cleanEmail = userEmail.trim().toLowerCase()
       const emailRegex = new RegExp(`^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')

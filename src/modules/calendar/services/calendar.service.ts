@@ -316,7 +316,7 @@ export const calendarService = {
     }
 
     if (existing.entryType === 'task' || data.entryType === 'task') {
-      const taskCategory = await calendarRepository.ensureTaskCategoryForUser(String(existing.userId))
+      const taskCategory = await calendarRepository.ensureTaskCategoryForUser(rawOwnerId)
       if (taskCategory) {
         data.calendarId = String(taskCategory._id)
       }

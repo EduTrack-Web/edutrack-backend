@@ -19,6 +19,7 @@ import type {
   UserProfileResponse,
 } from '@/modules/account/types/account.types.js'
 import { validateUsernameFormat } from '@/modules/account/validations/account.validation.js'
+import { detectImageFormat, MIME_FOR_IMAGE_FORMAT } from '@/shared/services/image-signature.js'
 
 const USERNAME_COOLDOWN_DAYS = 14
 const USERNAME_COOLDOWN_MS = USERNAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
@@ -37,6 +38,15 @@ const calculateUsernameCooldown = (lastChangedAt?: Date | null): { canChange: bo
   return { canChange: false, daysRemaining }
 }
 
+const DELETE_CONFIRM_PHRASES = new Set(['delete', 'xoa', 'xóa', 'xoa tai khoan', 'xóa tài khoản'])
+
+/** Cụm từ xác nhận xóa tài khoản theo US-12: tên đăng nhập hoặc một cụm cố định, không phân biệt hoa thường. */
+export const isDeleteConfirmationValid = (confirmText: string | undefined, username: string | undefined): boolean => {
+  const normalized = (confirmText ?? '').normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
+  if (!normalized) return false
+  return DELETE_CONFIRM_PHRASES.has(normalized) || (Boolean(username) && normalized === username!.toLowerCase())
+}
+
 const isMongoDuplicateKeyError = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000
 
@@ -50,6 +60,11 @@ const prepareUsernameUpdate = async (params: {
   const { userId, currentUsername, nextUsername, lastUsernameChangedAt, enforceCooldown } = params
   if (!nextUsername || nextUsername === currentUsername) {
     return null
+  }
+  // Giới hạn 3–30 ký tự áp dụng cho tên do người dùng đặt; chỉ tên tự sinh đang dùng mới được giữ nguyên (BR-03).
+  const formatError = validateUsernameFormat(nextUsername)
+  if (formatError) {
+    throw new AppError(422, 'VALIDATION_ERROR', formatError, { username: formatError })
   }
 
   if (enforceCooldown) {
@@ -316,6 +331,10 @@ export const accountService = {
     if (!user || user.status !== 'active') {
       throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
     }
+    const detected = detectImageFormat(file.buffer)
+    if (!detected || MIME_FOR_IMAGE_FORMAT[detected] !== file.mimetype.toLowerCase()) {
+      throw new AppError(415, 'IMAGE_CONTENT_INVALID', 'Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ.')
+    }
 
     let finalAvatarUrl: string
 
@@ -548,6 +567,12 @@ export const accountService = {
     }
     if (user.role === 'admin') {
       throw new AppError(403, 'ADMIN_CANNOT_BE_DELETED', 'Không thể xóa tài khoản Quản trị viên hệ thống.')
+    }
+
+    if (!isDeleteConfirmationValid(input.confirmText, user.username)) {
+      throw new AppError(422, 'VALIDATION_ERROR', 'Cụm từ xác nhận chưa khớp.', {
+        confirmText: 'Nhập tên đăng nhập hoặc DELETE/xóa/xóa tài khoản để xác nhận.',
+      })
     }
 
     if (user.passwordHash) {

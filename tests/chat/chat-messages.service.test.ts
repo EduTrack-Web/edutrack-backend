@@ -435,13 +435,22 @@ test('creates polls, validates single/multi voting, enforces close permissions, 
     },
   }))
 
+  // US-64.AC2 (DEV-08): phương án trùng bị từ chối thay vì bị loại âm thầm.
+  await assert.rejects(
+    service.createMessage(userId, groupId, {
+      content: '',
+      clientMessageId: 'poll_create_dup1',
+      poll: { question: 'Họp nhóm lúc mấy giờ?', allowsMultiple: false, options: ['19:00 tối nay', '20:00 tối nay', '19:00 TỐI NAY'] },
+    }),
+    (err: unknown) => err instanceof AppError && err.statusCode === 422 && Boolean(err.fieldErrors?.poll),
+  )
   const created = await service.createMessage(userId, groupId, {
     content: '',
     clientMessageId: 'poll_create_0001',
     poll: {
       question: 'Họp nhóm lúc mấy giờ?',
       allowsMultiple: false,
-      options: ['19:00 tối nay', '20:00 tối nay', '19:00 tối nay'],
+      options: ['19:00 tối nay', '20:00 tối nay'],
     },
   })
   assert.equal(created.message.content, 'Họp nhóm lúc mấy giờ?')

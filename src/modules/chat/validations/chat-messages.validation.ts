@@ -56,12 +56,15 @@ export const validateCreateChatMessage = (
       const rawOptions = Array.isArray(candidatePoll.options) ? candidatePoll.options : []
       const cleanedOptions: string[] = []
       const seenOptions = new Set<string>()
+      let hasDuplicateOption = false
       for (const opt of rawOptions) {
         if (typeof opt !== 'string') continue
         const trimmed = opt.trim().replace(/\s+/gu, ' ')
         if (!trimmed) continue
         const key = trimmed.toLowerCase()
-        if (!seenOptions.has(key)) {
+        if (seenOptions.has(key)) {
+          hasDuplicateOption = true
+        } else {
           seenOptions.add(key)
           cleanedOptions.push(trimmed)
         }
@@ -74,6 +77,9 @@ export const validateCreateChatMessage = (
         || cleanedOptions.some((opt) => Array.from(opt).length > CHAT_POLL_OPTION_MAX_LENGTH)
       ) {
         fieldErrors.poll = `Cần từ ${CHAT_POLL_MIN_OPTIONS} đến ${CHAT_POLL_MAX_OPTIONS} lựa chọn hợp lệ (tối đa ${CHAT_POLL_OPTION_MAX_LENGTH} ký tự).`
+      } else if (hasDuplicateOption) {
+        // US-64.AC2: phương án trùng bị từ chối, không loại âm thầm.
+        fieldErrors.poll = 'Các lựa chọn bình chọn không được trùng nhau.'
       } else {
         poll = {
           question,

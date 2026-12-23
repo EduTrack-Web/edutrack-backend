@@ -26,31 +26,9 @@ import {
   uploadAvatar,
 } from '@/modules/account/controllers/account.controller.js'
 
-const ALLOWED_AVATAR_MIMES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/heic',
-  'image/heif',
-  'image/heic-sequence',
-  'image/heif-sequence',
-  'image/avif',
-  'image/tiff',
-  'image/bmp',
-  'image/x-ms-bmp',
-  'image/vnd.adobe.photoshop',
-  'application/x-photoshop',
-  'image/x-adobe-dng',
-  'image/x-canon-cr2',
-  'image/x-nikon-nef',
-  'image/x-sony-arw',
-])
-
-const ALLOWED_AVATAR_EXTENSIONS = new Set([
-  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif',
-  '.tif', '.tiff', '.bmp', '.psd', '.dng', '.cr2', '.cr3', '.nef', '.arw', '.raf', '.orf', '.rw2',
-])
+// US-05.AC2/AC3, NFR-05: chỉ JPEG, PNG, WebP; phải khớp cả MIME lẫn phần mở rộng. Nội dung được kiểm tra chữ ký ở service.
+const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const ALLOWED_AVATAR_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -60,10 +38,10 @@ const upload = multer({
   fileFilter: (_req, file, cb) => {
     const mime = file.mimetype.toLowerCase()
     const ext = path.extname(file.originalname).toLowerCase()
-    if (ALLOWED_AVATAR_MIMES.has(mime) || ALLOWED_AVATAR_EXTENSIONS.has(ext)) {
+    if (ALLOWED_AVATAR_MIMES.has(mime) && ALLOWED_AVATAR_EXTENSIONS.has(ext)) {
       cb(null, true)
     } else {
-      cb(new AppError(422, 'INVALID_FILE_TYPE', 'Định dạng ảnh không được hỗ trợ. Vui lòng chọn JPG, PNG, WebP, GIF, HEIC, AVIF, TIFF, BMP, PSD hoặc ảnh RAW.'))
+      cb(new AppError(422, 'INVALID_FILE_TYPE', 'Định dạng ảnh không được hỗ trợ. Vui lòng chọn JPG, PNG hoặc WebP.'))
     }
   },
 })

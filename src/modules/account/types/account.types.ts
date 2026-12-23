@@ -65,4 +65,6 @@ export interface DeleteAccountDto {
   otpId?: string
   code?: string
   otp?: string
+  /** Cụm từ xác nhận: tên đăng nhập hoặc DELETE/xoa/xóa/xoa tai khoan/xóa tài khoản (US-12). */
+  confirmText?: string
 }
