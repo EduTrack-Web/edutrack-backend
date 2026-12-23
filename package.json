@@ -39,7 +39,7 @@
     "test:e2e": "playwright test",
     "test:e2e:report": "playwright show-report reports/playwright/html",
     "perf:nfr07": "tsx perf/run-k6.ts",
-    "test:ci": "node -e \"require('fs').mkdirSync('reports/node',{recursive:true})\" && c8 --all --src src --include \"src/**/*.ts\" --reporter html --reporter lcov --reporter json-summary --reporter text-summary --reports-dir reports/coverage tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=reports/node/results.tap --test-reporter=junit --test-reporter-destination=reports/node/junit.xml \"tests/**/*.test.ts\"",
+    "test:ci": "node -e \"require('fs').mkdirSync('reports/node',{recursive:true})\" && c8 --temp-directory reports/.c8-tmp --all --src src --include \"src/**/*.ts\" --reporter html --reporter lcov --reporter json-summary --reporter text-summary --reports-dir reports/coverage tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=reports/node/results.tap --test-reporter=junit --test-reporter-destination=reports/node/junit.xml \"tests/**/*.test.ts\"",
     "test:check-report": "node scripts/check-test-report.mjs reports/node/results.tap"
   },
   "dependencies": {

@@ -40,7 +40,7 @@ test.describe('Phân hệ Quản trị hệ thống', () => {
     await expect(page).not.toHaveURL(/\/admin/)
   })
 
-  test('[US-76.AC1][US-78.AC1][US-78.AC2] quản trị viên xem danh sách người dùng và tình trạng dịch vụ', async ({ context, page }) => {
+  test('[US-75.AC1][US-78.AC1][US-78.AC2] quản trị viên xem danh sách người dùng và tình trạng dịch vụ', async ({ context, page }) => {
     const admin = await seedUser({ role: 'admin' })
     const target = await seedUser({ fullName: 'Học Viên Cần Tìm' })
     await signIn(context, admin)
