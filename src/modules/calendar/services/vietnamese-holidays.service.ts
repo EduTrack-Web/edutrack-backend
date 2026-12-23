@@ -111,6 +111,8 @@ const isSamePublicSemanticHoliday = (
 
 export class VietnameseHolidaysService {
   private readonly l1Cache = new Map<number, L1YearCacheEntry>()
+  /** Ngày lễ theo quy tắc chỉ phụ thuộc vào năm: tính một lần (đổi âm lịch tốn ~8% CPU mỗi yêu cầu khi đo NFR-07). */
+  private readonly ruleCache = new Map<number, readonly InternalHolidayEntry[]>()
   private readonly inFlightYearLoads = new Map<number, Promise<OfficialHolidayYearRecord | null>>()
   private readonly cacheTtlMs: number
   private readonly nowProvider: () => number
@@ -136,6 +138,15 @@ export class VietnameseHolidaysService {
    * Sinh toàn bộ ngày lễ/kỷ niệm theo quy tắc cố định và lịch Âm Việt Nam.
    * Luôn giữ Mùng 1–3 Tết Nguyên Đán và các ngày lễ cố định.
    */
+  private getRuleBasedHolidays(year: number): InternalHolidayEntry[] {
+    let cached = this.ruleCache.get(year)
+    if (!cached) {
+      cached = this.buildRuleBasedHolidays(year)
+      this.ruleCache.set(year, cached)
+    }
+    return cached.map((entry) => ({ ...entry }))
+  }
+
   private buildRuleBasedHolidays(year: number): InternalHolidayEntry[] {
     const entries: InternalHolidayEntry[] = []
 
@@ -490,7 +501,7 @@ export class VietnameseHolidaysService {
 
     const collected: VietnameseHolidayItem[] = []
     for (const year of yearList) {
-      const ruleEntries = this.buildRuleBasedHolidays(year)
+      const ruleEntries = this.getRuleBasedHolidays(year)
       const yearItems = this.mergeHolidays(ruleEntries, officialByYear.get(year) ?? null)
       for (const item of yearItems) {
         if (item.solarDate >= fromIso && item.solarDate <= toIso) {
