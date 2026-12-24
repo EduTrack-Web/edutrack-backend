@@ -18,6 +18,9 @@ if (process.env.EDUTRACK_REQUIRE_FULL_SUITE === '1' && skipWithoutBrowser) {
   throw new Error(`EDUTRACK_REQUIRE_FULL_SUITE=1 nhưng E2E không chạy được: ${skipWithoutBrowser}`)
 }
 
+// Máy CI khởi động Chrome lần đầu có thể mất hàng chục giây.
+const STARTUP_TIMEOUT_MS = 60_000
+
 const until = async <T>(read: () => Promise<T> | T, what: string, timeoutMs = 10_000): Promise<NonNullable<T>> => {
   const deadline = Date.now() + timeoutMs
   for (;;) {
@@ -122,8 +125,10 @@ export const startBrowserApp = async (webPort: number, apiPort: number): Promise
   const profile = join(workDir, 'profile')
   const chrome = spawn(chromePath, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-    '--disable-extensions', '--disable-background-networking', '--lang=vi', 'about:blank',
-  ], { stdio: 'ignore' })
+    '--disable-extensions', '--disable-background-networking', '--disable-dev-shm-usage', '--lang=vi', 'about:blank',
+  ], { stdio: ['ignore', 'ignore', 'pipe'] })
+  let chromeLog = ''
+  chrome.stderr.on('data', (chunk) => { chromeLog = `${chromeLog}${chunk}`.slice(-2000) })
 
   const stop = async (): Promise<void> => {
     const exits = [finished(preview), finished(chrome)]
@@ -134,9 +139,11 @@ export const startBrowserApp = async (webPort: number, apiPort: number): Promise
   }
 
   try {
-    await until(async () => (await fetch(webUrl).catch(() => null))?.ok, 'frontend preview chưa sẵn sàng')
+    await until(async () => (await fetch(webUrl).catch(() => null))?.ok, 'frontend preview chưa sẵn sàng', STARTUP_TIMEOUT_MS)
     assert.equal(preview.exitCode, null, `Cổng ${webPort} đang bị tiến trình khác dùng`)
-    const [port, wsPath] = (await until(() => readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => ''), 'Chrome chưa sẵn sàng')).split('\n')
+    const activePort = await until(() => readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => ''), 'Chrome chưa sẵn sàng', STARTUP_TIMEOUT_MS)
+      .catch((error: Error) => { throw new Error(`${error.message}\n${chromeLog}`) })
+    const [port, wsPath] = activePort.split('\n')
     const socket = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`)
     await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
     let sequence = 0
