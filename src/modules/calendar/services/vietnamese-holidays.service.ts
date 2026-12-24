@@ -9,6 +9,10 @@ import {
   officialHolidayYearRepository,
   type OfficialHolidayYearRepository,
 } from '@/modules/calendar/repositories/official-holiday-year.repository.js'
+import {
+  BUNDLED_OFFICIAL_HOLIDAYS,
+  type BundledOfficialHolidayYear,
+} from '@/modules/calendar/data/bundled-official-holidays.js'
 import { vietnameseLunarAdapter, type LunarDateProvider } from '@/modules/calendar/services/vietnamese-lunar.adapter.js'
 import {
   dateOnlyFromOrdinal,
@@ -41,6 +45,7 @@ interface L1YearCacheEntry {
 export interface VietnameseHolidaysServiceOptions {
   cacheTtlMs?: number
   nowProvider?: () => number
+  bundledYears?: ReadonlyMap<number, BundledOfficialHolidayYear>
 }
 
 const DEFAULT_L1_CACHE_TTL_MS = 60_000
@@ -116,6 +121,7 @@ export class VietnameseHolidaysService {
   private readonly inFlightYearLoads = new Map<number, Promise<OfficialHolidayYearRecord | null>>()
   private readonly cacheTtlMs: number
   private readonly nowProvider: () => number
+  private readonly bundledYears: ReadonlyMap<number, BundledOfficialHolidayYear>
 
   public constructor(
     private readonly lunarProvider: LunarDateProvider = vietnameseLunarAdapter,
@@ -124,6 +130,7 @@ export class VietnameseHolidaysService {
   ) {
     this.cacheTtlMs = options.cacheTtlMs ?? DEFAULT_L1_CACHE_TTL_MS
     this.nowProvider = options.nowProvider ?? Date.now
+    this.bundledYears = options.bundledYears ?? BUNDLED_OFFICIAL_HOLIDAYS
   }
 
   public invalidateYear(year: number): void {
@@ -395,7 +402,7 @@ export class VietnameseHolidaysService {
 
   private mergeHolidays(
     ruleEntries: readonly InternalHolidayEntry[],
-    officialRecord: OfficialHolidayYearRecord | null,
+    officialRecord: BundledOfficialHolidayYear | null,
   ): VietnameseHolidayItem[] {
     if (!officialRecord || officialRecord.status !== 'confirmed') {
       return ruleEntries.map((entry) => entry.item)
@@ -502,7 +509,9 @@ export class VietnameseHolidaysService {
     const collected: VietnameseHolidayItem[] = []
     for (const year of yearList) {
       const ruleEntries = this.getRuleBasedHolidays(year)
-      const yearItems = this.mergeHolidays(ruleEntries, officialByYear.get(year) ?? null)
+      // Bản ghi trong MongoDB (nếu có) được ưu tiên; chưa đồng bộ thì dùng dữ liệu lưu cứng trong mã.
+      const official = officialByYear.get(year) ?? this.bundledYears.get(year) ?? null
+      const yearItems = this.mergeHolidays(ruleEntries, official)
       for (const item of yearItems) {
         if (item.solarDate >= fromIso && item.solarDate <= toIso) {
           collected.push(this.enrichWithLunarDate(item))
