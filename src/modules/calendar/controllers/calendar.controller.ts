@@ -681,7 +681,7 @@ export const syncGoogleIntegration: RequestHandler = async (request, response) =
   response.json({
     success: true,
     data,
-    message: 'Đã đưa yêu cầu đồng bộ vào hàng đợi xử lý.',
+    message: 'Đang đồng bộ. Lịch sẽ được cập nhật trong giây lát.',
   })
 }
 
@@ -719,7 +719,7 @@ export const syncSingleGoogleCalendar: RequestHandler = async (request, response
   response.json({
     success: true,
     data,
-    message: 'Đã đưa yêu cầu đồng bộ lịch Google vào hàng đợi xử lý.',
+    message: 'Đang đồng bộ lịch Google. Lịch sẽ được cập nhật trong giây lát.',
   })
 }
 
@@ -732,7 +732,7 @@ export const retryGoogleSyncJob: RequestHandler = async (request, response) => {
   response.json({
     success: true,
     data,
-    message: 'Đã đưa tác vụ vào hàng đợi thử lại.',
+    message: 'Đang thử đồng bộ lại.',
   })
 }
 

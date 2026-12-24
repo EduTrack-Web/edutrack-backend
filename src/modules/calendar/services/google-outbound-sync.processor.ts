@@ -350,7 +350,7 @@ export class GoogleOutboundSyncProcessor {
       throw new AppError(
         502,
         'GOOGLE_CALENDAR_SYNC_FAILED',
-        'Đã lưu lựa chọn trên EduTrack nhưng chưa đẩy được lên Google. Hệ thống đã đưa vào hàng đợi thử lại.',
+        'Đã lưu trên EduTrack nhưng chưa gửi được lên Google. Hệ thống sẽ tự thử lại.',
       )
     }
 

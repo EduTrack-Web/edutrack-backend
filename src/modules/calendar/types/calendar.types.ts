@@ -221,6 +221,8 @@ export interface UpdateEventInput {
   checklist?: SubtaskItem[]
   reminders?: ReminderItem[]
   recurrence?: RecurrenceConfig
+  /** Chuyển sự kiện EduTrack sang một lịch Google đã bật EduTrack ➔ Google. */
+  googleCalendarConnectionId?: string
   mode?: RecurringUpdateMode
   targetDate?: string
   exceptionDates?: string[] | Date[]

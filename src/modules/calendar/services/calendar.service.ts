@@ -310,7 +310,7 @@ export const calendarService = {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
     }
 
-    if (existing.isGoogleReadOnly) {
+    if (existing.isGoogleReadOnly && existing.syncOrigin !== 'local') {
       throw new AppError(
         403,
         'EVENT_READ_ONLY',
@@ -371,6 +371,22 @@ export const calendarService = {
           }
         }
       }
+    }
+
+    let googleTarget: Awaited<ReturnType<typeof resolveGoogleTargetCalendar>> | null = null
+    if (data.googleCalendarConnectionId) {
+      if (!isOwner) {
+        throw new AppError(403, 'FORBIDDEN', 'Chỉ người tạo sự kiện mới chuyển được sự kiện sang lịch Google của mình.')
+      }
+      if (existing.syncOrigin === 'google' || (data.entryType ?? existing.entryType) !== 'event') {
+        throw new AppError(422, 'GOOGLE_MOVE_NOT_ALLOWED', 'Chỉ chuyển được sự kiện tạo trên EduTrack sang lịch Google.')
+      }
+      if (data.mode === 'this' || data.mode === 'following') {
+        throw new AppError(422, 'GOOGLE_MOVE_WHOLE_SERIES', 'Muốn chuyển chuỗi lặp sang lịch Google, hãy áp dụng cho tất cả sự kiện.')
+      }
+      googleTarget = await resolveGoogleTargetCalendar(userId, data.googleCalendarConnectionId)
+      data.calendarId = null
+      if ((data.visibility ?? existing.visibility) === 'public') data.visibility = 'default'
     }
 
     if (existing.entryType === 'task' || data.entryType === 'task') {
@@ -765,7 +781,7 @@ export const calendarService = {
     }
 
     let googleColorFields: Record<string, unknown> | undefined
-    if (existing.googleSource && 'color' in data) {
+    if (existing.googleSource && existing.syncOrigin !== 'local' && 'color' in data) {
       const nextColor = typeof data.color === 'string' ? data.color.trim() : ''
       const prevColor = typeof existing.color === 'string' ? existing.color.trim() : ''
       const colorChanged = nextColor.toLowerCase() !== prevColor.toLowerCase()
@@ -785,7 +801,10 @@ export const calendarService = {
       }
     }
 
-    const updated = await calendarRepository.updateEvent(rawOwnerId, eventId, data, googleColorFields)
+    const updated = await calendarRepository.updateEvent(rawOwnerId, eventId, data, {
+      ...googleColorFields,
+      ...googleTarget?.eventFields,
+    })
     if (!updated) {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
     }
@@ -864,7 +883,10 @@ export const calendarService = {
       sendInviteEmails: data.sendInviteEmails,
     })
 
-    if (result.entryType === 'event') {
+    if (googleTarget) {
+      await googleCalendarSyncService.enqueueNewGoogleEventPush({ userId, eventId: result.id, ...googleTarget.push })
+      wakeUpGoogleSyncWorker()
+    } else if (result.entryType === 'event') {
       void googleCalendarSyncService.enqueueLocalEventPush(rawOwnerId, result.id).then(() => {
         wakeUpGoogleSyncWorker()
       })

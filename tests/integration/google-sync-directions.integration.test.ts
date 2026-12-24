@@ -78,4 +78,24 @@ describe('Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)', { skip
     await toggle(userId, integrationId, true)
     assert.deepEqual((await jobs(userId)).map((job) => String(job.eventId)), [edited.id])
   })
+
+  it('sửa sự kiện EduTrack: chuyển được sang lịch Google ghi được, xếp hàng đẩy lên', async () => {
+    const { userId, calendarId } = await setup(true)
+    const created = await newEvent(userId)
+    const moved = await calendarService.updateEvent(userId, created.id, { googleCalendarConnectionId: calendarId })
+    assert.equal(moved.syncOrigin, 'google')
+    assert.equal(moved.googleSource?.calendarConnectionId, calendarId)
+    assert.deepEqual((await jobs(userId)).map((job) => job.jobType), ['event_push'])
+    await assert.rejects(() => calendarService.updateEvent(userId, created.id, { googleCalendarConnectionId: calendarId }), { code: 'GOOGLE_MOVE_NOT_ALLOWED' })
+  })
+
+  it('sự kiện EduTrack còn sót dữ liệu Google từ lần đẩy cũ vẫn đổi lịch được', async () => {
+    const { userId } = await setup(true)
+    const created = await newEvent(userId)
+    await EventModel.collection.updateOne({ _id: new Types.ObjectId(created.id) }, { $set: { 'googleSource.calendarColor': '#000000', isGoogleReadOnly: true } })
+    const updated = await calendarService.updateEvent(userId, created.id, { title: 'Họp đã đổi' })
+    assert.equal(updated.googleSource, undefined)
+    assert.equal(updated.isGoogleReadOnly, false)
+    assert.equal(updated.syncOrigin, 'local')
+  })
 })

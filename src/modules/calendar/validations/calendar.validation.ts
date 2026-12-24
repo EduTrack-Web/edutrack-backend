@@ -447,6 +447,10 @@ export const validateUpdateEvent = (input: unknown): UpdateEventInput => {
   const data = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const result: UpdateEventInput = {}
 
+  if (typeof data.googleCalendarConnectionId === 'string' && /^[a-f\d]{24}$/i.test(data.googleCalendarConnectionId)) {
+    result.googleCalendarConnectionId = data.googleCalendarConnectionId
+  }
+
   if ('sendInviteEmails' in data) {
     result.sendInviteEmails = data.sendInviteEmails === true
   }

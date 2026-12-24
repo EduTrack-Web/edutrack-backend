@@ -159,6 +159,7 @@ export class VietnameseHolidaysService {
     const entries: InternalHolidayEntry[] = []
 
     const yearFixedSolarPublic: FixedHolidayRule[] = [...FIXED_SOLAR_PUBLIC_HOLIDAYS]
+    // 27/7 là ngày nghỉ lễ theo Luật số 52/2026/QH16 (hiệu lực 01/03/2027).
     if (year >= 2027) {
       yearFixedSolarPublic.push({
         key: 'war_invalids_public',
