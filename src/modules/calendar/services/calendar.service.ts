@@ -845,7 +845,7 @@ export const calendarService = {
     }
 
     const activeMappings = (await googleCalendarRepository.findMappingsByEventId(rawOwnerId, eventId))
-      .filter((m) => m.status !== 'suppressed_local_delete')
+      .filter((m) => m.status !== 'suppressed_local_delete' && m.status !== 'pending_delete')
     if (activeMappings.length > 0) {
       if (!googleDeleteScope) {
         throw new AppError(
