@@ -54,7 +54,7 @@ export const chatReportsRepository = {
         },
         $inc: { reportCount: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).select('reportCount')
 
     return updated?.reportCount ?? 1

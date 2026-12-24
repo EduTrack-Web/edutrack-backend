@@ -412,7 +412,12 @@ export const googleCalendarOAuthService = {
           parsedState.integrationId,
           calendars,
         )
-      } catch {
+      } catch (error: unknown) {
+        // Kết nối lại vẫn thành công; chỉ ghi thông điệp lỗi, không ghi token hay email.
+        console.warn(
+          '[GoogleCalendarOAuth] Could not refresh the calendar list after reconnect:',
+          error instanceof Error ? error.message : 'Unknown error',
+        )
       }
 
       return { integrationId: parsedState.integrationId, isNewConnection: false }

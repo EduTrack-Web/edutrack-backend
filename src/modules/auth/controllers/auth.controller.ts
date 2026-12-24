@@ -174,12 +174,7 @@ const googleProviderErrorFrom = (value: unknown): string | undefined => {
 }
 
 export const startGoogleLogin: RequestHandler = (request, response) => {
-  let google: ReturnType<typeof requireGoogleConfig>
-  try {
-    google = requireGoogleConfig()
-  } catch (error: unknown) {
-    throw error
-  }
+  const google = requireGoogleConfig()
 
   const nonce = randomBytes(32).toString('base64url')
   const codeVerifier = randomBytes(64).toString('base64url')

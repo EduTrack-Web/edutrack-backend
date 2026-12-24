@@ -33,6 +33,7 @@
     "admin:seed-demo": "tsx src/jobs/seed-admin-demo.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json",
+    "lint": "eslint src",
     "build": "tsc && tsc-alias",
     "start": "node dist/server.js",
     "worker": "tsx src/worker.ts",
@@ -61,6 +62,7 @@
     "socket.io": "^4.8.4"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.66.1",
     "@types/bcrypt": "^6.0.0",
     "@types/cookie-parser": "^1.4.10",
@@ -70,9 +72,11 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^26.5.1",
     "c8": "^12.0.0",
+    "eslint": "^10.17.0",
     "tsc-alias": "^1.9.10",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0"
   },
   "allowScripts": {
     "bcrypt@6.0.0": true,

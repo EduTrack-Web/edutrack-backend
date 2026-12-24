@@ -176,7 +176,7 @@ export const adminService = {
       )
     }
 
-    let updated: AdminUserListItem | null = null
+    let updated: AdminUserListItem | null
     if (target.role === 'admin' && nextRole === 'user') {
       updated = await withRoleDemotionLock(async () => {
         const activeAdminsCount = await adminRepository.countActiveAdmins()
