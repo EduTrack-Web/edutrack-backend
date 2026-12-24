@@ -30,6 +30,16 @@ test.describe('Lịch Google trong EduTrack', () => {
     await page.getByTitle('Lịch của tôi').last().scrollIntoViewIfNeeded()
     await page.screenshot({ path: 'reports/playwright/google-sidebar.png' })
 
+    // Hộp chọn lịch: tài khoản hiện tên và Gmail, lịch chính chưa đổi tên là "Lịch của tôi".
+    await page.getByRole('button', { name: `Tùy chọn tài khoản ${email}` }).click()
+    await page.getByRole('button', { name: /^Chỉnh sửa lịch/ }).click()
+    const picker = page.getByRole('dialog')
+    await expect(picker.getByText('Minh Google')).toBeVisible()
+    await expect(picker.getByText(email, { exact: true })).toBeVisible()
+    await expect(picker.getByText('Lịch của tôi', { exact: true })).toBeVisible()
+    await page.screenshot({ path: 'reports/playwright/google-select.png' })
+    await picker.getByRole('button', { name: 'Hủy' }).click()
+
     await page.getByRole('button', { name: 'Tạo mới sự kiện' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder(/tiêu đề/i).first().fill('Họp trên Google')
