@@ -27,6 +27,7 @@ test.describe('Lịch Google trong EduTrack', () => {
     await expect(page.getByText('Minh Google').first()).toBeVisible()
     await expect(page.getByText(email).first()).toBeVisible()
     await expect(page.getByTitle('Lịch của tôi').first()).toBeVisible()
+    await expect(page.getByTitle('Đồng bộ hai chiều giữa EduTrack và Google')).toHaveText('ET ⇄ GG')
     await page.getByTitle('Lịch của tôi').last().scrollIntoViewIfNeeded()
     await page.screenshot({ path: 'reports/playwright/google-sidebar.png' })
 
@@ -43,14 +44,24 @@ test.describe('Lịch Google trong EduTrack', () => {
     await page.getByRole('button', { name: 'Tạo mới sự kiện' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByPlaceholder(/tiêu đề/i).first().fill('Họp trên Google')
-    await dialog.getByRole('button', { name: 'Lịch của tôi', exact: true }).click()
+    await dialog.getByRole('button', { name: 'EduTrack Lịch của tôi', exact: true }).click()
     await dialog.getByRole('option', { name: /Lịch của tôi.*Minh Google/ }).click()
+    // Màu sự kiện đi theo màu của lịch Google vừa chọn.
+    await expect(dialog.getByTitle('Tùy chỉnh màu sắc thẻ sự kiện').locator('span').first()).toHaveCSS('background-color', 'rgb(11, 128, 67)')
     await page.screenshot({ path: 'reports/playwright/google-create.png' })
     await dialog.getByRole('button', { name: /^(Lưu|Tạo)$/ }).click()
     await expect.poll(async () => (await findDocs('Event', { title: 'Họp trên Google' })).length).toBe(1)
     const event = await findOne<{ syncOrigin: string; googleSource: { calendarConnectionId: string } }>('Event', { title: 'Họp trên Google' })
     expect(event.syncOrigin).toBe('google')
     expect(event.googleSource.calendarConnectionId).toBe(calendarId)
+
+    // Sửa sự kiện Google: vẫn thấy lịch của tài khoản nhưng không chọn lịch khác được.
+    await page.goto('/calendar/list')
+    await page.getByRole('button', { name: /^(Sửa|Chỉnh sửa)/ }).first().click()
+    await expect(page.getByRole('dialog').getByText('Lịch của tôi · Minh Google')).toBeVisible()
+    await expect(page.getByRole('dialog').getByRole('button', { name: /Lịch của tôi/ })).toHaveCount(0)
+    await page.getByRole('dialog').getByText('Lịch của tôi · Minh Google').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: 'reports/playwright/google-edit.png' })
   })
 
   test('tắt EduTrack ➔ Google: hộp thoại xóa báo chỉ xóa trên EduTrack', async ({ member: { page, seeded } }) => {
