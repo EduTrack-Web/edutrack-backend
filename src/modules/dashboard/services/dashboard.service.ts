@@ -285,18 +285,14 @@ const resolveCategoryInfo = (
   userId: string,
 ): { id: string; name: string | null; color: string } => {
   if (ev.googleSource) {
-    let rawName = ev.googleSource.calendarName?.trim() || ''
-    if (!rawName || rawName.includes('@')) {
-      rawName =
-        ev.googleSource.organizer?.displayName?.trim() ||
-        ev.googleSource.creator?.displayName?.trim() ||
-        rawName ||
-        'Google'
-    }
-    const formattedName = /^(lịch|calendar)\b/i.test(rawName) ? rawName : `Lịch ${rawName}`
+    const { calendarName, accountEmail, calendarConnectionId } = ev.googleSource
+    const rawName = calendarName?.trim() || ''
+    // Lịch chính của Gmail có tên trùng địa chỉ; các lịch khác giữ đúng tên đã lưu trên Google.
+    const name =
+      !rawName || rawName.toLowerCase() === accountEmail?.toLowerCase() ? `Lịch của tôi (${accountEmail})` : rawName
     return {
-      id: `google:${formattedName.toLowerCase()}`,
-      name: formattedName,
+      id: `google:${calendarConnectionId ?? name.toLowerCase()}`,
+      name,
       color: ev.googleSource.calendarColor || ev.googleSource.eventColor || ev.color || '#052659',
     }
   }

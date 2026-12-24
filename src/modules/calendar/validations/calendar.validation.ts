@@ -423,6 +423,9 @@ export const validateCreateEvent = (input: unknown): CreateEventInput => {
     deadline: rawDeadline,
     isAllDay: Boolean(data.isAllDay),
     calendarId,
+    ...(typeof data.googleCalendarConnectionId === 'string' && /^[a-f\d]{24}$/i.test(data.googleCalendarConnectionId)
+      ? { googleCalendarConnectionId: data.googleCalendarConnectionId }
+      : {}),
     description: rawDescription,
     location: rawLocation,
     onlineMeetingUrl: rawMeetingUrl,

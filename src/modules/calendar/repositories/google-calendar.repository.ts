@@ -210,6 +210,9 @@ export const googleCalendarRepository = {
   deleteCalendarsByIntegrationId: (userId: string, integrationId: string) =>
     GoogleCalendarModel.deleteMany({ userId, integrationId }),
 
+  findMappingsByIntegrationId: (userId: string, integrationId: string) =>
+    GoogleEventMappingModel.find({ userId, integrationId }).lean(),
+
   findMappingByGoogleId: (calendarConnectionId: string, googleEventId: string) =>
     GoogleEventMappingModel.findOne({ calendarConnectionId, googleEventId }).lean(),
 

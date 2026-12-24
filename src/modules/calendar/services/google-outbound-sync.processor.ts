@@ -10,8 +10,10 @@ import {
 } from '@/modules/calendar/services/google-calendar.adapter.js'
 import {
   localEventToGooglePayload,
+  computeThreeWaySyncDiff,
   toNormalizedSyncSnapshot,
 } from '@/modules/calendar/services/google-calendar-mapper.js'
+
 import {
   isReadOnlyForbiddenError,
   snapshotToDbRecord,
@@ -38,6 +40,46 @@ export class GoogleOutboundSyncProcessor {
         '[GoogleCalendarSync] enqueueLocalEventPush error:',
         error instanceof Error ? error.message : 'Unknown error',
       )
+    }
+  }
+
+  /** Sự kiện mới được tạo thẳng vào một lịch Google đã bật EduTrack ➔ Google. */
+  public async enqueueNewGoogleEventPush(params: {
+    userId: string
+    integrationId: string
+    calendarConnectionId: string
+    googleCalendarId: string
+    accessRole: GoogleCalendarAccessRole
+    eventId: string
+  }): Promise<void> {
+    await this.ensureMappingAndEnqueuePush({ ...params, canEdit: true })
+  }
+
+  /**
+   * Bật lại EduTrack ➔ Google: đẩy bù các sự kiện Google đã được sửa trên EduTrack trong lúc tắt.
+   * Việc xóa trong lúc tắt không được phát lại, vì người dùng đã được báo là chỉ xóa trên EduTrack.
+   */
+  public async enqueuePendingLocalEdits(userId: string, integrationId: string): Promise<void> {
+    const mappings = await googleCalendarRepository.findMappingsByIntegrationId(userId, integrationId)
+    for (const mapping of mappings) {
+      if (!mapping.canEdit || (mapping.status !== 'synced' && mapping.status !== 'pending_push')) continue
+      const event = await googleCalendarRepository.findEventById(userId, String(mapping.eduTrackEventId))
+      if (!event || event.syncOrigin !== 'google') continue
+
+      if (mapping.status === 'synced') {
+        if (!mapping.baseSnapshot) continue
+        const base = toNormalizedSyncSnapshot(mapping.baseSnapshot)
+        if (!computeThreeWaySyncDiff(base, toNormalizedSyncSnapshot(event), base).needsPushToRemote) continue
+        await googleCalendarRepository.updateMappingById(mapping._id, { status: 'pending_push' })
+      }
+      await googleCalendarRepository.enqueueJob({
+        userId,
+        integrationId,
+        calendarConnectionId: String(mapping.calendarConnectionId),
+        mappingId: String(mapping._id),
+        eventId: String(mapping.eduTrackEventId),
+        jobType: 'event_push',
+      })
     }
   }
 
@@ -246,6 +288,25 @@ export class GoogleOutboundSyncProcessor {
     if (!event || !calendar) return
 
     const integrationId = String(conflict.integrationId)
+    const integration = await googleCalendarRepository.findIntegrationById(userId, integrationId)
+    if (!integration?.syncToGoogleEnabled) {
+      // Đã tắt EduTrack ➔ Google: giữ lựa chọn trên EduTrack, lấy bản Google làm mốc để còn đẩy bù khi bật lại.
+      await googleCalendarRepository.updateMappingById(conflict.mappingId, {
+        status: 'synced',
+        lastSyncedAt: new Date(),
+        ...(conflict.googleVersion
+          ? {
+              etag: conflict.googleVersion.etag ?? '',
+              baseSnapshot: snapshotToDbRecord(toNormalizedSyncSnapshot(conflict.googleVersion)),
+            }
+          : {}),
+      })
+      await googleCalendarRepository.updateConflictById(conflictId, {
+        status: 'resolved_merged',
+        resolvedAt: new Date(),
+      })
+      return
+    }
     const payload = localEventToGooglePayload({
       title: event.title,
       description: event.description,

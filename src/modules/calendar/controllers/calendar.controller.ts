@@ -636,6 +636,7 @@ export const updateGoogleIntegrationSettings: RequestHandler = async (request, r
     paramString(request.params.integrationId),
     request.body,
   )
+  wakeUpGoogleSyncWorker()
   response.json({
     success: true,
     data,

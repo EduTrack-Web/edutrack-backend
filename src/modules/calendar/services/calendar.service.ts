@@ -37,6 +37,53 @@ import { calendarCategoryService } from './calendar-category.service.js'
 import { calendarIcsService } from './calendar-ics.service.js'
 import { calendarShareService } from './calendar-share.service.js'
 
+/** Còn ít nhất một tài khoản trong các ánh xạ đang bật EduTrack ➔ Google hay không. */
+const hasGoogleWriteBack = async (userId: string, mappings: Array<{ integrationId: unknown }>): Promise<boolean> => {
+  for (const mapping of mappings) {
+    const integration = await googleCalendarRepository.findIntegrationById(userId, String(mapping.integrationId))
+    if (integration?.syncToGoogleEnabled) return true
+  }
+  return false
+}
+
+/** Lịch Google được chọn khi tạo sự kiện phải đang đồng bộ, ghi được và thuộc tài khoản bật EduTrack ➔ Google. */
+const resolveGoogleTargetCalendar = async (userId: string, calendarConnectionId: string) => {
+  const calendar = await googleCalendarRepository.findCalendarById(userId, calendarConnectionId)
+  const integration = calendar
+    ? await googleCalendarRepository.findIntegrationById(userId, String(calendar.integrationId))
+    : null
+  const accessRole = calendar?.accessRole
+  if (
+    !calendar?.isSelected ||
+    !integration?.syncToGoogleEnabled ||
+    integration.status !== 'connected' ||
+    (accessRole !== 'owner' && accessRole !== 'writer')
+  ) {
+    throw new AppError(
+      422,
+      'GOOGLE_CALENDAR_NOT_WRITABLE',
+      'Không thể thêm sự kiện vào lịch Google này. Hãy kiểm tra quyền ghi và tùy chọn EduTrack ➔ Google.',
+    )
+  }
+  const integrationId = String(integration._id)
+  return {
+    eventFields: {
+      syncOrigin: 'google' as const,
+      googleCalendarId: calendar.googleCalendarId,
+      googleAccountSub: integration.googleSub,
+      googleSource: {
+        integrationId,
+        calendarConnectionId,
+        accountEmail: integration.googleEmail,
+        calendarName: calendar.summary,
+        calendarColor: calendar.backgroundColor || '#2563EB',
+        accessRole,
+      },
+    },
+    push: { integrationId, calendarConnectionId, googleCalendarId: calendar.googleCalendarId, accessRole },
+  }
+}
+
 export const calendarService = {
   ...calendarCategoryService,
   ...calendarIcsService,
@@ -180,7 +227,17 @@ export const calendarService = {
       data.color = (data.priority && priorityColorMap[data.priority]) || '#3B82F6'
     }
 
-    const created = await calendarRepository.createEvent(userId, data)
+    const googleTarget =
+      data.entryType === 'event' && data.googleCalendarConnectionId
+        ? await resolveGoogleTargetCalendar(userId, data.googleCalendarConnectionId)
+        : null
+
+    const created = await calendarRepository.createEvent(userId, googleTarget ? { ...data, calendarId: null } : data)
+    if (googleTarget) {
+      await googleCalendarRepository.updateSyncedEvent(userId, created._id, googleTarget.eventFields)
+      await googleCalendarSyncService.enqueueNewGoogleEventPush({ userId, eventId: String(created._id), ...googleTarget.push })
+      wakeUpGoogleSyncWorker()
+    }
     const populated = await calendarRepository.findEventById(userId, String(created._id))
     const result = mapEventResponse((populated ?? created) as unknown as RawEventDoc)
 
@@ -229,7 +286,8 @@ export const calendarService = {
       }
     }
 
-    if (result.entryType === 'event') {
+    // Sự kiện tạo vào lịch Google đã được xếp hàng ở trên.
+    if (result.entryType === 'event' && !googleTarget) {
       void googleCalendarSyncService.enqueueLocalEventPush(userId, result.id).then(() => {
         wakeUpGoogleSyncWorker()
       })
@@ -861,6 +919,10 @@ export const calendarService = {
           'Sự kiện chỉ đọc từ Google Calendar không thể xóa trên Google.',
         )
       }
+    }
+
+    if (googleDeleteScope === 'both' && !(await hasGoogleWriteBack(rawOwnerId, activeMappings))) {
+      googleDeleteScope = 'local_only'
     }
 
     if (existing.recurrence && existing.recurrence.frequency !== 'none' && mode && mode !== 'all' && targetDateStr) {
