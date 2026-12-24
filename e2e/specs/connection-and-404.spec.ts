@@ -29,8 +29,13 @@ test('khung trò chuyện nhóm và trực tiếp báo mất kết nối rồi t
     await page.goto(path)
     await expect(page.getByRole('textbox').last()).toBeVisible()
     await expect(banner).toHaveCount(0)
-    await page.context().setOffline(true)
-    await expect(banner).toBeVisible()
+    // Ngắt mạng lúc socket còn đang bắt tay thì chưa có sự kiện mất kết nối, nên nối lại rồi ngắt lần nữa.
+    await expect(async () => {
+      await page.context().setOffline(false)
+      await page.waitForTimeout(1_000)
+      await page.context().setOffline(true)
+      await expect(banner).toBeVisible({ timeout: 3_000 })
+    }).toPass({ timeout: 30_000 })
     await page.context().setOffline(false)
     await expect(banner).toHaveCount(0)
   }
