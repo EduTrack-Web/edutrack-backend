@@ -300,22 +300,17 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
 
   // Enqueue local push routes by syncOrigin and delete handles pending placeholder, local_only, and both.
   const enqueuedJobs: Array<Record<string, unknown>> = []
+  let syncOrigin = 'local'
   t.mock.method(googleCalendarRepository, 'findEventById', async () =>
     ({
       _id: eventId,
       entryType: 'event',
-      syncOrigin: 'local',
+      syncOrigin,
       title: 'Họp tuần',
       startDate: new Date('2026-12-23T02:00:00.000Z'),
       endDate: new Date('2026-12-23T03:00:00.000Z'),
       updatedAt: new Date('2026-12-23T01:00:00.000Z'),
     }) as unknown as EventDoc,
-  )
-  t.mock.method(googleCalendarRepository, 'findPushTargetIntegrations', async () =>
-    [{ _id: integrationId }] as unknown as IntegrationDoc[],
-  )
-  t.mock.method(googleCalendarRepository, 'findPrimaryCalendarForIntegration', async () =>
-    ({ _id: calConnId, googleCalendarId: 'primary', accessRole: 'owner' }) as unknown as CalendarConnDoc,
   )
   t.mock.method(googleCalendarRepository, 'findMappingByEventAndCalendar', async () => null)
   t.mock.method(googleCalendarRepository, 'createMapping', async () =>
@@ -326,9 +321,9 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
     return {} as never
   })
 
+  // Sự kiện tạo trên EduTrack không được đẩy lên Google.
   await processor.enqueueLocalEventPush(userId, eventId.toString())
-  assert.equal(enqueuedJobs.length, 1)
-  assert.equal(enqueuedJobs[0]?.jobType, 'event_push')
+  assert.equal(enqueuedJobs.length, 0)
 
   let deletedMappingIds = 0
   let suppressedMapping = false
@@ -351,6 +346,12 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
   await processor.enqueueLocalEventDelete(userId, eventId.toString(), 'local_only')
   assert.equal(deletedMappingIds, 1)
   assert.equal(suppressedMapping, true)
+
+  // Sự kiện lấy từ Google được ghi ngược lên đúng lịch Google của nó.
+  syncOrigin = 'google'
+  await processor.enqueueLocalEventPush(userId, eventId.toString())
+  assert.equal(enqueuedJobs.length, 2)
+  assert.ok(enqueuedJobs.every((job) => job.jobType === 'event_push'))
 
   // executeEventPushJob recreates remotely deleted event (404 -> insert) and demotes 403 forbidden.
   let updatedEventSyncFields: Record<string, unknown> | undefined

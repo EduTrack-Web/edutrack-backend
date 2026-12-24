@@ -64,14 +64,6 @@ export const googleCalendarRepository = {
     return query.lean()
   },
 
-  findPushTargetIntegrations: (userId: string) =>
-    GoogleCalendarIntegrationModel.find({
-      userId,
-      status: 'connected',
-      syncToGoogleEnabled: true,
-    })
-      .sort({ isPrimarySyncAccount: -1, createdAt: 1 })
-      .lean(),
 
   createOrUpdateIntegrationBySub: (
     userId: string,
@@ -181,8 +173,6 @@ export const googleCalendarRepository = {
     return GoogleCalendarModel.findOne({ _id: calendarConnectionId, userId }).lean()
   },
 
-  findPrimaryCalendarForIntegration: (userId: string, integrationId: string) =>
-    GoogleCalendarModel.findOne({ userId, integrationId, isPrimary: true }).lean(),
 
   findDueActiveCalendarsForIncrementalSync: (now: Date) =>
     GoogleCalendarModel.find({

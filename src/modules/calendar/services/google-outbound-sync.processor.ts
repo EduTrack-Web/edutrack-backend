@@ -29,14 +29,10 @@ export class GoogleOutboundSyncProcessor {
   public async enqueueLocalEventPush(userId: string, eventId: string): Promise<void> {
     try {
       const event = await googleCalendarRepository.findEventById(userId, eventId)
-      if (!event || event.entryType !== 'event') return
+      // Chỉ sự kiện lấy từ Google Lịch mới được ghi ngược lên Google; sự kiện tạo trên EduTrack ở lại EduTrack.
+      if (!event || event.entryType !== 'event' || event.syncOrigin !== 'google') return
 
-      if (event.syncOrigin === 'google') {
-        await this.enqueueGoogleOriginEventPush(userId, eventId)
-        return
-      }
-
-      await this.enqueueLocalOriginEventPush(userId, eventId)
+      await this.enqueueGoogleOriginEventPush(userId, eventId)
     } catch (error: unknown) {
       console.error(
         '[GoogleCalendarSync] enqueueLocalEventPush error:',
@@ -124,7 +120,7 @@ export class GoogleOutboundSyncProcessor {
       googleCalendarRepository.findEventById(userId, String(mapping.eduTrackEventId)),
     ])
     if (!integration || integration.status !== 'connected' || !calendar || !event) return
-    if (!integration.syncToGoogleEnabled) return
+    if (!integration.syncToGoogleEnabled || event.syncOrigin !== 'google') return
 
     const isUntouchedInheritedGoogleColor = this.isInheritedGoogleCalendarColor(
       event,
@@ -373,28 +369,6 @@ export class GoogleOutboundSyncProcessor {
         mappingId: String(mapping._id),
         eventId,
         jobType: 'event_push',
-      })
-    }
-  }
-
-  private async enqueueLocalOriginEventPush(userId: string, eventId: string): Promise<void> {
-    const pushTargets = await googleCalendarRepository.findPushTargetIntegrations(userId)
-    for (const integration of pushTargets) {
-      const integrationId = String(integration._id)
-      const primaryCal = await googleCalendarRepository.findPrimaryCalendarForIntegration(
-        userId,
-        integrationId,
-      )
-      if (!primaryCal) continue
-
-      await this.ensureMappingAndEnqueuePush({
-        userId,
-        integrationId,
-        calendarConnectionId: String(primaryCal._id),
-        googleCalendarId: primaryCal.googleCalendarId,
-        accessRole: primaryCal.accessRole as GoogleCalendarAccessRole,
-        canEdit: primaryCal.accessRole === 'writer' || primaryCal.accessRole === 'owner',
-        eventId,
       })
     }
   }

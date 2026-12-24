@@ -441,7 +441,7 @@ export const googleCalendarOAuthService = {
       },
       {
         isPrimarySyncAccount: isFirstAccount,
-        ...(hasCalendarEventsScope ? { syncToGoogleEnabled: isFirstAccount } : {}),
+        ...(hasCalendarEventsScope ? { syncToGoogleEnabled: true } : {}),
         syncFromGoogleEnabled: true,
       },
     )
