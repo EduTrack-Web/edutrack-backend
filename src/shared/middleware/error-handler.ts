@@ -16,7 +16,7 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
 
   if (error instanceof MulterError) {
     const message = error.code === 'LIMIT_FILE_SIZE'
-      ? 'Ảnh tải lên tối đa 5MB. Vui lòng chọn ảnh có dung lượng nhỏ hơn.'
+      ? 'Tệp tải lên vượt quá dung lượng cho phép. Vui lòng chọn tệp nhỏ hơn.'
       : 'Tệp tải lên không hợp lệ.'
     response.status(400).json({
       success: false,
