@@ -26,11 +26,12 @@ describe('Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)', { skip
   }
   const newEvent = (userId: string) =>
     calendarService.createEvent(userId, { title: 'Họp', entryType: 'event', startDate: '2027-01-05T02:00:00.000Z', endDate: '2027-01-05T03:00:00.000Z' })
+  // Ghi thẳng vào DB: createEvent có tác vụ đẩy chạy nền, dễ tạo job thừa sau khi đổi nguồn.
   const googleEvent = async (userId: string, integrationId: string, calendarId: string) => {
-    const created = await newEvent(userId)
-    await EventModel.updateOne({ _id: created.id }, { syncOrigin: 'google', calendarId: null, googleSource: { integrationId, calendarConnectionId: calendarId, accountEmail: 'a@gmail.com', calendarName: 'a@gmail.com', calendarColor: '#2563EB', accessRole: 'owner' } })
-    await GoogleEventMappingModel.create({ userId, integrationId, calendarConnectionId: calendarId, eduTrackEventId: created.id, googleCalendarId: 'a@gmail.com', googleEventId: `g-${created.id}`, accessRole: 'owner', canEdit: true, status: 'synced', idempotencyKey: `test-${created.id}` })
-    return { id: created.id }
+    const created = await EventModel.create({ userId, title: 'Họp', entryType: 'event', startDate: new Date('2027-01-05T02:00:00.000Z'), endDate: new Date('2027-01-05T03:00:00.000Z'), syncOrigin: 'google', calendarId: null, googleSource: { integrationId, calendarConnectionId: calendarId, accountEmail: 'a@gmail.com', calendarName: 'a@gmail.com', calendarColor: '#2563EB', accessRole: 'owner' } })
+    const id = String(created._id)
+    await GoogleEventMappingModel.create({ userId, integrationId, calendarConnectionId: calendarId, eduTrackEventId: id, googleCalendarId: 'a@gmail.com', googleEventId: `g-${id}`, accessRole: 'owner', canEdit: true, status: 'synced', idempotencyKey: `test-${id}` })
+    return { id }
   }
   const jobs = (userId: string) => GoogleSyncJobModel.find({ userId }).lean()
   const toggle = (userId: string, integrationId: string, syncToGoogleEnabled: boolean) =>

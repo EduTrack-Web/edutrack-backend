@@ -3,6 +3,11 @@ import { MulterError } from 'multer'
 
 import { AppError } from '@/shared/errors/app-error.js'
 
+const BODY_PARSER_ERRORS: Record<string, { status: number; code: string; message: string }> = {
+  'entity.too.large': { status: 413, code: 'PAYLOAD_TOO_LARGE', message: 'Dữ liệu gửi lên vượt quá dung lượng cho phép.' },
+  'entity.parse.failed': { status: 400, code: 'INVALID_JSON', message: 'Dữ liệu gửi lên không đúng định dạng.' },
+}
+
 export const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
   if (error instanceof AppError) {
     response.status(error.statusCode).json({
@@ -11,6 +16,12 @@ export const errorHandler: ErrorRequestHandler = (error, _request, response, _ne
       message: error.message,
       ...(error.fieldErrors ? { fieldErrors: error.fieldErrors } : {}),
     })
+    return
+  }
+
+  const bodyError = BODY_PARSER_ERRORS[(error as { type?: string } | null)?.type ?? '']
+  if (bodyError) {
+    response.status(bodyError.status).json({ success: false, code: bodyError.code, message: bodyError.message })
     return
   }
 

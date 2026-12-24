@@ -88,8 +88,9 @@ const validateNode = (
       }
     }
     case 'hardBreak':
-      if (!hasOnlyKeys(value, ['type'])) throw contentError()
-      return { type: 'hardBreak' }
+      // Shift+Enter trong chữ đậm, nghiêng, có màu: editor gắn mark cho cả ngắt dòng.
+      if (!hasOnlyKeys(value, ['type', 'marks'])) throw contentError()
+      return { type: 'hardBreak', ...(value.marks === undefined ? {} : { marks: validateMarks(value.marks) }) }
     case 'paragraph':
       if (!hasOnlyKeys(value, ['type', 'content'])) throw contentError()
       return {
@@ -119,7 +120,7 @@ const validateNode = (
       if (!hasOnlyKeys(value.attrs, ['start', 'type'])) throw contentError()
       const start = value.attrs.start
       const listType = value.attrs.type
-      if (!Number.isInteger(start) || Number(start) < 1 || listType !== null) throw contentError()
+      if (!Number.isSafeInteger(start) || Number(start) < 0 || listType !== null) throw contentError()
       return {
         type: 'orderedList',
         attrs: { start, type: null },
@@ -156,7 +157,7 @@ export const validateNoteContent = (value: unknown): NoteContentNode => {
   } catch {
     throw contentError()
   }
-  if (Buffer.byteLength(serialized, 'utf8') > NOTE_CONTENT_MAX_BYTES) throw contentError()
+  if (serialized === undefined || Buffer.byteLength(serialized, 'utf8') > NOTE_CONTENT_MAX_BYTES) throw contentError()
   if (!isRecord(value) || value.type !== 'doc' || !hasOnlyKeys(value, ['type', 'content'])) throw contentError()
   const counter = { count: 1 }
   return {

@@ -12,6 +12,8 @@ import {
   type RawEventDoc,
 } from './calendar.helpers.js'
 
+const MAX_ICS_BYTES = 1_048_576
+
 export const calendarIcsService = {
   exportCategoryIcs: async (userId: string, categoryId: string): Promise<{ icsContent: string; filename: string }> => {
     const user = await UserModel.findById(userId).select('email').lean()
@@ -69,6 +71,10 @@ export const calendarIcsService = {
 
     if (!rawIcsContent || typeof rawIcsContent !== 'string') {
       throw new AppError(400, 'INVALID_ICS_CONTENT', 'Nội dung file .ics không hợp lệ hoặc rỗng')
+    }
+
+    if (Buffer.byteLength(rawIcsContent, 'utf8') > MAX_ICS_BYTES) {
+      throw new AppError(413, 'ICS_TOO_LARGE', 'Tệp .ics không được vượt quá 1 MB.')
     }
 
     const unfolded = rawIcsContent.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '')

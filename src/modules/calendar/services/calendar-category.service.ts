@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { AppError } from '../../../shared/errors/app-error.js'
 import { CalendarCategoryModel } from '../models/calendar-category.model.js'
+import { EventModel } from '../models/event.model.js'
 import { calendarRepository, TASK_DEFAULT_CATEGORY_NAME } from '../repositories/calendar.repository.js'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
+import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
 import type { CalendarCategoryResponse, RecurrenceConfig } from '../types/calendar.types.js'
 import { validateCreateCategory, validateUpdateCategory } from '../validations/calendar.validation.js'
 import {
@@ -201,7 +203,9 @@ export const calendarCategoryService = {
       throw new AppError(400, 'CANNOT_DELETE_TASK_CATEGORY', 'Không thể xóa lịch mặc định dành cho Nhiệm vụ & Deadline')
     }
 
+    const removedEventIds = (await EventModel.distinct('_id', { calendarId: categoryId })).map(String)
     await calendarRepository.deleteCategory(userId, categoryId)
+    await noteEventLinksRepository.deleteByEvents(removedEventIds)
 
     const members = existing.sharedWith ?? existing.settings?.sharedWith ?? []
     const ownerName = user?.fullName || 'Chủ sở hữu lịch'
