@@ -6,8 +6,10 @@ import { AppError } from '@/shared/errors/app-error.js'
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { calendarService } from '@/modules/calendar/services/calendar.service.js'
 import { aiCalendarParserService } from '@/modules/calendar/services/ai-calendar-parser.service.js'
-import { googleCalendarOAuthService } from '@/modules/calendar/services/google-calendar-oauth.service.js'
+import { googleCalendarOAuthService, decodeCalendarOAuthState, resolveGoogleCalendarOAuthConfig } from '@/modules/calendar/services/google-calendar-oauth.service.js'
 import { googleCalendarSyncService } from '@/modules/calendar/services/google-calendar-sync.service.js'
+import { GoogleCalendarIntegrationModel } from '@/modules/calendar/models/google-calendar-integration.model.js'
+import { UserModel } from '@/modules/auth/models/user.model.js'
 import { googleSyncRealtimeHub } from '@/modules/calendar/services/google-sync-realtime.hub.js'
 import { lunarCalendarService } from '@/modules/calendar/services/lunar-calendar.service.js'
 import { vietnameseHolidaysService } from '@/modules/calendar/services/vietnamese-holidays.service.js'
@@ -511,16 +513,35 @@ export const startGoogleCalendarConnect: RequestHandler = (request, response) =>
   }
 }
 
-export const createGoogleCalendarAuthorization: RequestHandler = (request, response) => {
+const findLinkedGoogleSub = async (userId: string): Promise<string | undefined> =>
+  (await UserModel.findById(userId).select('googleId').lean())?.googleId || undefined
+
+/** Chỉ mời liên kết lịch khi máy chủ có OAuth, tài khoản đã liên kết Google và lịch của Gmail đó chưa được nối. */
+const isGoogleCalendarLinkOfferAvailable = async (userId: string): Promise<boolean> => {
+  if (!resolveGoogleCalendarOAuthConfig()) return false
+  const googleSub = await findLinkedGoogleSub(userId)
+  if (!googleSub) return false
+  return !(await GoogleCalendarIntegrationModel.exists({ userId, googleSub }))
+}
+
+export const getGoogleCalendarLinkOffer: RequestHandler = async (_request, response) => {
+  const available = await isGoogleCalendarLinkOfferAvailable(userIdFrom(response.locals))
+  response.json({ success: true, data: { available } })
+}
+
+export const createGoogleCalendarAuthorization: RequestHandler = async (request, response) => {
   const body = (request.body && typeof request.body === 'object' ? request.body : {}) as Record<string, unknown>
   const mode = body.mode === 'reconnect' ? 'reconnect' : 'add'
   const integrationId = typeof body.integrationId === 'string' ? body.integrationId : undefined
 
+  const expectedGoogleSub =
+    body.fromAccountLink === true ? await findLinkedGoogleSub(userIdFrom(response.locals)) : undefined
   const { authorizationUrl, nonce, codeVerifier } =
     googleCalendarOAuthService.createAuthorizationSession({
       userId: userIdFrom(response.locals),
       mode,
       integrationId,
+      expectedGoogleSub,
     })
 
   response.set('Cache-Control', 'no-store')
@@ -540,6 +561,9 @@ export const handleGoogleCalendarCallback: RequestHandler = async (request, resp
   response.clearCookie(GCAL_STATE_COOKIE, gcalCookieBase())
   response.clearCookie(GCAL_VERIFIER_COOKIE, gcalCookieBase())
 
+  const linkState = decodeCalendarOAuthState(typeof request.query.state === 'string' ? request.query.state : '')
+  const fromLink: Record<string, string> = linkState?.expectedGoogleSub ? { fromLink: '1' } : {}
+
   try {
     const { integrationId, isNewConnection } = await googleCalendarOAuthService.completeOAuthCallback({
       errorParam: typeof request.query.error === 'string' ? request.query.error : undefined,
@@ -553,6 +577,11 @@ export const handleGoogleCalendarCallback: RequestHandler = async (request, resp
       googleSyncSuccess: 'ACCOUNT_CONNECTED',
       integrationId,
       isNew: isNewConnection ? '1' : '0',
+      ...fromLink,
+      // Người dùng đổi sang Gmail khác ở màn hình Google: vẫn nối lịch, nhưng báo cho họ biết.
+      ...(linkState?.expectedGoogleSub && (await isGoogleCalendarLinkOfferAvailable(linkState.userId))
+        ? { otherAccount: '1' }
+        : {}),
     })
     response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
   } catch (error: unknown) {
@@ -591,7 +620,7 @@ const mappedSyncError =
     errorCode === 'GOOGLE_STATE_REPLAYED'
     ? errorCode
     : 'GOOGLE_CALENDAR_CONNECT_FAILED'
-const parameters = new URLSearchParams({ googleSyncError: mappedSyncError })
+const parameters = new URLSearchParams({ googleSyncError: mappedSyncError, ...fromLink })
 response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
   }
 }

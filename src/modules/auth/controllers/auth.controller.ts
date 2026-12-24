@@ -317,7 +317,8 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     ...(typeof data.picture === 'string' ? { avatarUrl: data.picture } : {}),
   }, requestContext(request))
   setAuthCookies(response, result.tokens)
-  const targetPath = result.user.profileCompleted ? '/dashboard' : '/onboarding'
+  // Tài khoản Google mới (chưa hoàn tất hồ sơ) được mời liên kết luôn Google Lịch.
+  const targetPath = result.user.profileCompleted ? '/dashboard' : '/onboarding?offerGoogleCalendar=1'
   response.redirect(`${env.frontendUrl}${targetPath}`)
 }
 

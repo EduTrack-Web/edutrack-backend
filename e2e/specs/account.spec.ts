@@ -103,3 +103,15 @@ test.describe('Phân hệ Tài khoản & xác thực', () => {
     expect(await findDocs('User', { _id: seeded.user.id })).toHaveLength(1)
   })
 })
+
+test('Tài khoản Google mới được mời liên kết Google Lịch; chọn "Để sau" thì không hỏi lại', async ({ member: { page } }) => {
+  // Máy chủ kiểm thử không có khóa OAuth Google nên chỉ giả câu trả lời "có thể mời".
+  await page.route('**/calendar/google/link-offer', (route) => route.fulfill({ json: { success: true, data: { available: true } } }))
+  await page.goto('/dashboard?offerGoogleCalendar=1')
+  const dialog = page.getByRole('dialog', { name: 'Liên kết luôn Google Lịch?' })
+  await dialog.getByRole('button', { name: 'Để sau' }).click()
+  await expect(page.getByText('Chưa liên kết Google Lịch.')).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.goto('/dashboard')
+  await expect(page.getByRole('dialog', { name: 'Liên kết luôn Google Lịch?' })).toBeHidden()
+})
