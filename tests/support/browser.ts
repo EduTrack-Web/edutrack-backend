@@ -119,12 +119,15 @@ export const startBrowserApp = async (webPort: number, apiPort: number): Promise
   const vite = join(frontendDir, 'node_modules/vite/bin/vite.js')
   const dist = join(workDir, 'dist')
   const webUrl = `http://localhost:${webPort}`
-  const build = spawn(process.execPath, [vite, 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error'], {
+  // Vite mới khóa theo dự án: các file test chạy song song phải bỏ khóa (bản cũ không có cờ này).
+  const cli = await readFile(join(frontendDir, 'node_modules/vite/dist/node/cli.js'), 'utf8')
+  const bypassLock = cli.includes('--bypass-lock') ? ['--bypass-lock'] : []
+  const build = spawn(process.execPath, [vite, 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error', ...bypassLock], {
     cwd: frontendDir, stdio: 'inherit', env: { ...process.env, NODE_ENV: 'production', VITE_API_BASE_URL: `http://localhost:${apiPort}/api/v1` },
   })
   await finished(build)
   assert.equal(build.exitCode, 0, 'Build frontend thất bại')
-  const preview = spawn(process.execPath, [vite, 'preview', '--outDir', dist, '--port', String(webPort), '--strictPort'], { cwd: frontendDir, stdio: 'ignore' })
+  const preview = spawn(process.execPath, [vite, 'preview', '--outDir', dist, '--port', String(webPort), '--strictPort', ...bypassLock], { cwd: frontendDir, stdio: 'ignore' })
   const profile = join(workDir, 'profile')
   const chrome = spawn(chromePath, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
