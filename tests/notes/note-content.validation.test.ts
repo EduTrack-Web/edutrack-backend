@@ -68,3 +68,16 @@ test('rejects nodes, marks and attributes outside the allowed editor schema', ()
     )
   }
 })
+
+test('keeps marks on line breaks and lists starting at zero, still rejects unsafe values', () => {
+  const lineBreak = (marks: unknown) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'hardBreak', marks }] }] })
+  const list = (start: number) => ({
+    type: 'doc',
+    content: [{ type: 'orderedList', attrs: { start, type: null }, content: [{ type: 'listItem', content: [{ type: 'paragraph' }] }] }],
+  })
+  assert.deepEqual(validateNoteContent(lineBreak([{ type: 'bold' }])), lineBreak([{ type: 'bold' }]))
+  assert.deepEqual(validateNoteContent(list(0)), list(0))
+  for (const invalid of [lineBreak([{ type: 'link', attrs: { href: 'javascript:alert(1)' } }]), list(-1), list(1.5)]) {
+    assert.throws(() => validateNoteContent(invalid), (error: unknown) => error instanceof AppError && error.statusCode === 422)
+  }
+})

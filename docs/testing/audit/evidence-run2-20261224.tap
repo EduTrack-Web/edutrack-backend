@@ -1,0 +1,2374 @@
+TAP version 13
+# Subtest: getProfile returns security summary flags and updateProfile updates fields, unsets blanks, and enforces cooldown
+ok 1 - getProfile returns security summary flags and updateProfile updates fields, unsets blanks, and enforces cooldown
+  ---
+  duration_ms: 13.3506
+  type: 'test'
+  ...
+# Subtest: checkUsernameAvailability validates format and checks conflicts across users
+ok 2 - checkUsernameAvailability validates format and checks conflicts across users
+  ---
+  duration_ms: 2.0286
+  type: 'test'
+  ...
+# Subtest: changePassword verifies current password, rejects reuse, allows initial set for Google-only, and logs out other devices
+ok 3 - changePassword verifies current password, rejects reuse, allows initial set for Google-only, and logs out other devices
+  ---
+  duration_ms: 1231.8207
+  type: 'test'
+  ...
+# Subtest: session management sorts current session first and prevents revoking the active session
+ok 4 - session management sorts current session first and prevents revoking the active session
+  ---
+  duration_ms: 8.2432
+  type: 'test'
+  ...
+# Subtest: 2FA send/enable/disable and Google unlink & account deletion enforce security preconditions
+ok 5 - 2FA send/enable/disable and Google unlink & account deletion enforce security preconditions
+  ---
+  duration_ms: 773.7961
+  type: 'test'
+  ...
+# Subtest: validateUsernameFormat accepts boundary lengths and rejects whitespace, accents, and invalid symbols
+ok 6 - validateUsernameFormat accepts boundary lengths and rejects whitespace, accents, and invalid symbols
+  ---
+  duration_ms: 2.6532
+  type: 'test'
+  ...
+# Subtest: validateUpdateProfile sanitizes valid inputs and rejects non-object or invalid fields simultaneously
+ok 7 - validateUpdateProfile sanitizes valid inputs and rejects non-object or invalid fields simultaneously
+  ---
+  duration_ms: 2.7166
+  type: 'test'
+  ...
+# Subtest: validateProfileSetup validates optional onboarding fields and rejects oversized values
+ok 8 - validateProfileSetup validates optional onboarding fields and rejects oversized values
+  ---
+  duration_ms: 1.1815
+  type: 'test'
+  ...
+# Subtest: validateChangePassword enforces password policy for password accounts and Google-only accounts
+ok 9 - validateChangePassword enforces password policy for password accounts and Google-only accounts
+  ---
+  duration_ms: 1.0854
+  type: 'test'
+  ...
+# Subtest: uses a stable Cloudinary path for each user avatar
+ok 10 - uses a stable Cloudinary path for each user avatar
+  ---
+  duration_ms: 2.3403
+  type: 'test'
+  ...
+# Subtest: accepts only HTTPS Google-hosted avatar URLs
+ok 11 - accepts only HTTPS Google-hosted avatar URLs
+  ---
+  duration_ms: 0.7167
+  type: 'test'
+  ...
+# Subtest: imports Google avatars only when no custom avatar has replaced them
+ok 12 - imports Google avatars only when no custom avatar has replaced them
+  ---
+  duration_ms: 0.7033
+  type: 'test'
+  ...
+# Subtest: setupProfile returns only minimal onboarding fields and omits sensitive security metadata
+ok 13 - setupProfile returns only minimal onboarding fields and omits sensitive security metadata
+  ---
+  duration_ms: 8.2933
+  type: 'test'
+  ...
+# Subtest: setupProfile enforces 14-day username cooldown once onboarding is already completed
+ok 14 - setupProfile enforces 14-day username cooldown once onboarding is already completed
+  ---
+  duration_ms: 2.1238
+  type: 'test'
+  ...
+# Subtest: setupProfile maps duplicate key race condition on username to 409 conflict
+ok 15 - setupProfile maps duplicate key race condition on username to 409 conflict
+  ---
+  duration_ms: 1.1631
+  type: 'test'
+  ...
+# Subtest: adminService enforces actor permissions, protects self/admins/last-admin, and updates lock & role cleanly
+ok 16 - adminService enforces actor permissions, protects self/admins/last-admin, and updates lock & role cleanly
+  ---
+  duration_ms: 11.243
+  type: 'test'
+  ...
+# Subtest: adminReportsService resolves reports, rolls back on downstream errors, and counts bulk outcomes
+ok 17 - adminReportsService resolves reports, rolls back on downstream errors, and counts bulk outcomes
+  ---
+  duration_ms: 6.0262
+  type: 'test'
+  ...
+# Subtest: adminStatsService.exportCsv escapes formula-injection cells and adminMaintenanceService.runCleanup aggregates counts
+ok 18 - adminStatsService.exportCsv escapes formula-injection cells and adminMaintenanceService.runCleanup aggregates counts
+  ---
+  duration_ms: 3.0132
+  type: 'test'
+  ...
+# Subtest: admin user validations sanitize queries, clamp limit 50, and enforce lock/role rules
+ok 19 - admin user validations sanitize queries, clamp limit 50, and enforce lock/role rules
+  ---
+  duration_ms: 6.8684
+  type: 'test'
+  ...
+# Subtest: admin reports validations enforce resolve rules and bulk 50-item cap
+ok 20 - admin reports validations enforce resolve rules and bulk 50-item cap
+  ---
+  duration_ms: 4.3994
+  type: 'test'
+  ...
+# Subtest: admin stats & maintenance validations enforce 365-day ceiling and integer day bounds
+ok 21 - admin stats & maintenance validations enforce 365-day ceiling and integer day bounds
+  ---
+  duration_ms: 45.0728
+  type: 'test'
+  ...
+# Subtest: API quản trị, tổng quan và thông báo (HTTP thật + MongoDB thật)
+    # Subtest: [US-76.AC5][US-78.AC3][US-79.AC4] mọi route quản trị từ chối người dùng thường bằng 403
+    ok 1 - [US-76.AC5][US-78.AC3][US-79.AC4] mọi route quản trị từ chối người dùng thường bằng 403
+      ---
+      duration_ms: 350.9117
+      type: 'test'
+      ...
+    # Subtest: [US-75.AC1] tìm kiếm, lọc và phân trang người dùng theo dữ liệu thật
+    ok 2 - [US-75.AC1] tìm kiếm, lọc và phân trang người dùng theo dữ liệu thật
+      ---
+      duration_ms: 97.0435
+      type: 'test'
+      ...
+    # Subtest: [US-75.AC2][US-02.AC8] khóa: biên lý do 4/5/500/501, thu hồi phiên, gửi email, chặn đăng nhập rồi mở lại
+    ok 3 - [US-75.AC2][US-02.AC8] khóa: biên lý do 4/5/500/501, thu hồi phiên, gửi email, chặn đăng nhập rồi mở lại
+      ---
+      duration_ms: 1116.0976
+      type: 'test'
+      ...
+    # Subtest: [US-75.AC3][US-75.AC4][US-75.AC5] đổi vai trò, thu hồi phiên và các thao tác tự áp dụng bị từ chối
+    ok 4 - [US-75.AC3][US-75.AC4][US-75.AC5] đổi vai trò, thu hồi phiên và các thao tác tự áp dụng bị từ chối
+      ---
+      duration_ms: 293.4573
+      type: 'test'
+      ...
+    # Subtest: [US-76.AC1][US-76.AC2][US-76.AC4] xử lý đơn lẻ: chi tiết, bắt ghi chú, gỡ nội dung và chống xử lý lặp
+    ok 5 - [US-76.AC1][US-76.AC2][US-76.AC4] xử lý đơn lẻ: chi tiết, bắt ghi chú, gỡ nội dung và chống xử lý lặp
+      ---
+      duration_ms: 158.8139
+      type: 'test'
+      ...
+    # Subtest: [US-76.AC3] xử lý hàng loạt: tối đa 50, không cho khóa, báo đúng số lượng
+    ok 6 - [US-76.AC3] xử lý hàng loạt: tối đa 50, không cho khóa, báo đúng số lượng
+      ---
+      duration_ms: 150.0314
+      type: 'test'
+      ...
+    # Subtest: [US-77.AC1][US-77.AC2][US-77.AC3] thống kê: khoảng hợp lệ, khoảng sai bị từ chối, CSV tải được
+    ok 7 - [US-77.AC1][US-77.AC2][US-77.AC3] thống kê: khoảng hợp lệ, khoảng sai bị từ chối, CSV tải được
+      ---
+      duration_ms: 160.0005
+      type: 'test'
+      ...
+    # Subtest: [US-78.AC1][US-78.AC2][NFR-10] trạng thái hệ thống: MongoDB có độ trễ, dịch vụ chưa cấu hình không báo bình thường
+    ok 8 - [US-78.AC1][US-78.AC2][NFR-10] trạng thái hệ thống: MongoDB có độ trễ, dịch vụ chưa cấu hình không báo bình thường
+      ---
+      duration_ms: 16.9771
+      type: 'test'
+      ...
+    # Subtest: [US-78.AC2][NFR-10] dịch vụ email không phản hồi thì không được báo hoạt động bình thường
+    ok 9 - [US-78.AC2][NFR-10] dịch vụ email không phản hồi thì không được báo hoạt động bình thường
+      ---
+      duration_ms: 13.0572
+      type: 'test'
+      ...
+    # Subtest: [US-71.AC1][US-71.AC3][US-71.AC4] tổng quan: mốc thời gian hợp lệ, tùy chỉnh sai bị từ chối, tài khoản mới nhận số 0
+    ok 10 - [US-71.AC1][US-71.AC3][US-71.AC4] tổng quan: mốc thời gian hợp lệ, tùy chỉnh sai bị từ chối, tài khoản mới nhận số 0
+      ---
+      duration_ms: 531.116
+      type: 'test'
+      ...
+    # Subtest: [US-73.AC1][US-73.AC2][US-73.AC3] thông báo: tối đa 50, đánh dấu một/tất cả, không đụng của người khác
+    ok 11 - [US-73.AC1][US-73.AC2][US-73.AC3] thông báo: tối đa 50, đánh dấu một/tất cả, không đụng của người khác
+      ---
+      duration_ms: 139.0875
+      type: 'test'
+      ...
+    1..11
+ok 22 - API quản trị, tổng quan và thông báo (HTTP thật + MongoDB thật)
+  ---
+  duration_ms: 11423.9992
+  type: 'suite'
+  ...
+# Subtest: API xác thực và tài khoản (HTTP thật + MongoDB thật)
+    # Subtest: [US-01.AC1][US-01.AC2][NFR-01] đăng ký tạo tài khoản chờ xác minh, băm mật khẩu/OTP rồi kích hoạt bằng OTP
+    ok 1 - [US-01.AC1][US-01.AC2][NFR-01] đăng ký tạo tài khoản chờ xác minh, băm mật khẩu/OTP rồi kích hoạt bằng OTP
+      ---
+      duration_ms: 927.8064
+      type: 'test'
+      ...
+    # Subtest: [US-01.AC3] đăng ký sai trả đồng thời lỗi từng trường và email trùng trả 409, không tạo tài khoản
+    ok 2 - [US-01.AC3] đăng ký sai trả đồng thời lỗi từng trường và email trùng trả 409, không tạo tài khoản
+      ---
+      duration_ms: 46.0401
+      type: 'test'
+      ...
+    # Subtest: [US-02.AC1][US-03.AC1][US-03.AC2][NFR-01][NFR-03] đăng nhập cấp cookie 15 phút/7 ngày, đăng xuất thu hồi phiên
+    ok 3 - [US-02.AC1][US-03.AC1][US-03.AC2][NFR-01][NFR-03] đăng nhập cấp cookie 15 phút/7 ngày, đăng xuất thu hồi phiên
+      ---
+      duration_ms: 507.9557
+      type: 'test'
+      ...
+    # Subtest: [US-02.AC9][US-02.AC10][NFR-04] sai thông tin không lộ tài khoản và khóa 15 phút sau 5 lần sai
+    ok 4 - [US-02.AC9][US-02.AC10][NFR-04] sai thông tin không lộ tài khoản và khóa 15 phút sau 5 lần sai
+      ---
+      duration_ms: 2191.0434
+      type: 'test'
+      ...
+    # Subtest: [US-04.AC1][US-04.AC2][US-04.AC3] quên mật khẩu: OTP sai giữ mật khẩu cũ, OTP đúng đổi và thu hồi mọi phiên
+    ok 5 - [US-04.AC1][US-04.AC2][US-04.AC3] quên mật khẩu: OTP sai giữ mật khẩu cũ, OTP đúng đổi và thu hồi mọi phiên
+      ---
+      duration_ms: 1988.2368
+      type: 'test'
+      ...
+    # Subtest: [US-06.AC1][US-06.AC2][US-06.AC4][US-06.AC5] đổi mật khẩu giữ hoặc thu hồi phiên khác đúng lựa chọn
+    ok 6 - [US-06.AC1][US-06.AC2][US-06.AC4][US-06.AC5] đổi mật khẩu giữ hoặc thu hồi phiên khác đúng lựa chọn
+      ---
+      duration_ms: 2906.296
+      type: 'test'
+      ...
+    # Subtest: [US-08.AC1][US-08.AC2][US-08.AC4] phiên hiện tại xếp đầu, không tự thu hồi, thu hồi được phiên khác
+    ok 7 - [US-08.AC1][US-08.AC2][US-08.AC4] phiên hiện tại xếp đầu, không tự thu hồi, thu hồi được phiên khác
+      ---
+      duration_ms: 101.4988
+      type: 'test'
+      ...
+    # Subtest: [US-09.AC1][US-09.AC2][US-09.AC4][US-02.AC3] bật/tắt 2FA và đăng nhập 2FA chưa cấp phiên
+    ok 8 - [US-09.AC1][US-09.AC2][US-09.AC4][US-02.AC3] bật/tắt 2FA và đăng nhập 2FA chưa cấp phiên
+      ---
+      duration_ms: 1743.9558
+      type: 'test'
+      ...
+    # Subtest: [US-12.AC1][US-12.AC3][US-12.AC4] xóa tài khoản: sai mật khẩu và admin bị từ chối, đúng thì xóa kèm phiên
+    ok 9 - [US-12.AC1][US-12.AC3][US-12.AC4] xóa tài khoản: sai mật khẩu và admin bị từ chối, đúng thì xóa kèm phiên
+      ---
+      duration_ms: 1038.5766
+      type: 'test'
+      ...
+    # Subtest: [US-12.AC4] máy chủ từ chối xóa khi cụm từ xác nhận không khớp
+    ok 10 - [US-12.AC4] máy chủ từ chối xóa khi cụm từ xác nhận không khớp
+      ---
+      duration_ms: 682.2374
+      type: 'test'
+      ...
+    1..10
+ok 23 - API xác thực và tài khoản (HTTP thật + MongoDB thật)
+  ---
+  duration_ms: 20751.3791
+  type: 'suite'
+  ...
+# Subtest: API lịch (HTTP thật + MongoDB thật)
+    # Subtest: [US-15.AC1] tạo sự kiện đúng biên được lưu vào nhóm lịch đã chọn và đọc lại được
+    ok 1 - [US-15.AC1] tạo sự kiện đúng biên được lưu vào nhóm lịch đã chọn và đọc lại được
+      ---
+      duration_ms: 230.7274
+      type: 'test'
+      ...
+    # Subtest: [US-15.AC5] dữ liệu sai trả lỗi đồng thời cho từng trường và không ghi vào CSDL
+    ok 2 - [US-15.AC5] dữ liệu sai trả lỗi đồng thời cho từng trường và không ghi vào CSDL
+      ---
+      duration_ms: 56.0027
+      type: 'test'
+      ...
+    # Subtest: [US-16.AC1][US-17.AC4][US-28.AC1][US-28.AC4] vai trò chia sẻ quyết định quyền thêm, sửa, xóa sự kiện
+    ok 3 - [US-16.AC1][US-17.AC4][US-28.AC1][US-28.AC4] vai trò chia sẻ quyết định quyền thêm, sửa, xóa sự kiện
+      ---
+      duration_ms: 316.1872
+      type: 'test'
+      ...
+    # Subtest: [US-16.AC1][US-17.AC1] chủ nhóm lịch mở, sửa và xóa được sự kiện do thành viên tạo trong lịch của mình
+    ok 4 - [US-16.AC1][US-17.AC1] chủ nhóm lịch mở, sửa và xóa được sự kiện do thành viên tạo trong lịch của mình
+      ---
+      duration_ms: 202.57
+      type: 'test'
+      ...
+    # Subtest: [US-17.AC2] xóa chuỗi lặp theo từng phạm vi: chỉ lần này, các lần sau, toàn bộ
+    ok 5 - [US-17.AC2] xóa chuỗi lặp theo từng phạm vi: chỉ lần này, các lần sau, toàn bộ
+      ---
+      duration_ms: 214.8299
+      type: 'test'
+      ...
+    # Subtest: [US-22.AC3][US-33.AC1][US-33.AC2][US-23.AC1] lời mời: chờ → từ chối → tham gia lại → rời, kèm thông báo
+    ok 6 - [US-22.AC3][US-33.AC1][US-33.AC2][US-23.AC1] lời mời: chờ → từ chối → tham gia lại → rời, kèm thông báo
+      ---
+      duration_ms: 229.8533
+      type: 'test'
+      ...
+    # Subtest: [US-22.AC4] từ chối khách sai định dạng, không tồn tại, bị khóa và chính mình
+    ok 7 - [US-22.AC4] từ chối khách sai định dạng, không tồn tại, bị khóa và chính mình
+      ---
+      duration_ms: 88.9387
+      type: 'test'
+      ...
+    # Subtest: [US-20.AC1][US-20.AC2][US-20.AC3][US-20.AC4][US-20.AC5] liên kết sự kiện: xem, đăng ký, duyệt, chống trùng, thu hồi
+    ok 8 - [US-20.AC1][US-20.AC2][US-20.AC3][US-20.AC4][US-20.AC5] liên kết sự kiện: xem, đăng ký, duyệt, chống trùng, thu hồi
+      ---
+      duration_ms: 270.5858
+      type: 'test'
+      ...
+    # Subtest: [US-26.AC1][US-26.AC4][US-26.AC5] nhiệm vụ vào nhóm cố định, chặn hạn chót sai và người ngoài
+    ok 9 - [US-26.AC1][US-26.AC4][US-26.AC5] nhiệm vụ vào nhóm cố định, chặn hạn chót sai và người ngoài
+      ---
+      duration_ms: 249.7254
+      type: 'test'
+      ...
+    # Subtest: [US-26.AC2][US-19.AC1] sửa nhiệm vụ (đổi tiêu đề, dời thời gian và hạn chót) lưu thành công
+    ok 10 - [US-26.AC2][US-19.AC1] sửa nhiệm vụ (đổi tiêu đề, dời thời gian và hạn chót) lưu thành công
+      ---
+      duration_ms: 118.2889
+      type: 'test'
+      ...
+    # Subtest: [US-26.AC1] máy chủ từ chối danh sách kiểm tra con trùng tên
+    ok 11 - [US-26.AC1] máy chủ từ chối danh sách kiểm tra con trùng tên
+      ---
+      duration_ms: 27.2723
+      type: 'test'
+      ...
+    # Subtest: [US-27.AC1][US-27.AC4][US-27.AC5][US-28.AC5][US-28.AC6] nhóm lịch: biên dữ liệu, trùng tên và quyền quản lý
+    ok 12 - [US-27.AC1][US-27.AC4][US-27.AC5][US-28.AC5][US-28.AC6] nhóm lịch: biên dữ liệu, trùng tên và quyền quản lý
+      ---
+      duration_ms: 173.8434
+      type: 'test'
+      ...
+    # Subtest: [US-28.AC2][US-28.AC3][US-29.AC1][US-29.AC2][US-29.AC4] lịch công khai: ẩn mục riêng tư, theo dõi, thu hồi
+    ok 13 - [US-28.AC2][US-28.AC3][US-29.AC1][US-29.AC2][US-29.AC4] lịch công khai: ẩn mục riêng tư, theo dõi, thu hồi
+      ---
+      duration_ms: 261.76
+      type: 'test'
+      ...
+    # Subtest: [US-30.AC1][US-30.AC2][US-30.AC3][US-31.AC1] nhập/xuất .ics khứ hồi, từ chối tệp rỗng và người chỉ xem
+    ok 14 - [US-30.AC1][US-30.AC2][US-30.AC3][US-31.AC1] nhập/xuất .ics khứ hồi, từ chối tệp rỗng và người chỉ xem
+      ---
+      duration_ms: 146.0629
+      type: 'test'
+      ...
+    # Subtest: [US-34.AC1][US-34.AC3] thành viên rời lịch mất quyền ngay, chủ sở hữu không rời được
+    ok 15 - [US-34.AC1][US-34.AC3] thành viên rời lịch mất quyền ngay, chủ sở hữu không rời được
+      ---
+      duration_ms: 117.6705
+      type: 'test'
+      ...
+    1..15
+ok 24 - API lịch (HTTP thật + MongoDB thật)
+  ---
+  duration_ms: 10931.9057
+  type: 'suite'
+  ...
+# Subtest: API trò chuyện (HTTP thật + MongoDB thật)
+    # Subtest: [US-47.AC1][US-47.AC3][US-47.AC4] tạo nhóm: bạn vào thẳng, người lạ nhận lời mời, dữ liệu sai và người bị chặn bị từ chối
+    ok 1 - [US-47.AC1][US-47.AC3][US-47.AC4] tạo nhóm: bạn vào thẳng, người lạ nhận lời mời, dữ liệu sai và người bị chặn bị từ chối
+      ---
+      duration_ms: 195.621
+      type: 'test'
+      ...
+    # Subtest: [US-48.AC1][US-48.AC2][US-48.AC3][US-48.AC4] chat trực tiếp: bạn bè, tự nhắn, người lạ và phân trang 30 tin
+    ok 2 - [US-48.AC1][US-48.AC2][US-48.AC3][US-48.AC4] chat trực tiếp: bạn bè, tự nhắn, người lạ và phân trang 30 tin
+      ---
+      duration_ms: 1443.0969
+      type: 'test'
+      ...
+    # Subtest: [US-49.AC1][US-49.AC2][US-49.AC3][US-49.AC5] nhóm: 5000/5001 ký tự, trả lời, nhắc tên, cảm xúc thay thế, người ngoài bị từ chối
+    ok 3 - [US-49.AC1][US-49.AC2][US-49.AC3][US-49.AC5] nhóm: 5000/5001 ký tự, trả lời, nhắc tên, cảm xúc thay thế, người ngoài bị từ chối
+      ---
+      duration_ms: 317.6821
+      type: 'test'
+      ...
+    # Subtest: [US-50.AC1][US-50.AC3][US-50.AC4] chỉ trưởng/phó nhóm ghim và bỏ ghim, tin gốc vẫn còn
+    ok 4 - [US-50.AC1][US-50.AC3][US-50.AC4] chỉ trưởng/phó nhóm ghim và bỏ ghim, tin gốc vẫn còn
+      ---
+      duration_ms: 199.4061
+      type: 'test'
+      ...
+    # Subtest: [US-59.AC1][US-59.AC2][US-59.AC3][US-60.AC1][US-60.AC2][US-60.AC3] sửa và thu hồi: đúng tác giả, đúng mốc 12 giờ
+    ok 5 - [US-59.AC1][US-59.AC2][US-59.AC3][US-60.AC1][US-60.AC2][US-60.AC3] sửa và thu hồi: đúng tác giả, đúng mốc 12 giờ
+      ---
+      duration_ms: 292.6578
+      type: 'test'
+      ...
+    # Subtest: [US-61.AC1][US-62.AC1] xóa phía tôi và tìm kiếm: chỉ ẩn với người xóa, loại tin thu hồi, không lộ cho người ngoài
+    ok 6 - [US-61.AC1][US-62.AC1] xóa phía tôi và tìm kiếm: chỉ ẩn với người xóa, loại tin thu hồi, không lộ cho người ngoài
+      ---
+      duration_ms: 247.1621
+      type: 'test'
+      ...
+    # Subtest: [US-64.AC1][US-64.AC2][US-64.AC3][US-65.AC1][US-65.AC3] thăm dò: biên dữ liệu, đổi/bỏ phiếu và đóng
+    ok 7 - [US-64.AC1][US-64.AC2][US-64.AC3][US-65.AC1][US-65.AC3] thăm dò: biên dữ liệu, đổi/bỏ phiếu và đóng
+      ---
+      duration_ms: 244.1904
+      type: 'test'
+      ...
+    # Subtest: [US-64.AC2] thăm dò có phương án trùng bị từ chối
+    ok 8 - [US-64.AC2] thăm dò có phương án trùng bị từ chối
+      ---
+      duration_ms: 10.1834
+      type: 'test'
+      ...
+    # Subtest: [US-54.AC1][US-54.AC3][US-54.AC4][US-55.AC1][US-55.AC3][US-56.AC1][US-56.AC3] quản lý nhóm theo vai trò
+    ok 9 - [US-54.AC1][US-54.AC3][US-54.AC4][US-55.AC1][US-55.AC3][US-56.AC1][US-56.AC3] quản lý nhóm theo vai trò
+      ---
+      duration_ms: 355.8541
+      type: 'test'
+      ...
+    # Subtest: [US-69.AC1][US-69.AC2][US-69.AC3][US-69.AC4][US-54.AC2] liên kết mời: tạo mới thu hồi cũ, tham gia thẳng, duyệt có câu hỏi, tắt
+    ok 10 - [US-69.AC1][US-69.AC2][US-69.AC3][US-69.AC4][US-54.AC2] liên kết mời: tạo mới thu hồi cũ, tham gia thẳng, duyệt có câu hỏi, tắt
+      ---
+      duration_ms: 541.4844
+      type: 'test'
+      ...
+    # Subtest: [US-57.AC2][US-57.AC3][US-57.AC4][US-58.AC1][US-58.AC2][US-58.AC3] kết bạn và chặn
+    ok 11 - [US-57.AC2][US-57.AC3][US-57.AC4][US-58.AC1][US-58.AC2][US-58.AC3] kết bạn và chặn
+      ---
+      duration_ms: 272.2027
+      type: 'test'
+      ...
+    # Subtest: [US-57.AC1][US-67.AC2] hồ sơ chỉ hiện trường được phép theo mức riêng tư
+    ok 12 - [US-57.AC1][US-67.AC2] hồ sơ chỉ hiện trường được phép theo mức riêng tư
+      ---
+      duration_ms: 198.8231
+      type: 'test'
+      ...
+    # Subtest: [US-66.AC1][US-66.AC2][US-66.AC3] báo cáo tin: gộp người báo cáo, bắt mô tả, chống trùng và tự báo cáo
+    ok 13 - [US-66.AC1][US-66.AC2][US-66.AC3] báo cáo tin: gộp người báo cáo, bắt mô tả, chống trùng và tự báo cáo
+      ---
+      duration_ms: 141.8257
+      type: 'test'
+      ...
+    1..13
+ok 25 - API trò chuyện (HTTP thật + MongoDB thật)
+  ---
+  duration_ms: 13242.8051
+  type: 'suite'
+  ...
+# Subtest: Mời liên kết Google Lịch sau khi liên kết Google
+    # Subtest: chỉ mời khi đã liên kết Google và lịch của Gmail đó chưa được nối
+    ok 1 - chỉ mời khi đã liên kết Google và lịch của Gmail đó chưa được nối
+      ---
+      duration_ms: 284.6162
+      type: 'test'
+      ...
+    # Subtest: chọn sẵn đúng Gmail vừa liên kết, còn luồng thêm tài khoản thường vẫn cho chọn
+    ok 2 - chọn sẵn đúng Gmail vừa liên kết, còn luồng thêm tài khoản thường vẫn cho chọn
+      ---
+      duration_ms: 195.2358
+      type: 'test'
+      ...
+# [GoogleCalendarOAuth] callback error: {
+#   name: 'AppError',
+#   code: 'GOOGLE_CALENDAR_PERMISSION_DENIED',
+#   message: 'Không thể đồng bộ do chưa cấp quyền.'
+# }
+    # Subtest: từ chối cấp quyền lịch: báo lỗi và liên kết đăng nhập Google vẫn còn
+    ok 3 - từ chối cấp quyền lịch: báo lỗi và liên kết đăng nhập Google vẫn còn
+      ---
+      duration_ms: 55.5513
+      type: 'test'
+      ...
+    1..3
+ok 26 - Mời liên kết Google Lịch sau khi liên kết Google
+  ---
+  duration_ms: 8514.613
+  type: 'suite'
+  ...
+# Subtest: API ghi chú (HTTP thật + MongoDB thật)
+    # Subtest: [US-35.AC1][US-35.AC2][US-35.AC3] tạo ghi chú mặc định, giới hạn 200 ký tự và tiêu đề trống về mặc định
+    ok 1 - [US-35.AC1][US-35.AC2][US-35.AC3] tạo ghi chú mặc định, giới hạn 200 ký tự và tiêu đề trống về mặc định
+      ---
+      duration_ms: 459.5742
+      type: 'test'
+      ...
+    # Subtest: [US-41.AC1][US-41.AC2][US-41.AC3][US-41.AC4][US-37.AC3] chia sẻ theo mức quyền, đổi và gỡ quyền
+    ok 2 - [US-41.AC1][US-41.AC2][US-41.AC3][US-41.AC4][US-37.AC3] chia sẻ theo mức quyền, đổi và gỡ quyền
+      ---
+      duration_ms: 375.8071
+      type: 'test'
+      ...
+    # Subtest: [US-45.AC1][US-45.AC2][US-45.AC3][US-45.AC4] bình luận: biên 1000/300 ký tự, xóa đúng quyền, người chỉ xem vẫn đọc được
+    ok 3 - [US-45.AC1][US-45.AC2][US-45.AC3][US-45.AC4] bình luận: biên 1000/300 ký tự, xóa đúng quyền, người chỉ xem vẫn đọc được
+      ---
+      duration_ms: 220.2217
+      type: 'test'
+      ...
+    # Subtest: [US-46.AC1][US-46.AC2][US-46.AC3][US-46.AC4] yêu cầu truy cập: gửi, từ chối, gửi lại, duyệt, chống trùng
+    ok 4 - [US-46.AC1][US-46.AC2][US-46.AC3][US-46.AC4] yêu cầu truy cập: gửi, từ chối, gửi lại, duyệt, chống trùng
+      ---
+      duration_ms: 271.352
+      type: 'test'
+      ...
+    # Subtest: [US-38.AC2][US-38.AC3][US-44.AC1][US-44.AC2][US-44.AC3] thẻ cá nhân: biên 10/11 thẻ, 50/51 ký tự, trùng tên và xóa thẻ
+    ok 5 - [US-38.AC2][US-38.AC3][US-44.AC1][US-44.AC2][US-44.AC3] thẻ cá nhân: biên 10/11 thẻ, 50/51 ký tự, trùng tên và xóa thẻ
+      ---
+      duration_ms: 457.8938
+      type: 'test'
+      ...
+    # Subtest: [US-40.AC1][US-40.AC2] tìm kiếm chỉ trả ghi chú được phép, đủ mọi từ khóa và mọi thẻ
+    ok 6 - [US-40.AC1][US-40.AC2] tìm kiếm chỉ trả ghi chú được phép, đủ mọi từ khóa và mọi thẻ
+      ---
+      duration_ms: 342.984
+      type: 'test'
+      ...
+    # Subtest: [US-37.AC1][US-42.AC1][US-42.AC2][US-42.AC3] vào thùng rác 30 ngày, khôi phục, xóa vĩnh viễn chỉ bởi chủ sở hữu
+    ok 7 - [US-37.AC1][US-42.AC1][US-42.AC2][US-42.AC3] vào thùng rác 30 ngày, khôi phục, xóa vĩnh viễn chỉ bởi chủ sở hữu
+      ---
+      duration_ms: 190.4913
+      type: 'test'
+      ...
+    1..7
+ok 27 - API ghi chú (HTTP thật + MongoDB thật)
+  ---
+  duration_ms: 10340.0949
+  type: 'suite'
+  ...
+# Subtest: Quy tắc tên đăng nhập trên ba endpoint thật
+    # Subtest: [US-05.AC6] PATCH /users/me chấp nhận/từ chối đúng biên và phân vùng, tên sai không ghi vào CSDL
+    ok 1 - [US-05.AC6] PATCH /users/me chấp nhận/từ chối đúng biên và phân vùng, tên sai không ghi vào CSDL
+      ---
+      duration_ms: 925.5339
+      type: 'test'
+      ...
+    # Subtest: [US-07.AC3] PATCH /users/me/profile-completion dùng cùng quy tắc và giữ trạng thái chưa hoàn tất khi sai
+    ok 2 - [US-07.AC3] PATCH /users/me/profile-completion dùng cùng quy tắc và giữ trạng thái chưa hoàn tất khi sai
+      ---
+      duration_ms: 510.2503
+      type: 'test'
+      ...
+    # Subtest: [US-07.AC3][US-05.AC5] GET /users/username-availability nhất quán về định dạng và phát hiện tên trùng không phân biệt hoa thường
+    ok 3 - [US-07.AC3][US-05.AC5] GET /users/username-availability nhất quán về định dạng và phát hiện tên trùng không phân biệt hoa thường
+      ---
+      duration_ms: 310.651
+      type: 'test'
+      ...
+    # Subtest: [US-05.AC4] đổi tên lần hai trong 14 ngày bị từ chối kèm số ngày chờ, đủ 14 ngày thì được
+    ok 4 - [US-05.AC4] đổi tên lần hai trong 14 ngày bị từ chối kèm số ngày chờ, đủ 14 ngày thì được
+      ---
+      duration_ms: 79.9269
+      type: 'test'
+      ...
+    # Subtest: [BR-02][BR-03][US-05.AC1] giữ nguyên tên tự sinh 31–35 ký tự vẫn lưu được hồ sơ
+    ok 5 - [BR-02][BR-03][US-05.AC1] giữ nguyên tên tự sinh 31–35 ký tự vẫn lưu được hồ sơ
+      ---
+      duration_ms: 57.5139
+      type: 'test'
+      ...
+    # Subtest: [BR-03][US-05.AC6] ngoại lệ tên tự sinh không cho người dùng tự đặt tên mới dài 31–35 ký tự
+    ok 6 - [BR-03][US-05.AC6] ngoại lệ tên tự sinh không cho người dùng tự đặt tên mới dài 31–35 ký tự
+      ---
+      duration_ms: 53.2651
+      type: 'test'
+      ...
+    # Subtest: [US-05.AC7] từ chối số điện thoại chứa ký tự |
+    ok 7 - [US-05.AC7] từ chối số điện thoại chứa ký tự |
+      ---
+      duration_ms: 25.0462
+      type: 'test'
+      ...
+    1..7
+ok 28 - Quy tắc tên đăng nhập trên ba endpoint thật
+  ---
+  duration_ms: 8631.4491
+  type: 'suite'
+  ...
+# Subtest: register creates pending user, hashes password, and sends verification OTP; rejects duplicates and bad inputs
+ok 29 - register creates pending user, hashes password, and sends verification OTP; rejects duplicates and bad inputs
+  ---
+  duration_ms: 524.2932
+  type: 'test'
+  ...
+# Subtest: verifyRegistration activates pending user on valid OTP and rejects invalid, expired, or locked OTPs
+ok 30 - verifyRegistration activates pending user on valid OTP and rejects invalid, expired, or locked OTPs
+  ---
+  duration_ms: 267.306
+  type: 'test'
+  ...
+# Subtest: login handles lockouts, 5-attempt threshold, pending verification, 2FA challenge, and valid login
+ok 31 - login handles lockouts, 5-attempt threshold, pending verification, 2FA challenge, and valid login
+  ---
+  duration_ms: 587.2133
+  type: 'test'
+  ...
+# Subtest: verifyTwoFactor, forgotPassword, resendOtp, and resetPassword enforce security rules
+ok 32 - verifyTwoFactor, forgotPassword, resendOtp, and resetPassword enforce security rules
+  ---
+  duration_ms: 1210.9674
+  type: 'test'
+  ...
+# Subtest: refresh rotates session tokens and rejects revoked or expired tokens; logout revokes session
+ok 33 - refresh rotates session tokens and rejects revoked or expired tokens; logout revokes session
+  ---
+  duration_ms: 3.3636
+  type: 'test'
+  ...
+# Subtest: loginWithGoogle creates new user, enforces GOOGLE_LINK_REQUIRED on unlinked email, and links Google accounts safely
+ok 34 - loginWithGoogle creates new user, enforces GOOGLE_LINK_REQUIRED on unlinked email, and links Google accounts safely
+  ---
+  duration_ms: 2.3393
+  type: 'test'
+  ...
+# Subtest: event invitation, category share, and reminder email templates format VN details and swallow transport errors
+ok 35 - event invitation, category share, and reminder email templates format VN details and swallow transport errors
+  ---
+  duration_ms: 112.7139
+  type: 'test'
+  ...
+# Subtest: requires the Resend API key and sender email
+ok 36 - requires the Resend API key and sender email
+  ---
+  duration_ms: 3.7029
+  type: 'test'
+  ...
+# Subtest: sends OTP through the Resend HTTPS API
+ok 37 - sends OTP through the Resend HTTPS API
+  ---
+  duration_ms: 66.8779
+  type: 'test'
+  ...
+# Subtest: returns a stable application error when Resend rejects the request
+ok 38 - returns a stable application error when Resend rejects the request
+  ---
+  duration_ms: 1.6298
+  type: 'test'
+  ...
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-3.5-flash-lite
+# Subtest: ai-calendar-parser.service Gemini retry & fallback
+    # Subtest: builds deduplicated ordered model queue
+    ok 1 - builds deduplicated ordered model queue
+      ---
+      duration_ms: 7.8948
+      type: 'test'
+      ...
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-3.5-flash-lite
+    # Subtest: retries once on transient 503 and succeeds on the primary model
+    ok 2 - retries once on transient 503 and succeeds on the primary model
+      ---
+      duration_ms: 50.5631
+      type: 'test'
+      ...
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-3.5-flash-lite
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-3.5-flash-lite
+    # Subtest: falls back to secondary model when primary model keeps returning 503
+    ok 3 - falls back to secondary model when primary model keeps returning 503
+      ---
+      duration_ms: 6.6596
+      type: 'test'
+      ...
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-3.5-flash-lite
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-2.5-flash
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-2.5-flash
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-2.5-flash-lite
+# [AiCalendarParser] Gemini API non-OK status: 503 model: gemini-2.5-flash-lite
+# [AiCalendarParser] Gemini API non-OK status: 400 model: gemini-3.5-flash-lite
+    # Subtest: throws 503 AI_UNAVAILABLE when all candidate models return 503
+    ok 4 - throws 503 AI_UNAVAILABLE when all candidate models return 503
+      ---
+      duration_ms: 31.5856
+      type: 'test'
+      ...
+    # Subtest: fails immediately without fallback on 400 bad request
+    ok 5 - fails immediately without fallback on 400 bad request
+      ---
+      duration_ms: 2.8374
+      type: 'test'
+      ...
+    1..5
+ok 39 - ai-calendar-parser.service Gemini retry & fallback
+  ---
+  duration_ms: 103.8298
+  type: 'suite'
+  ...
+# Subtest: calendarService validates inputs, enforces category permissions on create/delete, and handles task defaults
+ok 40 - calendarService validates inputs, enforces category permissions on create/delete, and handles task defaults
+  ---
+  duration_ms: 14.5952
+  type: 'test'
+  ...
+# Subtest: calendarCategoryService enforces uniqueness, locks task category metadata, and blocks owner leaving
+ok 41 - calendarCategoryService enforces uniqueness, locks task category metadata, and blocks owner leaving
+  ---
+  duration_ms: 4.7448
+  type: 'test'
+  ...
+# Subtest: calendarShareService validates ownership, blocks tasks, and returns shared preview viewerStatus
+ok 42 - calendarShareService validates ownership, blocks tasks, and returns shared preview viewerStatus
+  ---
+  duration_ms: 3.1504
+  type: 'test'
+  ...
+# Subtest: calendarIcsService guards task categories and viewer permissions and parses VEVENT entries
+ok 43 - calendarIcsService guards task categories and viewer permissions and parses VEVENT entries
+  ---
+  duration_ms: 4.1391
+  type: 'test'
+  ...
+# Subtest: calendarService.updateEvent enforces permissions and handles recurring modes (this, following, all_this_weekday)
+ok 44 - calendarService.updateEvent enforces permissions and handles recurring modes (this, following, all_this_weekday)
+  ---
+  duration_ms: 52.6372
+  type: 'test'
+  ...
+# Subtest: calendarService.deleteEvent and toggleTaskComplete handle recurring modes and cleanup note links
+ok 45 - calendarService.deleteEvent and toggleTaskComplete handle recurring modes and cleanup note links
+  ---
+  duration_ms: 4.2611
+  type: 'test'
+  ...
+# [EmailService] Không thể gửi email chia sẻ lịch. Dịch vụ email chưa được cấu hình.
+# Subtest: aiCalendarParserService.parseNaturalLanguageEvent validates prompt, matches editable category, and handles invalid JSON
+ok 46 - aiCalendarParserService.parseNaturalLanguageEvent validates prompt, matches editable category, and handles invalid JSON
+  ---
+  duration_ms: 96.161
+  type: 'test'
+  ...
+# Subtest: calendarShareService handles guest resolution, invitation response/leave, join requests, and public subscriptions
+ok 47 - calendarShareService handles guest resolution, invitation response/leave, join requests, and public subscriptions
+  ---
+  duration_ms: 7.2962
+  type: 'test'
+  ...
+# Subtest: calendarCategoryService updates, deletes, toggles visibility, and calendar.helpers formats and notifies accurately
+ok 48 - calendarCategoryService updates, deletes, toggles visibility, and calendar.helpers formats and notifies accurately
+  ---
+  duration_ms: 7.4818
+  type: 'test'
+  ...
+# Subtest: validateCreateEvent collects all simultaneous field errors and accepts valid payloads
+ok 49 - validateCreateEvent collects all simultaneous field errors and accepts valid payloads
+  ---
+  duration_ms: 5.4858
+  type: 'test'
+  ...
+# Subtest: validateUpdateEvent handles recurrence modes, exceptionDates, and partial updates
+ok 50 - validateUpdateEvent handles recurrence modes, exceptionDates, and partial updates
+  ---
+  duration_ms: 1.2852
+  type: 'test'
+  ...
+# Subtest: validateCreateCategory and validateUpdateCategory enforce name, hex color, and settings bounds
+ok 51 - validateCreateCategory and validateUpdateCategory enforce name, hex color, and settings bounds
+  ---
+  duration_ms: 30.7117
+  type: 'test'
+  ...
+# Subtest: googleCalendarOAuth state encode/decode and authorization session enforce PKCE and signatures
+ok 52 - googleCalendarOAuth state encode/decode and authorization session enforce PKCE and signatures
+  ---
+  duration_ms: 4.3497
+  type: 'test'
+  ...
+# Subtest: googleCalendarOAuthService.completeOAuthCallback handles guards, add flow, and reconnect flow
+ok 53 - googleCalendarOAuthService.completeOAuthCallback handles guards, add flow, and reconnect flow
+  ---
+  duration_ms: 40.9628
+  type: 'test'
+  ...
+# Subtest: GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate and 403 demotion, and pushes conflict resolution
+ok 54 - GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate and 403 demotion, and pushes conflict resolution
+  ---
+  duration_ms: 9.7742
+  type: 'test'
+  ...
+# Subtest: signs and validates Google Calendar OAuth state and rejects tampered payloads
+ok 55 - signs and validates Google Calendar OAuth state and rejects tampered payloads
+  ---
+  duration_ms: 4.1403
+  type: 'test'
+  ...
+# Subtest: encryptToken and decryptToken round-trip Google OAuth tokens without exposing plaintext
+ok 56 - encryptToken and decryptToken round-trip Google OAuth tokens without exposing plaintext
+  ---
+  duration_ms: 2.1156
+  type: 'test'
+  ...
+# Subtest: maps all-day EduTrack events with inclusive end dates to Google exclusive end dates and back
+ok 57 - maps all-day EduTrack events with inclusive end dates to Google exclusive end dates and back
+  ---
+  duration_ms: 35.9127
+  type: 'test'
+  ...
+# Subtest: maps timed events, recurrence rules, and EXDATE exceptions bidirectionally
+ok 58 - maps timed events, recurrence rules, and EXDATE exceptions bidirectionally
+  ---
+  duration_ms: 2.6396
+  type: 'test'
+  ...
+# Subtest: performs 3-way field merge: auto-merges disjoint changes and flags only conflicting fields
+ok 59 - performs 3-way field merge: auto-merges disjoint changes and flags only conflicting fields
+  ---
+  duration_ms: 1.1794
+  type: 'test'
+  ...
+# Subtest: detects concurrent conflicting edits with 2-way fallback comparator
+ok 60 - detects concurrent conflicting edits with 2-way fallback comparator
+  ---
+  duration_ms: 0.2632
+  type: 'test'
+  ...
+# Subtest: enforces read-only rules based on Google accessRole, locked flag, and organizer permissions
+ok 61 - enforces read-only rules based on Google accessRole, locked flag, and organizer permissions
+  ---
+  duration_ms: 0.2666
+  type: 'test'
+  ...
+# Subtest: computes bounded exponential backoff retry delays (1m base, 30m cap, Retry-After respected)
+ok 62 - computes bounded exponential backoff retry delays (1m base, 30m cap, Retry-After respected)
+  ---
+  duration_ms: 0.2435
+  type: 'test'
+  ...
+# Subtest: enforces separate Google Cloud project IDs between Login OAuth and Calendar Sync OAuth
+ok 63 - enforces separate Google Cloud project IDs between Login OAuth and Calendar Sync OAuth
+  ---
+  duration_ms: 0.5942
+  type: 'test'
+  ...
+# Subtest: maps EduTrack colors to exact or closest Google Calendar colorId and clears colorId when resetting to calendar color
+ok 64 - maps EduTrack colors to exact or closest Google Calendar colorId and clears colorId when resetting to calendar color
+  ---
+  duration_ms: 1.9242
+  type: 'test'
+  ...
+# Subtest: resolves Google Calendar modern calendarList colors and eventLabelId custom labels
+ok 65 - resolves Google Calendar modern calendarList colors and eventLabelId custom labels
+  ---
+  duration_ms: 1.0073
+  type: 'test'
+  ...
+# Subtest: triggerIntegrationSync executes incremental_sync immediately before resolving while leaving full_sync queued
+ok 66 - triggerIntegrationSync executes incremental_sync immediately before resolving while leaving full_sync queued
+  ---
+  duration_ms: 16.7032
+  type: 'test'
+  ...
+# Subtest: validates HTTPS webhook URLs, verifies SHA-256 webhook tokens, and computes hybrid fallback intervals
+ok 67 - validates HTTPS webhook URLs, verifies SHA-256 webhook tokens, and computes hybrid fallback intervals
+  ---
+  duration_ms: 4.0541
+  type: 'test'
+  ...
+# Subtest: converts verified Vietnamese lunar fixtures across 1900-2199
+ok 68 - converts verified Vietnamese lunar fixtures across 1900-2199
+  ---
+  duration_ms: 10.4649
+  type: 'test'
+  ...
+# Subtest: keeps output valid for deterministic random dates across the verified modern range
+ok 69 - keeps output valid for deterministic random dates across the verified modern range
+  ---
+  duration_ms: 90.567
+  type: 'test'
+  ...
+# Subtest: returns identical Vietnamese results when the server timezone changes
+ok 70 - returns identical Vietnamese results when the server timezone changes
+  ---
+  duration_ms: 1.751
+  type: 'test'
+  ...
+# Subtest: parses date-only values without accepting normalized or malformed dates
+ok 71 - parses date-only values without accepting normalized or malformed dates
+  ---
+  duration_ms: 1.5968
+  type: 'test'
+  ...
+# Subtest: accepts exactly 400 days and rejects larger or reversed ranges
+ok 72 - accepts exactly 400 days and rejects larger or reversed ranges
+  ---
+  duration_ms: 1.1427
+  type: 'test'
+  ...
+# Subtest: handles four-digit date-only ordinals without the JavaScript year 0-99 offset
+ok 73 - handles four-digit date-only ordinals without the JavaScript year 0-99 offset
+  ---
+  duration_ms: 0.5089
+  type: 'test'
+  ...
+# Subtest: accepts the first and last supported years inclusively
+ok 74 - accepts the first and last supported years inclusively
+  ---
+  duration_ms: 0.7734
+  type: 'test'
+  ...
+# Subtest: rejects ranges outside the supported years with an informational code
+ok 75 - rejects ranges outside the supported years with an informational code
+  ---
+  duration_ms: 0.8687
+  type: 'test'
+  ...
+# Subtest: builds a complete inclusive range without skipping month boundaries
+ok 76 - builds a complete inclusive range without skipping month boundaries
+  ---
+  duration_ms: 0.9308
+  type: 'test'
+  ...
+# Subtest: records Southern Vietnam alternate lunar date during 1968 Tet divergence
+ok 77 - records Southern Vietnam alternate lunar date during 1968 Tet divergence
+  ---
+  duration_ms: 0.9587
+  type: 'test'
+  ...
+# Subtest: validates the preferences allowlist and rejects mass-assignment shapes
+ok 78 - validates the preferences allowlist and rejects mass-assignment shapes
+  ---
+  duration_ms: 1.5556
+  type: 'test'
+  ...
+# Subtest: collects both from and to validation errors simultaneously
+ok 79 - collects both from and to validation errors simultaneously
+  ---
+  duration_ms: 0.547
+  type: 'test'
+  ...
+# Subtest: exposes historical UTC+8 offset for pre-1967 dates and UTC+7 for modern dates
+ok 80 - exposes historical UTC+8 offset for pre-1967 dates and UTC+7 for modern dates
+  ---
+  duration_ms: 0.6502
+  type: 'test'
+  ...
+# Subtest: reads, persists, and handles missing user or DB errors in calendar preferences
+ok 81 - reads, persists, and handles missing user or DB errors in calendar preferences
+  ---
+  duration_ms: 2.5223
+  type: 'test'
+  ...
+# Subtest: accepts the committed official holiday files
+ok 82 - accepts the committed official holiday files
+  ---
+  duration_ms: 19.7829
+  type: 'test'
+  ...
+# Subtest: accepts distinct, correctly named years
+ok 83 - accepts distinct, correctly named years
+  ---
+  duration_ms: 0.8636
+  type: 'test'
+  ...
+# Subtest: rejects a file whose name does not match its year
+ok 84 - rejects a file whose name does not match its year
+  ---
+  duration_ms: 0.9105
+  type: 'test'
+  ...
+# Subtest: rejects the same year declared in two files
+ok 85 - rejects the same year declared in two files
+  ---
+  duration_ms: 0.8451
+  type: 'test'
+  ...
+# Subtest: reports the file name and field for record-level errors
+ok 86 - reports the file name and field for record-level errors
+  ---
+  duration_ms: 0.9684
+  type: 'test'
+  ...
+# Subtest: reports malformed JSON with its file name
+ok 87 - reports malformed JSON with its file name
+  ---
+  duration_ms: 0.8516
+  type: 'test'
+  ...
+# Subtest: collects issues from every invalid file instead of stopping at the first
+ok 88 - collects issues from every invalid file instead of stopping at the first
+  ---
+  duration_ms: 2.2808
+  type: 'test'
+  ...
+# Subtest: rejects an empty dataset
+ok 89 - rejects an empty dataset
+  ---
+  duration_ms: 0.3292
+  type: 'test'
+  ...
+# [OfficialHolidayRefresh] Updated holidays of 2027 from the repository.
+# Subtest: dữ liệu chỉ thay bản đang lưu khi mới hơn và chưa từng bị rollback
+ok 90 - dữ liệu chỉ thay bản đang lưu khi mới hơn và chưa từng bị rollback
+  ---
+  duration_ms: 1.6019
+  type: 'test'
+  ...
+# Subtest: mở lịch kiểm tra git tối đa 12 giờ một lần và chỉ lưu khi có bản mới
+ok 91 - mở lịch kiểm tra git tối đa 12 giờ một lần và chỉ lưu khi có bản mới
+  ---
+  duration_ms: 39.2921
+  type: 'test'
+  ...
+# Subtest: parses the upstream object-map format into day-off entries sorted by date
+ok 92 - parses the upstream object-map format into day-off entries sorted by date
+  ---
+  duration_ms: 20.4995
+  type: 'test'
+  ...
+# Subtest: keeps commas that belong to the Vietnamese name
+ok 93 - keeps commas that belong to the Vietnamese name
+  ---
+  duration_ms: 0.4641
+  type: 'test'
+  ...
+# Subtest: returns no entries for an empty holidays map
+ok 94 - returns no entries for an empty holidays map
+  ---
+  duration_ms: 0.3124
+  type: 'test'
+  ...
+# Subtest: rejects payloads with an unexpected shape instead of returning nothing
+ok 95 - rejects payloads with an unexpected shape instead of returning nothing
+  ---
+  duration_ms: 1.0311
+  type: 'test'
+  ...
+# Subtest: rejects values or dates that do not follow the upstream format
+ok 96 - rejects values or dates that do not follow the upstream format
+  ---
+  duration_ms: 0.4432
+  type: 'test'
+  ...
+# Subtest: builds a draft year that passes the official holiday validator
+ok 97 - builds a draft year that passes the official holiday validator
+  ---
+  duration_ms: 1.412
+  type: 'test'
+  ...
+# Subtest: draft validation rejects upstream dates that belong to another year
+ok 98 - draft validation rejects upstream dates that belong to another year
+  ---
+  duration_ms: 0.4131
+  type: 'test'
+  ...
+# Subtest: pins the upstream package version in the URL
+ok 99 - pins the upstream package version in the URL
+  ---
+  duration_ms: 0.1507
+  type: 'test'
+  ...
+# Subtest: treats HTTP 404 as "no upstream data yet"
+ok 100 - treats HTTP 404 as "no upstream data yet"
+  ---
+  duration_ms: 48.8722
+  type: 'test'
+  ...
+# Subtest: returns the parsed body on HTTP 200
+ok 101 - returns the parsed body on HTTP 200
+  ---
+  duration_ms: 3.29
+  type: 'test'
+  ...
+# Subtest: fails on other HTTP errors instead of skipping the year
+ok 102 - fails on other HTTP errors instead of skipping the year
+  ---
+  duration_ms: 1.6363
+  type: 'test'
+  ...
+# Subtest: retries transient HTTP 503 and network errors up to maxAttempts and succeeds when recovered
+ok 103 - retries transient HTTP 503 and network errors up to maxAttempts and succeeds when recovered
+  ---
+  duration_ms: 2.8146
+  type: 'test'
+  ...
+# Subtest: does not retry non-retryable HTTP 4xx errors
+ok 104 - does not retry non-retryable HTTP 4xx errors
+  ---
+  duration_ms: 1.2383
+  type: 'test'
+  ...
+# Subtest: returns 2026 confirmed solar, lunar, swap, compensatory, and Culture Day holidays without duplicating Group A
+ok 105 - returns 2026 confirmed solar, lunar, swap, compensatory, and Culture Day holidays without duplicating Group A
+  ---
+  duration_ms: 87.2707
+  type: 'test'
+  ...
+# Subtest: preserves Group A observances even when overlapping a Group B day off
+ok 106 - preserves Group A observances even when overlapping a Group B day off
+  ---
+  duration_ms: 34.9722
+  type: 'test'
+  ...
+# Subtest: does not guess compensatory, swap, or extended Tet holidays for unconfirmed years while keeping core Tet 1-3
+ok 107 - does not guess compensatory, swap, or extended Tet holidays for unconfirmed years while keeping core Tet 1-3
+  ---
+  duration_ms: 61.0505
+  type: 'test'
+  ...
+# Subtest: handles 1000 concurrent requests with in-flight deduplication and 1000 staggered requests via L1 cache
+ok 108 - handles 1000 concurrent requests with in-flight deduplication and 1000 staggered requests via L1 cache
+  ---
+  duration_ms: 5997.0833
+  type: 'test'
+  ...
+# Subtest: persists official data across simulated backend restart and survives external fetch outage
+ok 109 - persists official data across simulated backend restart and survives external fetch outage
+  ---
+  duration_ms: 127.0022
+  type: 'test'
+  ...
+# Subtest: degrades gracefully to Group A rule-based holidays when MongoDB is unavailable
+ok 110 - degrades gracefully to Group A rule-based holidays when MongoDB is unavailable
+  ---
+  duration_ms: 32.1463
+  type: 'test'
+  ...
+# Subtest: supports version updates, cache invalidation, rollback, and multi-instance optimistic locking
+ok 111 - supports version updates, cache invalidation, rollback, and multi-instance optimistic locking
+  ---
+  duration_ms: 83.9352
+  type: 'test'
+  ...
+# Subtest: produces identical holiday dates regardless of server TZ environment variable
+ok 112 - produces identical holiday dates regardless of server TZ environment variable
+  ---
+  duration_ms: 53.2733
+  type: 'test'
+  ...
+# Subtest: validates official holiday year input strictly and blocks unverified confirmed records
+ok 113 - validates official holiday year input strictly and blocks unverified confirmed records
+  ---
+  duration_ms: 4.5195
+  type: 'test'
+  ...
+# Subtest: rejects invalid or oversized date ranges for holidays
+ok 114 - rejects invalid or oversized date ranges for holidays
+  ---
+  duration_ms: 1.2497
+  type: 'test'
+  ...
+# (node:10340) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# (node:10340) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+# (node:10340) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+# (node:10340) [MONGOOSE] Warning: Mongoose: `Document.prototype.validateSync()` is deprecated and will be removed in Mongoose 10. Use `Document.prototype.validate()` instead.
+# Subtest: validates all official JSON seed files against Mongoose OfficialHolidayYearModel schema
+ok 115 - validates all official JSON seed files against Mongoose OfficialHolidayYearModel schema
+  ---
+  duration_ms: 75.4489
+  type: 'test'
+  ...
+# Subtest: Lịch nghỉ chính thức lưu trong mã hiển thị khi MongoDB chưa đồng bộ năm đó
+ok 116 - Lịch nghỉ chính thức lưu trong mã hiển thị khi MongoDB chưa đồng bộ năm đó
+  ---
+  duration_ms: 124.178
+  type: 'test'
+  ...
+# Subtest: Mọi file <năm>.json trong thư mục dữ liệu đều được đưa vào mã nguồn
+ok 117 - Mọi file <năm>.json trong thư mục dữ liệu đều được đưa vào mã nguồn
+  ---
+  duration_ms: 5.131
+  type: 'test'
+  ...
+# Subtest: chatAttachmentStorageService.validateFile
+    # Subtest: accepts valid PNG, PDF, and DOCX files when extension, MIME type, size, and signature match
+    ok 1 - accepts valid PNG, PDF, and DOCX files when extension, MIME type, size, and signature match
+      ---
+      duration_ms: 2.9139
+      type: 'test'
+      ...
+    # Subtest: rejects files whose MIME type mismatches the extension even when binary signature matches
+    ok 2 - rejects files whose MIME type mismatches the extension even when binary signature matches
+      ---
+      duration_ms: 1.1936
+      type: 'test'
+      ...
+    # Subtest: rejects files whose binary signature mismatches the extension and MIME type
+    ok 3 - rejects files whose binary signature mismatches the extension and MIME type
+      ---
+      duration_ms: 0.4464
+      type: 'test'
+      ...
+    # Subtest: rejects empty files and files exceeding 50MB
+    ok 4 - rejects empty files and files exceeding 50MB
+      ---
+      duration_ms: 0.3247
+      type: 'test'
+      ...
+    1..4
+ok 118 - chatAttachmentStorageService.validateFile
+  ---
+  duration_ms: 7.477
+  type: 'suite'
+  ...
+# Subtest: toChatMessageAttachment and uploadAndPersistAttachment handle persistence and rollback on failure
+ok 119 - toChatMessageAttachment and uploadAndPersistAttachment handle persistence and rollback on failure
+  ---
+  duration_ms: 11.4282
+  type: 'test'
+  ...
+# Subtest: fetchAuthorizedAttachment enforces group/direct/block permissions and proxies upstream streams
+ok 120 - fetchAuthorizedAttachment enforces group/direct/block permissions and proxies upstream streams
+  ---
+  duration_ms: 68.2942
+  type: 'test'
+  ...
+# Subtest: requires at least two selected users and validates all group fields
+ok 121 - requires at least two selected users and validates all group fields
+  ---
+  duration_ms: 12.9034
+  type: 'test'
+  ...
+# Subtest: includes the latest sender and message in each group summary
+ok 122 - includes the latest sender and message in each group summary
+  ---
+  duration_ms: 3.4687
+  type: 'test'
+  ...
+# Subtest: adds friends immediately, keeps strangers invited and creates one seven-day link
+ok 123 - adds friends immediately, keeps strangers invited and creates one seven-day link
+  ---
+  duration_ms: 4.9441
+  type: 'test'
+  ...
+# Subtest: rejects group creation when either account has blocked the other
+ok 124 - rejects group creation when either account has blocked the other
+  ---
+  duration_ms: 1.1615
+  type: 'test'
+  ...
+# Subtest: distinguishes an expired invite link from an invalid link
+ok 125 - distinguishes an expired invite link from an invalid link
+  ---
+  duration_ms: 2.2631
+  type: 'test'
+  ...
+# Subtest: joins through the single invite link and accepts a matching direct invitation
+ok 126 - joins through the single invite link and accepts a matching direct invitation
+  ---
+  duration_ms: 1.8835
+  type: 'test'
+  ...
+# Subtest: does not add an existing member twice
+ok 127 - does not add an existing member twice
+  ---
+  duration_ms: 1.2364
+  type: 'test'
+  ...
+# Subtest: removes the new membership if accepting the matching invitation fails
+ok 128 - removes the new membership if accepting the matching invitation fails
+  ---
+  duration_ms: 1.6688
+  type: 'test'
+  ...
+# Subtest: returns unread message and mention counts per group and marks group read cleanly
+ok 129 - returns unread message and mention counts per group and marks group read cleanly
+  ---
+  duration_ms: 3.696
+  type: 'test'
+  ...
+# Subtest: prevents group owner from leaving without transferring ownership and updates roles cleanly
+ok 130 - prevents group owner from leaving without transferring ownership and updates roles cleanly
+  ---
+  duration_ms: 5.2297
+  type: 'test'
+  ...
+# Subtest: lists, accepts and declines direct group invitations for non-friends
+ok 131 - lists, accepts and declines direct group invitations for non-friends
+  ---
+  duration_ms: 6.0737
+  type: 'test'
+  ...
+# Subtest: regular members can see pending invitations but only managers/owners see join requests
+ok 132 - regular members can see pending invitations but only managers/owners see join requests
+  ---
+  duration_ms: 1.5723
+  type: 'test'
+  ...
+# Subtest: joinByInvite requires answers and creates pending join request when requireJoinApproval is enabled
+ok 133 - joinByInvite requires answers and creates pending join request when requireJoinApproval is enabled
+  ---
+  duration_ms: 1.9938
+  type: 'test'
+  ...
+# Subtest: returns all field errors for an empty message and invalid client id
+ok 134 - returns all field errors for an empty message and invalid client id
+  ---
+  duration_ms: 5.9689
+  type: 'test'
+  ...
+# Subtest: counts Unicode code points when enforcing the 5000 character limit
+ok 135 - counts Unicode code points when enforcing the 5000 character limit
+  ---
+  duration_ms: 1.9903
+  type: 'test'
+  ...
+# Subtest: requires an official group membership before reading messages
+ok 136 - requires an official group membership before reading messages
+  ---
+  duration_ms: 1.4462
+  type: 'test'
+  ...
+# Subtest: loads 30 messages, applies joinedAt visibility and creates a stable next cursor
+ok 137 - loads 30 messages, applies joinedAt visibility and creates a stable next cursor
+  ---
+  duration_ms: 7.4989
+  type: 'test'
+  ...
+# Subtest: loads the selected group message without bypassing joinedAt visibility
+ok 138 - loads the selected group message without bypassing joinedAt visibility
+  ---
+  duration_ms: 1.3004
+  type: 'test'
+  ...
+# Subtest: returns the stored message without creating a duplicate after a retry
+ok 139 - returns the stored message without creating a duplicate after a retry
+  ---
+  duration_ms: 1.6195
+  type: 'test'
+  ...
+# Subtest: updates group activity using the newly created message timestamp
+ok 140 - updates group activity using the newly created message timestamp
+  ---
+  duration_ms: 1.3013
+  type: 'test'
+  ...
+# Subtest: stores replyToMessageId and hydrates quote preview while masking unavailable targets
+ok 141 - stores replyToMessageId and hydrates quote preview while masking unavailable targets
+  ---
+  duration_ms: 3.2594
+  type: 'test'
+  ...
+# Subtest: rejects replying to a hidden or admin-removed target message
+ok 142 - rejects replying to a hidden or admin-removed target message
+  ---
+  duration_ms: 11.3397
+  type: 'test'
+  ...
+# Subtest: validates group member mentions, creates priority notifications, and survives notification errors
+ok 143 - validates group member mentions, creates priority notifications, and survives notification errors
+  ---
+  duration_ms: 7.0571
+  type: 'test'
+  ...
+# Subtest: toggles, switches, and removes one reaction per user while rejecting invalid or removed targets
+ok 144 - toggles, switches, and removes one reaction per user while rejecting invalid or removed targets
+  ---
+  duration_ms: 2.8053
+  type: 'test'
+  ...
+# Subtest: enforces group pin permissions, duplicate pin error, and edit/recall ownership
+ok 145 - enforces group pin permissions, duplicate pin error, and edit/recall ownership
+  ---
+  duration_ms: 8.6313
+  type: 'test'
+  ...
+# Subtest: extracts shared links for group archive
+ok 146 - extracts shared links for group archive
+  ---
+  duration_ms: 1.6247
+  type: 'test'
+  ...
+# Subtest: creates polls, validates single/multi voting, enforces close permissions, and rejects votes after closing
+ok 147 - creates polls, validates single/multi voting, enforces close permissions, and rejects votes after closing
+  ---
+  duration_ms: 4.9208
+  type: 'test'
+  ...
+# Subtest: rejects group recall after 12 hours while allowing delete-for-me on any message
+ok 148 - rejects group recall after 12 hours while allowing delete-for-me on any message
+  ---
+  duration_ms: 1.7781
+  type: 'test'
+  ...
+# Subtest: defaults chat preferences to enabled when no record exists
+ok 149 - defaults chat preferences to enabled when no record exists
+  ---
+  duration_ms: 4.8934
+  type: 'test'
+  ...
+# Subtest: validates boolean flags and profile visibility and persists updated privacy preferences
+ok 150 - validates boolean flags and profile visibility and persists updated privacy preferences
+  ---
+  duration_ms: 2.3661
+  type: 'test'
+  ...
+# Subtest: chatReportsService enforces membership, blocks self-reporting and recalled messages, and prevents duplicate reports
+ok 151 - chatReportsService enforces membership, blocks self-reporting and recalled messages, and prevents duplicate reports
+  ---
+  duration_ms: 12.9235
+  type: 'test'
+  ...
+# Subtest: chatReportsService creates pending report for direct messages when accepted participant reports
+ok 152 - chatReportsService creates pending report for direct messages when accepted participant reports
+  ---
+  duration_ms: 1.408
+  type: 'test'
+  ...
+# Subtest: searchMessages searches only accessible conversations and respects group history visibility
+ok 153 - searchMessages searches only accessible conversations and respects group history visibility
+  ---
+  duration_ms: 8.7733
+  type: 'test'
+  ...
+# Subtest: searchMessages rejects an empty query with a field error
+ok 154 - searchMessages rejects an empty query with a field error
+  ---
+  duration_ms: 2.2668
+  type: 'test'
+  ...
+# Subtest: returns fuzzy friend matches but only exact stranger matches
+ok 155 - returns fuzzy friend matches but only exact stranger matches
+  ---
+  duration_ms: 19.7268
+  type: 'test'
+  ...
+# Subtest: returns an existing friend for an exact email search without exposing email
+ok 156 - returns an existing friend for an exact email search without exposing email
+  ---
+  duration_ms: 1.1377
+  type: 'test'
+  ...
+# Subtest: hides users when either side has blocked the other
+ok 157 - hides users when either side has blocked the other
+  ---
+  duration_ms: 1.0727
+  type: 'test'
+  ...
+# Subtest: does not return a blocked account from the accepted friends list
+ok 158 - does not return a blocked account from the accepted friends list
+  ---
+  duration_ms: 1.2245
+  type: 'test'
+  ...
+# Subtest: creates an outgoing request with a canonical user pair
+ok 159 - creates an outgoing request with a canonical user pair
+  ---
+  duration_ms: 29.2943
+  type: 'test'
+  ...
+# Subtest: does not create a request when an interaction is blocked
+ok 160 - does not create a request when an interaction is blocked
+  ---
+  duration_ms: 1.9186
+  type: 'test'
+  ...
+# Subtest: maps incoming and outgoing requests without exposing email
+ok 161 - maps incoming and outgoing requests without exposing email
+  ---
+  duration_ms: 1.3675
+  type: 'test'
+  ...
+# Subtest: accepts only a request resolved by the repository for its recipient
+ok 162 - accepts only a request resolved by the repository for its recipient
+  ---
+  duration_ms: 1.2607
+  type: 'test'
+  ...
+# Subtest: allows only the sender to revoke a pending friend request
+ok 163 - allows only the sender to revoke a pending friend request
+  ---
+  duration_ms: 1.2144
+  type: 'test'
+  ...
+# Subtest: rejects revoking a friend request not sent by the current user
+ok 164 - rejects revoking a friend request not sent by the current user
+  ---
+  duration_ms: 0.9402
+  type: 'test'
+  ...
+# Subtest: blocking removes an accepted or pending relationship
+ok 165 - blocking removes an accepted or pending relationship
+  ---
+  duration_ms: 1.206
+  type: 'test'
+  ...
+# Subtest: rejects unblocking a relationship that does not exist
+ok 166 - rejects unblocking a relationship that does not exist
+  ---
+  duration_ms: 0.7355
+  type: 'test'
+  ...
+# Subtest: filters profile fields by privacy visibility and supports self-search
+ok 167 - filters profile fields by privacy visibility and supports self-search
+  ---
+  duration_ms: 1.5234
+  type: 'test'
+  ...
+# Subtest: maps every accepted friendship to one direct conversation
+ok 168 - maps every accepted friendship to one direct conversation
+  ---
+  duration_ms: 6.6323
+  type: 'test'
+  ...
+# Subtest: includes the latest direct message in the conversation summary
+ok 169 - includes the latest direct message in the conversation summary
+  ---
+  duration_ms: 2.1648
+  type: 'test'
+  ...
+# Subtest: requires the current user to be an accepted participant
+ok 170 - requires the current user to be an accepted participant
+  ---
+  duration_ms: 4.434
+  type: 'test'
+  ...
+# Subtest: loads the page anchored at a selected direct message
+ok 171 - loads the page anchored at a selected direct message
+  ---
+  duration_ms: 4.0729
+  type: 'test'
+  ...
+# Subtest: creates a direct message and moves the conversation to the latest position
+ok 172 - creates a direct message and moves the conversation to the latest position
+  ---
+  duration_ms: 3.0566
+  type: 'test'
+  ...
+# Subtest: returns the existing direct message when a technical retry repeats its client id
+ok 173 - returns the existing direct message when a technical retry repeats its client id
+  ---
+  duration_ms: 1.3376
+  type: 'test'
+  ...
+# Subtest: supports reply and one-reaction-per-user toggle in direct conversations while respecting privacy flags
+ok 174 - supports reply and one-reaction-per-user toggle in direct conversations while respecting privacy flags
+  ---
+  duration_ms: 6.6005
+  type: 'test'
+  ...
+# Subtest: rejects direct recall after 12 hours while allowing delete-for-me on any message
+ok 175 - rejects direct recall after 12 hours while allowing delete-for-me on any message
+  ---
+  duration_ms: 2.932
+  type: 'test'
+  ...
+# Subtest: opens self conversation for personal notes and keeps unreadCount at 0
+ok 176 - opens self conversation for personal notes and keeps unreadCount at 0
+  ---
+  duration_ms: 1.2107
+  type: 'test'
+  ...
+# Subtest: expandEventOccurrencesInRange returns single occurrence inside window and skips invalid dates or exceptionDates
+ok 177 - expandEventOccurrencesInRange returns single occurrence inside window and skips invalid dates or exceptionDates
+  ---
+  duration_ms: 4.2876
+  type: 'test'
+  ...
+# Subtest: expandEventOccurrencesInRange clamps monthly recurrence to end of shorter months and preserves duration
+ok 178 - expandEventOccurrencesInRange clamps monthly recurrence to end of shorter months and preserves duration
+  ---
+  duration_ms: 2.606
+  type: 'test'
+  ...
+# Subtest: expandEventOccurrencesInRange handles weekdays and custom weekday filters with exceptionDates
+ok 179 - expandEventOccurrencesInRange handles weekdays and custom weekday filters with exceptionDates
+  ---
+  duration_ms: 0.6473
+  type: 'test'
+  ...
+# Subtest: expandEventOccurrencesInRange respects until boundary on daily recurrence
+ok 180 - expandEventOccurrencesInRange respects until boundary on daily recurrence
+  ---
+  duration_ms: 3.9919
+  type: 'test'
+  ...
+# Subtest: parseDashboardDateRange returns 7-day default window
+ok 181 - parseDashboardDateRange returns 7-day default window
+  ---
+  duration_ms: 3.7488
+  type: 'test'
+  ...
+# Subtest: parseDashboardDateRange validates custom dates and throws AppError with proper code and message
+ok 182 - parseDashboardDateRange validates custom dates and throws AppError with proper code and message
+  ---
+  duration_ms: 9.731
+  type: 'test'
+  ...
+# Subtest: parseDashboardDateRange supports today, 7days, month, quarter, and year filters
+ok 183 - parseDashboardDateRange supports today, 7days, month, quarter, and year filters
+  ---
+  duration_ms: 1.7546
+  type: 'test'
+  ...
+# Subtest: expandEventOccurrencesInRange expands weekly recurring events into target window and skips exceptions
+ok 184 - expandEventOccurrencesInRange expands weekly recurring events into target window and skips exceptions
+  ---
+  duration_ms: 1.8321
+  type: 'test'
+  ...
+# Subtest: dashboardService enforces active user and merges events, guest events, recurring events, and holidays
+ok 185 - dashboardService enforces active user and merges events, guest events, recurring events, and holidays
+  ---
+  duration_ms: 3.7143
+  type: 'test'
+  ...
+# Subtest: dashboardService.getStats isolates single metric failures and throws when all fail
+ok 186 - dashboardService.getStats isolates single metric failures and throws when all fail
+  ---
+  duration_ms: 4.3832
+  type: 'test'
+  ...
+# Subtest: dashboardService.getAnalytics computes daily activity, category breakdown, notes link ratio, and 28-day heatmap
+ok 187 - dashboardService.getAnalytics computes daily activity, category breakdown, notes link ratio, and 28-day heatmap
+  ---
+  duration_ms: 5.2131
+  type: 'test'
+  ...
+# Subtest: dashboardService.getAnalytics groups shared and Google calendars distinctly without duplicates
+ok 188 - dashboardService.getAnalytics groups shared and Google calendars distinctly without duplicates
+  ---
+  duration_ms: 1.9442
+  type: 'test'
+  ...
+# Subtest: dashboardService.getActivityLog supports month and year modes
+ok 189 - dashboardService.getActivityLog supports month and year modes
+  ---
+  duration_ms: 4.4081
+  type: 'test'
+  ...
+# Subtest: E2E: Chrome thật → frontend đã build → API thật → MongoDB thật
+    # Subtest: [US-01.AC1][US-01.AC2][US-02.AC2][US-07.AC1][US-07.AC2] đăng ký → OTP → đăng nhập → thiết lập 4 bước → tổng quan
+    ok 1 - [US-01.AC1][US-01.AC2][US-02.AC2][US-07.AC1][US-07.AC2] đăng ký → OTP → đăng nhập → thiết lập 4 bước → tổng quan
+      ---
+      duration_ms: 5450.4178
+      type: 'test'
+      ...
+    # Subtest: [US-01.AC3] đăng ký sai hiện đồng thời lỗi ngay dưới từng trường
+    ok 2 - [US-01.AC3] đăng ký sai hiện đồng thời lỗi ngay dưới từng trường
+      ---
+      duration_ms: 1776.6923
+      type: 'test'
+      ...
+    # Subtest: [US-07.AC3] bước tên đăng nhập báo lỗi ngay dưới ô với biên 2/31, dấu tiếng Việt, ký tự lạ và tên trùng
+    ok 3 - [US-07.AC3] bước tên đăng nhập báo lỗi ngay dưới ô với biên 2/31, dấu tiếng Việt, ký tự lạ và tên trùng
+      ---
+      duration_ms: 1066.9683
+      type: 'test'
+      ...
+    # Subtest: [US-07.AC3] tên đăng nhập có khoảng trắng đầu/cuối bị từ chối khi chuyển bước
+    ok 4 - [US-07.AC3] tên đăng nhập có khoảng trắng đầu/cuối bị từ chối khi chuyển bước
+      ---
+      duration_ms: 718.6198
+      type: 'test'
+      ...
+    # Subtest: [US-07.AC3] tên bị lấy trước khi hoàn tất: lỗi máy chủ hiện dưới ô tên đăng nhập ở bước 2
+    ok 5 - [US-07.AC3] tên bị lấy trước khi hoàn tất: lỗi máy chủ hiện dưới ô tên đăng nhập ở bước 2
+      ---
+      duration_ms: 838.2497
+      type: 'test'
+      ...
+    # Subtest: [US-03.AC1][US-02.AC1] đăng nhập vào tổng quan, đăng xuất, trang bảo vệ chuyển về đăng nhập
+    ok 6 - [US-03.AC1][US-02.AC1] đăng nhập vào tổng quan, đăng xuất, trang bảo vệ chuyển về đăng nhập
+      ---
+      duration_ms: 6255.208
+      type: 'test'
+      ...
+    # Subtest: [US-13.AC1][US-13.AC2][US-14.AC1][US-14.AC2] ngôn ngữ và chế độ tối đổi ngay, giữ sau khi tải lại
+    ok 7 - [US-13.AC1][US-13.AC2][US-14.AC1][US-14.AC2] ngôn ngữ và chế độ tối đổi ngay, giữ sau khi tải lại
+      ---
+      duration_ms: 1282.5207
+      type: 'test'
+      ...
+    # Subtest: [US-15.AC1][US-15.AC5][US-18.AC1][US-18.AC2] lịch: 5 chế độ xem, bắt lỗi tiêu đề, tạo sự kiện hiện trên lịch
+    ok 8 - [US-15.AC1][US-15.AC5][US-18.AC1][US-18.AC2] lịch: 5 chế độ xem, bắt lỗi tiêu đề, tạo sự kiện hiện trên lịch
+      ---
+      duration_ms: 2598.6933
+      type: 'test'
+      ...
+    # Subtest: [US-35.AC1][US-35.AC2][US-36.AC1] ghi chú: tạo, giới hạn 200 ký tự, tự lưu sau 5 giây và còn nguyên khi tải lại
+    ok 9 - [US-35.AC1][US-35.AC2][US-36.AC1] ghi chú: tạo, giới hạn 200 ký tự, tự lưu sau 5 giây và còn nguyên khi tải lại
+      ---
+      duration_ms: 6321.3633
+      type: 'test'
+      ...
+    # Subtest: [US-48.AC1] hai trình duyệt: tin nhắn trực tiếp hiện ở người nhận mà không tải lại
+    ok 10 - [US-48.AC1] hai trình duyệt: tin nhắn trực tiếp hiện ở người nhận mà không tải lại
+      ---
+      duration_ms: 1769.8357
+      type: 'test'
+      ...
+    # Subtest: [US-75.AC5][US-76.AC5] người dùng thường mở trang quản trị bị đưa về tổng quan
+    ok 11 - [US-75.AC5][US-76.AC5] người dùng thường mở trang quản trị bị đưa về tổng quan
+      ---
+      duration_ms: 818.6738
+      type: 'test'
+      ...
+    1..11
+ok 190 - E2E: Chrome thật → frontend đã build → API thật → MongoDB thật
+  ---
+  duration_ms: 86864.2144
+  type: 'suite'
+  ...
+# Subtest: getHealth returns commitSha from RENDER_GIT_COMMIT or null when unset
+ok 191 - getHealth returns commitSha from RENDER_GIT_COMMIT or null when unset
+  ---
+  duration_ms: 5.9184
+  type: 'test'
+  ...
+# Subtest: getSystemHealthReport classifies healthy, degraded, unconfigured, and down states accurately
+ok 192 - getSystemHealthReport classifies healthy, degraded, unconfigured, and down states accurately
+  ---
+  duration_ms: 64.4244
+  type: 'test'
+  ...
+# Subtest: Xóa tài khoản: chuyển quyền và dọn dữ liệu (MongoDB thật)
+    # Subtest: xem trước và xóa đúng theo quyền sở hữu
+    ok 1 - xem trước và xóa đúng theo quyền sở hữu
+      ---
+      duration_ms: 1500.283
+      type: 'test'
+      ...
+    1..1
+ok 193 - Xóa tài khoản: chuyển quyền và dọn dữ liệu (MongoDB thật)
+  ---
+  duration_ms: 2620.1753
+  type: 'suite'
+  ...
+# Subtest: Tích hợp lịch và nhắc nhở: job/service + MongoDB thật
+    # Subtest: [NFR-06] nhắc đến hạn gửi đúng một lần dù bộ lập lịch quét lặp và chạy song song
+    ok 1 - [NFR-06] nhắc đến hạn gửi đúng một lần dù bộ lập lịch quét lặp và chạy song song
+      ---
+      duration_ms: 285.6518
+      type: 'test'
+      ...
+    # Subtest: [NFR-06] khách đã chấp nhận nhận nhắc và email, khách chưa phản hồi thì không
+    ok 2 - [NFR-06] khách đã chấp nhận nhận nhắc và email, khách chưa phản hồi thì không
+      ---
+      duration_ms: 251.807
+      type: 'test'
+      ...
+    # Subtest: [NFR-06] nhiệm vụ đã hoàn thành và sự kiện đã qua không bị nhắc
+    ok 3 - [NFR-06] nhiệm vụ đã hoàn thành và sự kiện đã qua không bị nhắc
+      ---
+      duration_ms: 183.5851
+      type: 'test'
+      ...
+    # Subtest: [NFR-06][US-15.AC1] nhắc trước 7 ngày được gửi khi vừa tới mốc
+    ok 4 - [NFR-06][US-15.AC1] nhắc trước 7 ngày được gửi khi vừa tới mốc
+      ---
+      duration_ms: 192.7004
+      type: 'test'
+      ...
+    # Subtest: [NFR-06] sự kiện lặp hằng năm không bị nhắc như lặp hằng ngày
+    ok 5 - [NFR-06] sự kiện lặp hằng năm không bị nhắc như lặp hằng ngày
+      ---
+      duration_ms: 185.0158
+      type: 'test'
+      ...
+    # Subtest: [NFR-06] lần lặp hằng năm tiếp theo và chuỗi lặp ngày trong tuần được nhắc đúng mốc
+    ok 6 - [NFR-06] lần lặp hằng năm tiếp theo và chuỗi lặp ngày trong tuần được nhắc đúng mốc
+      ---
+      duration_ms: 250.3972
+      type: 'test'
+      ...
+    # Subtest: [NFR-06] mốc nhắc tối đa 28 ngày được gửi, sự kiện ngoài mốc thì chưa
+    ok 7 - [NFR-06] mốc nhắc tối đa 28 ngày được gửi, sự kiện ngoài mốc thì chưa
+      ---
+      duration_ms: 236.7657
+      type: 'test'
+      ...
+    # Subtest: [US-27.AC3] xóa nhóm lịch xóa mọi sự kiện bên trong, báo thành viên, không đụng nhóm khác
+    ok 8 - [US-27.AC3] xóa nhóm lịch xóa mọi sự kiện bên trong, báo thành viên, không đụng nhóm khác
+      ---
+      duration_ms: 106.5599
+      type: 'test'
+      ...
+    # Subtest: [US-17.AC1] xóa sự kiện gỡ luôn liên kết ghi chú liên quan
+    ok 9 - [US-17.AC1] xóa sự kiện gỡ luôn liên kết ghi chú liên quan
+      ---
+      duration_ms: 102.9798
+      type: 'test'
+      ...
+    1..9
+ok 194 - Tích hợp lịch và nhắc nhở: job/service + MongoDB thật
+  ---
+  duration_ms: 10848.61
+  type: 'suite'
+  ...
+# Subtest: Dọn bản sao trên Google chỉ đụng tới sự kiện tạo trên EduTrack và giữ lại sự kiện
+ok 195 - Dọn bản sao trên Google chỉ đụng tới sự kiện tạo trên EduTrack và giữ lại sự kiện
+  ---
+  duration_ms: 1580.5481
+  type: 'test'
+  ...
+# Subtest: Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)
+    # Subtest: sự kiện tạo trên EduTrack không được đẩy lên Google
+    ok 1 - sự kiện tạo trên EduTrack không được đẩy lên Google
+      ---
+      duration_ms: 384.389
+      type: 'test'
+      ...
+    # Subtest: tắt chiều đẩy: xóa chỉ trên EduTrack dù client gửi "both"
+    ok 2 - tắt chiều đẩy: xóa chỉ trên EduTrack dù client gửi "both"
+      ---
+      duration_ms: 130.966
+      type: 'test'
+      ...
+    # Subtest: bật lại chiều đẩy: chỉ đẩy bù sự kiện đã sửa trong lúc tắt
+    ok 3 - bật lại chiều đẩy: chỉ đẩy bù sự kiện đã sửa trong lúc tắt
+      ---
+      duration_ms: 434.5601
+      type: 'test'
+      ...
+    # Subtest: sự kiện EduTrack còn sót dữ liệu Google từ lần đẩy cũ vẫn đổi lịch được
+    ok 4 - sự kiện EduTrack còn sót dữ liệu Google từ lần đẩy cũ vẫn đổi lịch được
+      ---
+      duration_ms: 79.5115
+      type: 'test'
+      ...
+    1..4
+ok 196 - Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)
+  ---
+  duration_ms: 10881.0894
+  type: 'suite'
+  ...
+# Subtest: Tích hợp vòng đời ghi chú: service + repository + MongoDB thật
+    # Subtest: [US-42.AC3] xóa vĩnh viễn dọn đủ thẻ, chia sẻ, liên kết, bình luận và yêu cầu của đúng ghi chú đó
+    ok 1 - [US-42.AC3] xóa vĩnh viễn dọn đủ thẻ, chia sẻ, liên kết, bình luận và yêu cầu của đúng ghi chú đó
+      ---
+      duration_ms: 370.7365
+      type: 'test'
+      ...
+    # Subtest: [US-42.AC4] tác vụ dọn dẹp chỉ xóa ghi chú đã đủ 30 ngày, kể cả tại biên thời gian
+    ok 2 - [US-42.AC4] tác vụ dọn dẹp chỉ xóa ghi chú đã đủ 30 ngày, kể cả tại biên thời gian
+      ---
+      duration_ms: 405.6938
+      type: 'test'
+      ...
+    # Subtest: [US-38.AC1] thẻ là riêng của từng người trên cùng ghi chú
+    ok 3 - [US-38.AC1] thẻ là riêng của từng người trên cùng ghi chú
+      ---
+      duration_ms: 119.8201
+      type: 'test'
+      ...
+    # Subtest: [US-43.AC1][US-43.AC2] bản sao thuộc người nhân bản, chỉ mang thẻ của họ và độc lập với bản gốc
+    ok 4 - [US-43.AC1][US-43.AC2] bản sao thuộc người nhân bản, chỉ mang thẻ của họ và độc lập với bản gốc
+      ---
+      duration_ms: 222.2594
+      type: 'test'
+      ...
+    # Subtest: [US-39.AC1][US-39.AC2][US-39.AC4][US-39.AC5] liên kết hai chiều, kế thừa quyền cao nhất và gỡ không xóa gốc
+    ok 5 - [US-39.AC1][US-39.AC2][US-39.AC4][US-39.AC5] liên kết hai chiều, kế thừa quyền cao nhất và gỡ không xóa gốc
+      ---
+      duration_ms: 202.0146
+      type: 'test'
+      ...
+    1..5
+ok 197 - Tích hợp vòng đời ghi chú: service + repository + MongoDB thật
+  ---
+  duration_ms: 9868.0066
+  type: 'suite'
+  ...
+# Subtest: Tích hợp phiên, OTP, bảo trì và tổng quan: service + MongoDB thật
+    # Subtest: [NFR-03][US-08.AC1] đăng nhập thứ 11 chỉ giữ 10 phiên mới nhất
+    ok 1 - [NFR-03][US-08.AC1] đăng nhập thứ 11 chỉ giữ 10 phiên mới nhất
+      ---
+      duration_ms: 4163.7164
+      type: 'test'
+      ...
+    # Subtest: [NFR-04][NFR-01] OTP: cách nhau 10 giây, tối đa 15 lần/60 phút, vô hiệu sau 5 lần sai
+    ok 2 - [NFR-04][NFR-01] OTP: cách nhau 10 giây, tối đa 15 lần/60 phút, vô hiệu sau 5 lần sai
+      ---
+      duration_ms: 656.2831
+      type: 'test'
+      ...
+    # Subtest: [NFR-04] OTP hết hạn bị từ chối dù mã đúng
+    ok 3 - [NFR-04] OTP hết hạn bị từ chối dù mã đúng
+      ---
+      duration_ms: 105.8479
+      type: 'test'
+      ...
+    # Subtest: [US-79.AC1][US-79.AC2][US-79.AC3] dọn dẹp chỉ xóa bản ghi quá hạn đủ điều kiện
+    ok 4 - [US-79.AC1][US-79.AC2][US-79.AC3] dọn dẹp chỉ xóa bản ghi quá hạn đủ điều kiện
+      ---
+      duration_ms: 76.9214
+      type: 'test'
+      ...
+    # Subtest: [US-71.AC1] tổng quan chỉ lấy dữ liệu của người dùng, sắp theo thời gian (giới hạn 6/4 mục nằm ở giao diện)
+    not ok 5 - [US-71.AC1] tổng quan chỉ lấy dữ liệu của người dùng, sắp theo thời gian (giới hạn 6/4 mục nằm ở giao diện)
+      ---
+      duration_ms: 120.9799
+      type: 'test'
+      location: 'D:\\Documemtary\\54 TieuLuanChuyenNganh\\Project\\.worktrees\\backend-cicd\\tests\\integration\\sessions-maintenance.integration.test.ts:78:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        Expected values to be strictly deep-equal:
+        + actual - expected
+        
+          [
+            '2026-12-24T11:05:37.051Z',
+            '2026-12-24T12:05:37.051Z',
+            '2026-12-24T13:05:37.051Z',
+            '2026-12-24T14:05:37.051Z',
+            '2026-12-24T15:05:37.051Z',
+            '2026-12-24T16:05:37.051Z',
+        +   '2026-12-25T00:00:00.000+07:00',
+            '2026-12-24T17:05:37.051Z',
+        -   '2026-12-25T00:00:00.000+07:00'
+          ]
+        
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+        0: '2026-12-24T11:05:37.051Z'
+        1: '2026-12-24T12:05:37.051Z'
+        2: '2026-12-24T13:05:37.051Z'
+        3: '2026-12-24T14:05:37.051Z'
+        4: '2026-12-24T15:05:37.051Z'
+        5: '2026-12-24T16:05:37.051Z'
+        6: '2026-12-24T17:05:37.051Z'
+        7: '2026-12-25T00:00:00.000+07:00'
+      actual:
+        0: '2026-12-24T11:05:37.051Z'
+        1: '2026-12-24T12:05:37.051Z'
+        2: '2026-12-24T13:05:37.051Z'
+        3: '2026-12-24T14:05:37.051Z'
+        4: '2026-12-24T15:05:37.051Z'
+        5: '2026-12-24T16:05:37.051Z'
+        6: '2026-12-25T00:00:00.000+07:00'
+        7: '2026-12-24T17:05:37.051Z'
+      operator: 'deepStrictEqual'
+      stack: |-
+        TestContext.<anonymous> (D:\Documemtary\54 TieuLuanChuyenNganh\Project\.worktrees\backend-cicd\tests\integration\sessions-maintenance.integration.test.ts:93:12)
+        process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        async Test.run (node:internal/test_runner/test:1125:7)
+        async Suite.processPendingSubtests (node:internal/test_runner/test:787:7)
+      ...
+    1..5
+not ok 198 - Tích hợp phiên, OTP, bảo trì và tổng quan: service + MongoDB thật
+  ---
+  duration_ms: 12174.932
+  type: 'suite'
+  location: 'D:\\Documemtary\\54 TieuLuanChuyenNganh\\Project\\.worktrees\\backend-cicd\\tests\\integration\\sessions-maintenance.integration.test.ts:19:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: Phi chức năng – thời gian phản hồi với 200 người dùng đồng thời
+ok 199 - Phi chức năng – thời gian phản hồi với 200 người dùng đồng thời # SKIP Đo tải chỉ chạy riêng khi đặt EDUTRACK_RUN_PERF=1
+  ---
+  duration_ms: 1.45
+  type: 'suite'
+  ...
+# Subtest: Phi chức năng – độ trễ nhắc nhở với bộ lập lịch 30 giây thật
+    # Subtest: [NFR-06] sáu mốc nhắc rải trong 30 giây đều gửi trễ ≤ 30 giây và đúng một lần
+    ok 1 - [NFR-06] sáu mốc nhắc rải trong 30 giây đều gửi trễ ≤ 30 giây và đúng một lần
+      ---
+      duration_ms: 60140.8142
+      type: 'test'
+      ...
+    # Độ trễ (ms): 29031, 23037, 17043, 11049, 5053, 29069
+    1..1
+ok 200 - Phi chức năng – độ trễ nhắc nhở với bộ lập lịch 30 giây thật
+  ---
+  duration_ms: 66647.9723
+  type: 'suite'
+  ...
+# Subtest: Phi chức năng – tương thích bề rộng 360–3840 px, sáng/tối, Việt/Anh
+    # Subtest: [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (VI, light)
+    ok 1 - [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (VI, light)
+      ---
+      duration_ms: 29054.1791
+      type: 'test'
+      ...
+    # Subtest: [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (VI, dark)
+    ok 2 - [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (VI, dark)
+      ---
+      duration_ms: 29438.6435
+      type: 'test'
+      ...
+    # Subtest: [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (EN, light)
+    ok 3 - [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (EN, light)
+      ---
+      duration_ms: 30459.0894
+      type: 'test'
+      ...
+    # Subtest: [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (EN, dark)
+    ok 4 - [NFR-09] không tràn ngang ở 7 bề rộng × 8 trang (EN, dark)
+      ---
+      duration_ms: 30611.0439
+      type: 'test'
+      ...
+    1..4
+ok 201 - Phi chức năng – tương thích bề rộng 360–3840 px, sáng/tối, Việt/Anh
+  ---
+  duration_ms: 83963.3733
+  type: 'suite'
+  ...
+# Subtest: Phi chức năng – bảo mật trên HTTP thật
+    # Subtest: [NFR-02] 100% route nghiệp vụ trả 401 khi không có phiên
+    ok 1 - [NFR-02] 100% route nghiệp vụ trả 401 khi không có phiên
+      ---
+      duration_ms: 1822.9375
+      type: 'test'
+      ...
+    # Đã gọi 189 route
+    # Subtest: [NFR-02] 100% yêu cầu thay đổi dữ liệu trả 403 khi thiếu hoặc sai mã CSRF
+    ok 2 - [NFR-02] 100% yêu cầu thay đổi dữ liệu trả 403 khi thiếu hoặc sai mã CSRF
+      ---
+      duration_ms: 1253.3234
+      type: 'test'
+      ...
+    # Đã gọi 129 route
+    # Subtest: [NFR-01] phản hồi API không chứa băm mật khẩu, băm OTP hay băm phiên
+    ok 3 - [NFR-01] phản hồi API không chứa băm mật khẩu, băm OTP hay băm phiên
+      ---
+      duration_ms: 78.5818
+      type: 'test'
+      ...
+    # Subtest: [NFR-05] máy chủ chặn ảnh > 10 MB, nội dung giả dạng ảnh, tệp chat > 50 MB và định dạng lạ
+    ok 4 - [NFR-05] máy chủ chặn ảnh > 10 MB, nội dung giả dạng ảnh, tệp chat > 50 MB và định dạng lạ
+      ---
+      duration_ms: 725.2053
+      type: 'test'
+      ...
+    # Subtest: [NFR-05][US-05.AC3] ảnh đại diện ngoài JPEG/PNG/WebP bị từ chối vì định dạng
+    ok 5 - [NFR-05][US-05.AC3] ảnh đại diện ngoài JPEG/PNG/WebP bị từ chối vì định dạng
+      ---
+      duration_ms: 61.4315
+      type: 'test'
+      ...
+    # Subtest: [NFR-04] đăng nhập giới hạn 10 yêu cầu/15 phút/IP, yêu cầu thứ 11 nhận 429
+    ok 6 - [NFR-04] đăng nhập giới hạn 10 yêu cầu/15 phút/IP, yêu cầu thứ 11 nhận 429
+      ---
+      duration_ms: 82.6508
+      type: 'test'
+      ...
+    1..6
+ok 202 - Phi chức năng – bảo mật trên HTTP thật
+  ---
+  duration_ms: 9463.236
+  type: 'suite'
+  ...
+# Subtest: comments service allows comment/edit/owner, blocks view-only, and broadcasts realtime events
+ok 203 - comments service allows comment/edit/owner, blocks view-only, and broadcasts realtime events
+  ---
+  duration_ms: 11.6443
+  type: 'test'
+  ...
+# Subtest: access requests notify owner, upgrade permissions on approval, and reject redundant requests
+ok 204 - access requests notify owner, upgrade permissions on approval, and reject redundant requests
+  ---
+  duration_ms: 4.0299
+  type: 'test'
+  ...
+# Subtest: validateNoteImageReferences rejects path traversal and mismatched Cloudinary URLs
+ok 205 - validateNoteImageReferences rejects path traversal and mismatched Cloudinary URLs
+  ---
+  duration_ms: 2.004
+  type: 'test'
+  ...
+# Subtest: accepts the supported Tiptap nodes and extracts searchable plain text
+ok 206 - accepts the supported Tiptap nodes and extracts searchable plain text
+  ---
+  duration_ms: 3.5836
+  type: 'test'
+  ...
+# Subtest: extracts unique Cloudinary public ids for note cleanup
+ok 207 - extracts unique Cloudinary public ids for note cleanup
+  ---
+  duration_ms: 2.7098
+  type: 'test'
+  ...
+# Subtest: rejects nodes, marks and attributes outside the allowed editor schema
+ok 208 - rejects nodes, marks and attributes outside the allowed editor schema
+  ---
+  duration_ms: 1.9393
+  type: 'test'
+  ...
+# Subtest: links both event and task when note is editable and entry is visible
+ok 209 - links both event and task when note is editable and entry is visible
+  ---
+  duration_ms: 4.6597
+  type: 'test'
+  ...
+# Subtest: rejects missing eventId, invalid eventPermission, unauthorized share change, inaccessible event, and duplicate links
+ok 210 - rejects missing eventId, invalid eventPermission, unauthorized share change, inaccessible event, and duplicate links
+  ---
+  duration_ms: 3.2617
+  type: 'test'
+  ...
+# Subtest: shows only linked notes the event viewer can access with permission metadata and skips event lookup when note has no links
+ok 211 - shows only linked notes the event viewer can access with permission metadata and skips event lookup when note has no links
+  ---
+  duration_ms: 3.447
+  type: 'test'
+  ...
+# Subtest: searchEvents collects simultaneous fieldErrors and includes both events and tasks
+ok 212 - searchEvents collects simultaneous fieldErrors and includes both events and tasks
+  ---
+  duration_ms: 3.7717
+  type: 'test'
+  ...
+# Subtest: unlink succeeds for note editor or event editor even if the other resource was deleted
+ok 213 - unlink succeeds for note editor or event editor even if the other resource was deleted
+  ---
+  duration_ms: 1.948
+  type: 'test'
+  ...
+# Subtest: updates eventPermission only when user can edit note and manage share
+ok 214 - updates eventPermission only when user can edit note and manage share
+  ---
+  duration_ms: 1.9216
+  type: 'test'
+  ...
+# Subtest: creating from an event checks edit access and removes an orphan note if linking fails
+ok 215 - creating from an event checks edit access and removes an orphan note if linking fails
+  ---
+  duration_ms: 5.8928
+  type: 'test'
+  ...
+# Subtest: keeps the configured image limit at exactly 10 MB
+ok 216 - keeps the configured image limit at exactly 10 MB
+  ---
+  duration_ms: 5.9519
+  type: 'test'
+  ...
+# Subtest: rejects an unsupported declared image type before upload
+ok 217 - rejects an unsupported declared image type before upload
+  ---
+  duration_ms: 1.7647
+  type: 'test'
+  ...
+# Subtest: rejects a file whose actual signature does not match its MIME type
+ok 218 - rejects a file whose actual signature does not match its MIME type
+  ---
+  duration_ms: 0.779
+  type: 'test'
+  ...
+# Subtest: grants direct edit collaborators permission to manage access and denies view/comment
+ok 219 - grants direct edit collaborators permission to manage access and denies view/comment
+  ---
+  duration_ms: 6.543
+  type: 'test'
+  ...
+# Subtest: prevents an edit collaborator from modifying their own content permission
+ok 220 - prevents an edit collaborator from modifying their own content permission
+  ---
+  duration_ms: 2.4421
+  type: 'test'
+  ...
+# Subtest: allows a direct edit collaborator to grant access and blocks view collaborator
+ok 221 - allows a direct edit collaborator to grant access and blocks view collaborator
+  ---
+  duration_ms: 1.6357
+  type: 'test'
+  ...
+# Subtest: merges event-inherited permissions without downgrading direct shares or granting share management
+ok 222 - merges event-inherited permissions without downgrading direct shares or granting share management
+  ---
+  duration_ms: 1.7383
+  type: 'test'
+  ...
+# Subtest: trims tag names and collapses consecutive internal whitespace
+ok 223 - trims tag names and collapses consecutive internal whitespace
+  ---
+  duration_ms: 2.6902
+  type: 'test'
+  ...
+# Subtest: creates a personal tag with a normalized custom color
+ok 224 - creates a personal tag with a normalized custom color
+  ---
+  duration_ms: 2.6403
+  type: 'test'
+  ...
+# Subtest: rejects a duplicate tag name without case sensitivity
+ok 225 - rejects a duplicate tag name without case sensitivity
+  ---
+  duration_ms: 1.141
+  type: 'test'
+  ...
+# Subtest: updates the name and color of an owned tag
+ok 226 - updates the name and color of an owned tag
+  ---
+  duration_ms: 0.97
+  type: 'test'
+  ...
+# Subtest: deletes an owned tag and all of its personal assignments
+ok 227 - deletes an owned tag and all of its personal assignments
+  ---
+  duration_ms: 0.4691
+  type: 'test'
+  ...
+# Subtest: rejects more than ten tags on one note
+ok 228 - rejects more than ten tags on one note
+  ---
+  duration_ms: 0.9441
+  type: 'test'
+  ...
+# Subtest: groups tags for a note list without loading tags once per note
+ok 229 - groups tags for a note list without loading tags once per note
+  ---
+  duration_ms: 0.9364
+  type: 'test'
+  ...
+# Subtest: filters notes that contain every selected personal tag
+ok 230 - filters notes that contain every selected personal tag
+  ---
+  duration_ms: 0.7296
+  type: 'test'
+  ...
+# Subtest: creates an owned note immediately with the default title and empty JSON document
+ok 231 - creates an owned note immediately with the default title and empty JSON document
+  ---
+  duration_ms: 7.9684
+  type: 'test'
+  ...
+# Subtest: uses both owner id and note id when loading an editable note
+ok 232 - uses both owner id and note id when loading an editable note
+  ---
+  duration_ms: 1.0545
+  type: 'test'
+  ...
+# Subtest: does not reveal whether a note exists when it is not owned by the current user
+ok 233 - does not reveal whether a note exists when it is not owned by the current user
+  ---
+  duration_ms: 1.6559
+  type: 'test'
+  ...
+# Subtest: searches owned and shared notes and preserves shared access metadata
+ok 234 - searches owned and shared notes and preserves shared access metadata
+  ---
+  duration_ms: 1.2093
+  type: 'test'
+  ...
+# Subtest: attaches note owner metadata when loading a shared note
+ok 235 - attaches note owner metadata when loading a shared note
+  ---
+  duration_ms: 0.7419
+  type: 'test'
+  ...
+# Subtest: reports pending access request when denied or viewing read-only note
+ok 236 - reports pending access request when denied or viewing read-only note
+  ---
+  duration_ms: 1.1798
+  type: 'test'
+  ...
+# Subtest: ranks a title that starts with a partial query before content-only matches
+ok 237 - ranks a title that starts with a partial query before content-only matches
+  ---
+  duration_ms: 0.6895
+  type: 'test'
+  ...
+# Subtest: validates and persists the selected note background with autosave content
+ok 238 - validates and persists the selected note background with autosave content
+  ---
+  duration_ms: 1.7675
+  type: 'test'
+  ...
+# Subtest: rejects note background values outside the configured palette
+ok 239 - rejects note background values outside the configured palette
+  ---
+  duration_ms: 0.6269
+  type: 'test'
+  ...
+# Subtest: rejects content updates from a collaborator with view-only permission
+ok 240 - rejects content updates from a collaborator with view-only permission
+  ---
+  duration_ms: 0.7346
+  type: 'test'
+  ...
+# Subtest: returns 403 NOTE_ACCESS_DENIED when an active note exists without viewer access
+ok 241 - returns 403 NOTE_ACCESS_DENIED when an active note exists without viewer access
+  ---
+  duration_ms: 0.7698
+  type: 'test'
+  ...
+# Subtest: collects simultaneous fieldErrors on updateNote and emits realtime update after save
+ok 242 - collects simultaneous fieldErrors on updateNote and emits realtime update after save
+  ---
+  duration_ms: 1.0869
+  type: 'test'
+  ...
+# Subtest: moves an owned note to trash for exactly 30 days
+ok 243 - moves an owned note to trash for exactly 30 days
+  ---
+  duration_ms: 0.632
+  type: 'test'
+  ...
+# Subtest: restores a note and clears its trash timestamps through the repository
+ok 244 - restores a note and clears its trash timestamps through the repository
+  ---
+  duration_ms: 0.4635
+  type: 'test'
+  ...
+# Subtest: removes Cloudinary images before permanently deleting a trashed note
+ok 245 - removes Cloudinary images before permanently deleting a trashed note
+  ---
+  duration_ms: 1.0159
+  type: 'test'
+  ...
+# Subtest: keeps an expired note for retry when image cleanup fails
+ok 246 - keeps an expired note for retry when image cleanup fails
+  ---
+  duration_ms: 0.8745
+  type: 'test'
+  ...
+# Subtest: duplicates content, background and personal tag assignments with a localized title
+ok 247 - duplicates content, background and personal tag assignments with a localized title
+  ---
+  duration_ms: 1.0513
+  type: 'test'
+  ...
+# Subtest: uses the English copy prefix when the current interface language is English
+ok 248 - uses the English copy prefix when the current interface language is English
+  ---
+  duration_ms: 0.7579
+  type: 'test'
+  ...
+# Subtest: getNotifications maps notification records and returns unread count
+ok 249 - getNotifications maps notification records and returns unread count
+  ---
+  duration_ms: 5.5137
+  type: 'test'
+  ...
+# Subtest: markAsRead and deleteNotification throw 404 when missing and succeed when found
+ok 250 - markAsRead and deleteNotification throw 404 when missing and succeed when found
+  ---
+  duration_ms: 2.0996
+  type: 'test'
+  ...
+# Subtest: createNotification returns mapped notification on success and returns null cleanly on DB failure
+ok 251 - createNotification returns mapped notification on success and returns null cleanly on DB failure
+  ---
+  duration_ms: 0.9369
+  type: 'test'
+  ...
+# Subtest: HTTP integration enforces CSRF token on authenticated state-changing requests and executes Notes CRUD route
+ok 252 - HTTP integration enforces CSRF token on authenticated state-changing requests and executes Notes CRUD route
+  ---
+  duration_ms: 245.6205
+  type: 'test'
+  ...
+# Subtest: HTTP integration enforces role authorization on admin routes and propagates validation errors
+ok 253 - HTTP integration enforces role authorization on admin routes and propagates validation errors
+  ---
+  duration_ms: 168.3507
+  type: 'test'
+  ...
+# Subtest: serves only the RESTful API base path
+ok 254 - serves only the RESTful API base path
+  ---
+  duration_ms: 170.067
+  type: 'test'
+  ...
+# Subtest: registers protected RESTful resources instead of returning not found
+ok 255 - registers protected RESTful resources instead of returning not found
+  ---
+  duration_ms: 82.9974
+  type: 'test'
+  ...
+# Subtest: does not expose legacy action names under the RESTful base path
+ok 256 - does not expose legacy action names under the RESTful base path
+  ---
+  duration_ms: 14.9419
+  type: 'test'
+  ...
+# [GoogleCalendarOAuth] callback error: {
+#   name: 'AppError',
+#   code: 'GOOGLE_OAUTH_NOT_CONFIGURED',
+#   message: 'Đồng bộ Google Lịch chưa được cấu hình OAuth trên máy chủ.'
+# }
+# Subtest: handles Google Calendar OAuth callback inside calendar module without 404
+ok 257 - handles Google Calendar OAuth callback inside calendar module without 404
+  ---
+  duration_ms: 16.4372
+  type: 'test'
+  ...
+1..257
+# tests 359
+# suites 19
+# pass 358
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 120104.1093
