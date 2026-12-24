@@ -13,6 +13,7 @@ import { UserModel } from '@/modules/auth/models/user.model.js'
 import { googleSyncRealtimeHub } from '@/modules/calendar/services/google-sync-realtime.hub.js'
 import { lunarCalendarService } from '@/modules/calendar/services/lunar-calendar.service.js'
 import { vietnameseHolidaysService } from '@/modules/calendar/services/vietnamese-holidays.service.js'
+import { officialHolidayRefreshService } from '@/modules/calendar/services/official-holiday-refresh.service.js'
 import type { EventQueryFilters } from '@/modules/calendar/types/calendar.types.js'
 
 const GCAL_STATE_COOKIE = 'edutrack_gcal_state'
@@ -64,6 +65,7 @@ export const getVietnameseLunarDates: RequestHandler = async (request, response)
 
 export const getVietnameseHolidays: RequestHandler = async (request, response) => {
   const holidays = await vietnameseHolidaysService.getHolidays(request.query.from, request.query.to)
+  officialHolidayRefreshService.refreshRange(request.query.from, request.query.to)
   response.json({
     success: true,
     data: { holidays },

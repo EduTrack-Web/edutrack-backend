@@ -2,11 +2,14 @@
   "year": 2027,
   "status": "confirmed",
   "source": {
-    "name": "Thông báo lịch nghỉ lễ, Tết năm 2027 - Văn phòng Chính phủ / Bộ Nội vụ",
+    "name": "Cổng TTĐT Chính phủ: Lịch nghỉ Tết Dương lịch, Tết Nguyên đán; lịch nghỉ lễ năm 2027 (đăng 23/12/2026)",
+    "referenceUrl": "https://xaydungchinhsach.chinhphu.vn/lich-nghi-tet-nghi-le-2027-119261115134738791.htm",
     "verifiedBy": "EduTrack Team",
-    "verifiedAt": "2026-11-26T00:00:00.000Z"
+    "verifiedAt": "2026-12-24T00:00:00.000Z"
   },
   "holidays": [
+    { "key": "new_year_break_1", "solarDate": "2027-01-02", "name": "Nghỉ Tết Dương lịch", "calendarType": "solar", "isDayOff": true },
+    { "key": "new_year_break_2", "solarDate": "2027-01-03", "name": "Nghỉ Tết Dương lịch", "calendarType": "solar", "isDayOff": true },
     { "key": "tet_28", "solarDate": "2027-02-04", "name": "Tết Nguyên Đán (28 Tết)", "calendarType": "lunar", "isDayOff": true, "lunarDateLabel": "28/12 Âm lịch" },
     { "key": "tet_29", "solarDate": "2027-02-05", "name": "Tết Nguyên Đán (29 Tết)", "calendarType": "lunar", "isDayOff": true, "lunarDateLabel": "29/12 Âm lịch" },
     { "key": "tet_1", "solarDate": "2027-02-06", "name": "Mùng 1 Tết Nguyên Đán", "calendarType": "lunar", "isDayOff": true, "lunarDateLabel": "1/1 Âm lịch" },
@@ -14,7 +17,12 @@
     { "key": "tet_3", "solarDate": "2027-02-08", "name": "Mùng 3 Tết Nguyên Đán", "calendarType": "lunar", "isDayOff": true, "lunarDateLabel": "3/1 Âm lịch" },
     { "key": "tet_comp_1", "solarDate": "2027-02-09", "name": "Tết Nguyên Đán (Nghỉ bù)", "calendarType": "compensatory", "isDayOff": true, "lunarDateLabel": "4/1 Âm lịch" },
     { "key": "tet_comp_2", "solarDate": "2027-02-10", "name": "Tết Nguyên Đán (Nghỉ bù)", "calendarType": "compensatory", "isDayOff": true, "lunarDateLabel": "5/1 Âm lịch" },
+    { "key": "hung_kings_break_1", "solarDate": "2027-04-17", "name": "Nghỉ lễ Giỗ Tổ Hùng Vương", "calendarType": "solar", "isDayOff": true },
+    { "key": "hung_kings_break_2", "solarDate": "2027-04-18", "name": "Nghỉ lễ Giỗ Tổ Hùng Vương", "calendarType": "solar", "isDayOff": true },
+    { "key": "labor_break", "solarDate": "2027-05-02", "name": "Nghỉ lễ 30/4 - 1/5", "calendarType": "solar", "isDayOff": true },
     { "key": "labor_comp", "solarDate": "2027-05-03", "name": "Ngày Quốc tế Lao động (Nghỉ bù)", "calendarType": "compensatory", "isDayOff": true },
-    { "key": "national_day_adj", "solarDate": "2027-09-03", "name": "Ngày Quốc khánh (Nghỉ liền kề)", "calendarType": "solar", "isDayOff": true }
+    { "key": "national_day_adj", "solarDate": "2027-09-03", "name": "Ngày Quốc khánh (Nghỉ liền kề)", "calendarType": "solar", "isDayOff": true },
+    { "key": "national_day_break_1", "solarDate": "2027-09-04", "name": "Nghỉ lễ Quốc khánh", "calendarType": "solar", "isDayOff": true },
+    { "key": "national_day_break_2", "solarDate": "2027-09-05", "name": "Nghỉ lễ Quốc khánh", "calendarType": "solar", "isDayOff": true }
   ]
 }

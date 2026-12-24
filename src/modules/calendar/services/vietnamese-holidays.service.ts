@@ -13,6 +13,7 @@ import {
   BUNDLED_OFFICIAL_HOLIDAYS,
   type BundledOfficialHolidayYear,
 } from '@/modules/calendar/data/bundled-official-holidays.js'
+import { isNewerHolidayData } from '@/modules/calendar/services/official-holiday-precedence.js'
 import { vietnameseLunarAdapter, type LunarDateProvider } from '@/modules/calendar/services/vietnamese-lunar.adapter.js'
 import {
   dateOnlyFromOrdinal,
@@ -509,8 +510,10 @@ export class VietnameseHolidaysService {
     const collected: VietnameseHolidayItem[] = []
     for (const year of yearList) {
       const ruleEntries = this.getRuleBasedHolidays(year)
-      // Bản ghi trong MongoDB (nếu có) được ưu tiên; chưa đồng bộ thì dùng dữ liệu lưu cứng trong mã.
-      const official = officialByYear.get(year) ?? this.bundledYears.get(year) ?? null
+      // Bản ghi trong MongoDB được ưu tiên, trừ khi dữ liệu đi kèm mã được đối chiếu muộn hơn.
+      const stored = officialByYear.get(year) ?? null
+      const bundled = this.bundledYears.get(year) ?? null
+      const official = stored && !(bundled && isNewerHolidayData(bundled, stored)) ? stored : bundled
       const yearItems = this.mergeHolidays(ruleEntries, official)
       for (const item of yearItems) {
         if (item.solarDate >= fromIso && item.solarDate <= toIso) {

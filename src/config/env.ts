@@ -38,6 +38,12 @@ export const env = {
   googleCalendarWebhookUrl: process.env.GOOGLE_CALENDAR_WEBHOOK_URL?.trim() || undefined,
   googleTokenEncryptionKey: process.env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim() || undefined,
   runEmbeddedWorker: process.env.RUN_EMBEDDED_WORKER !== 'false',
+  // Nơi đọc dữ liệu ngày lễ mới nhất; đặt rỗng để tắt (mặc định tắt khi chạy kiểm thử).
+  holidayDataBaseUrl:
+    process.env.HOLIDAY_DATA_BASE_URL ??
+    (process.env.NODE_ENV === 'test'
+      ? ''
+      : 'https://raw.githubusercontent.com/EduTrack-Web/edutrack-backend/main/src/modules/calendar/data/official-holidays'),
   cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME,
   cloudinaryApiKey: process.env.CLOUDINARY_API_KEY,
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET,
