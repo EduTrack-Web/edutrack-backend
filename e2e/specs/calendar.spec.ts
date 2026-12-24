@@ -3,13 +3,11 @@ import type { Page } from '@playwright/test'
 import { apiAs, expect, findDocs, findOne, insertDoc, seedUser, signIn, test, updateDocs } from '../fixtures.js'
 
 const settings = { timeZone: 'Asia/Ho_Chi_Minh', defaultDurationMinutes: 60, reminders: [], archived: false, privacy: 'private' }
-/** 09:00–10:00 giờ Việt Nam của ngày `day` trong tháng hiện tại. */
 const slot = (day: number, extraDays = 0) => {
   const now = new Date()
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), day + extraDays, 2))
   return { startDate: start.toISOString(), endDate: new Date(start.getTime() + 3_600_000).toISOString() }
 }
-/** Ô ngày trong chế độ Tháng; chọn ngày 15–20 để không trùng ô của tháng trước/sau. */
 const dayCell = (page: Page, day: number) => page.locator('div.group.relative').filter({ hasText: new RegExp(`^${day}(?!\\d)`) }).first()
 const chip = (page: Page, title: string) => page.locator('[draggable]').filter({ hasText: title }).first()
 
@@ -148,7 +146,6 @@ test.describe('Phân hệ Quản lý lịch trình', () => {
 test('Sao chép sự kiện qua đêm giữ nguyên giờ và chuyển sang hôm nay', async ({ member: { page, seeded } }) => {
   const api = await apiAs(seeded)
   const now = new Date()
-  // 18:00 ngày 1 đến 05:00 ngày 2 (giờ Việt Nam) của tháng hiện tại.
   const startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 11)).toISOString()
   const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 22)).toISOString()
   const created = await api.post('/calendar/events', { title: 'Ca đêm', entryType: 'event', startDate, endDate })

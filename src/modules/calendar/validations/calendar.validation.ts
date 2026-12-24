@@ -82,7 +82,6 @@ function validateChecklistRules(items: SubtaskItem[]): string | undefined {
     items.some((item) => item.title.length > MAX_CHECKLIST_TITLE_LENGTH)
       ? `Mỗi bước tối đa ${MAX_CHECKLIST_TITLE_LENGTH} ký tự`
       : null,
-    // US-26.AC1: các mục kiểm tra con không trùng tên (không phân biệt hoa thường), giống quy tắc ở giao diện.
     new Set(items.map((item) => item.title.toLowerCase())).size !== items.length ? 'Các bước không được trùng tên' : null,
   )
 }
@@ -423,9 +422,6 @@ export const validateCreateEvent = (input: unknown): CreateEventInput => {
     deadline: rawDeadline,
     isAllDay: Boolean(data.isAllDay),
     calendarId,
-    ...(typeof data.googleCalendarConnectionId === 'string' && /^[a-f\d]{24}$/i.test(data.googleCalendarConnectionId)
-      ? { googleCalendarConnectionId: data.googleCalendarConnectionId }
-      : {}),
     description: rawDescription,
     location: rawLocation,
     onlineMeetingUrl: rawMeetingUrl,
@@ -446,10 +442,6 @@ export const validateUpdateEvent = (input: unknown): UpdateEventInput => {
   const errors: Record<string, string> = {}
   const data = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const result: UpdateEventInput = {}
-
-  if (typeof data.googleCalendarConnectionId === 'string' && /^[a-f\d]{24}$/i.test(data.googleCalendarConnectionId)) {
-    result.googleCalendarConnectionId = data.googleCalendarConnectionId
-  }
 
   if ('sendInviteEmails' in data) {
     result.sendInviteEmails = data.sendInviteEmails === true

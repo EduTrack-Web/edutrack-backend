@@ -245,7 +245,6 @@ export const createNotesService = (
     tagFilteredNoteIds?: readonly string[],
   ): Promise<NoteSummary[]> {
     const searchQuery = normalizeSearchQuery(rawQuery)
-    // Một lần tính quyền chia sẻ là đủ: danh sách id chính là khóa của bảng quyền (trước đây hai hàm chạy trùng truy vấn).
     const sharedAccessByNoteId = await accessControl.getSharedAccessByNoteId(userId)
     const sharedNoteIds = Object.keys(sharedAccessByNoteId)
     if (tagFilteredNoteIds && tagFilteredNoteIds.length === 0) return []

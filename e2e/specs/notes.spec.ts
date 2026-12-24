@@ -35,7 +35,6 @@ test.describe('Phân hệ Quản lý ghi chú', () => {
     const api = await apiAs(seeded)
     const id = (await api.post('/notes', {})).body.data.note.id as string
     await page.goto(`/notes/${id}`)
-    // Giữ yêu cầu lưu chưa hoàn tất để trạng thái "chưa lưu" kéo dài trong lúc người dùng rời trang.
     await page.route(`**/api/v1/notes/${id}`, async (route) => {
       if (route.request().method() === 'PATCH') return new Promise(() => undefined)
       return route.continue()

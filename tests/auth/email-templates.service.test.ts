@@ -54,7 +54,6 @@ test('event invitation, category share, and reminder email templates format VN d
   assert.ok(String(sentBodies[1]?.subject).includes('Lịch nhóm'))
   assert.ok(String(sentBodies[2]?.text).includes('2 giờ'))
 
-  // Errors are caught and logged cleanly without breaking calling services.
   t.mock.method(console, 'warn', () => undefined)
   failNextSend = true
   await assert.doesNotReject(() =>

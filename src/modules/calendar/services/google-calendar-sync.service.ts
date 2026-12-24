@@ -272,10 +272,8 @@ export class GoogleCalendarSyncService {
     if (Object.keys(fields).length > 0) {
       await googleCalendarRepository.updateIntegrationById(userId, integrationId, fields)
     }
-    // Bật lại một chiều thì cập nhật bù ngay; lấy từ Google trước để phát hiện xung đột trước khi đẩy lên.
     if (before && !before.syncFromGoogleEnabled && fields.syncFromGoogleEnabled === true) {
       const calendars = await googleCalendarRepository.findCalendarsByIntegrationId(userId, integrationId)
-      // Lỗi lấy bù từ Google không được làm hỏng việc lưu tùy chọn; worker sẽ đồng bộ lại theo lịch.
       await Promise.allSettled(
         calendars
           .filter((item) => item.isSelected)
@@ -566,12 +564,6 @@ export class GoogleCalendarSyncService {
     await googleCalendarRepository.ensureFallbackPrimaryAccount(userId)
 
     return this.listIntegrations(userId)
-  }
-
-  public async enqueueNewGoogleEventPush(
-    params: Parameters<GoogleOutboundSyncProcessor['enqueueNewGoogleEventPush']>[0],
-  ): Promise<void> {
-    await this.outboundProcessor.enqueueNewGoogleEventPush(params)
   }
 
   public async enqueueLocalEventPush(userId: string, eventId: string): Promise<void> {

@@ -299,7 +299,6 @@ test('supports version updates, cache invalidation, rollback, and multi-instance
   assert.ok((await serviceInstanceA.getHolidays('2028-01-29', '2028-01-29')).some((h) => h.name === 'Tết Nguyên Đán (Mùng 4)'))
   assert.ok((await serviceInstanceB.getHolidays('2028-01-29', '2028-01-29')).some((h) => h.name === 'Tết Nguyên Đán (Mùng 4)'))
 
-  // Two instances racing on expectedVersion=1 -> one succeeds, one gets 409 conflict
   const v2 = await repo.upsertYear(
     {
       year: 2028,

@@ -28,7 +28,6 @@ interface CalendarOAuthStatePayload {
   purpose: 'calendar_sync'
   mode: 'add' | 'reconnect'
   integrationId?: string
-  /** Có giá trị khi người dùng đồng ý liên kết lịch ngay sau khi liên kết tài khoản Google. */
   expectedGoogleSub?: string
   nonce: string
   userId: string
@@ -202,7 +201,6 @@ export const googleCalendarOAuthService = {
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
-      // login_hint đưa thẳng tới đúng Gmail vừa liên kết nên không cần màn hình chọn tài khoản.
       prompt: params.expectedGoogleSub ? 'consent' : 'consent select_account',
       access_type: 'offline',
       include_granted_scopes: 'true',
@@ -413,7 +411,6 @@ export const googleCalendarOAuthService = {
           calendars,
         )
       } catch (error: unknown) {
-        // Kết nối lại vẫn thành công; chỉ ghi thông điệp lỗi, không ghi token hay email.
         console.warn(
           '[GoogleCalendarOAuth] Could not refresh the calendar list after reconnect:',
           error instanceof Error ? error.message : 'Unknown error',

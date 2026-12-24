@@ -12,6 +12,7 @@ import {
   changePassword,
   checkUsername,
   deleteAccount,
+  getDeletionPreview,
   disable2fa,
   enable2fa,
   getProfile,
@@ -26,7 +27,6 @@ import {
   uploadAvatar,
 } from '@/modules/account/controllers/account.controller.js'
 
-// US-05.AC2/AC3, NFR-05: chỉ JPEG, PNG, WebP; phải khớp cả MIME lẫn phần mở rộng. Nội dung được kiểm tra chữ ký ở service.
 const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const ALLOWED_AVATAR_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 
@@ -84,6 +84,7 @@ usersRouter.use(authenticate)
 usersRouter.get('/me', getProfile)
 usersRouter.patch('/me', requireCsrf, updateProfile)
 usersRouter.delete('/me', requireCsrf, deleteAccount)
+usersRouter.get('/me/deletion-preview', getDeletionPreview)
 usersRouter.put('/me/avatar', requireCsrf, uploadAvatarMiddleware, uploadAvatar)
 usersRouter.get('/username-availability', usernameAvailabilityLimiter, checkUsername)
 usersRouter.patch('/me/profile-completion', requireCsrf, setupProfile)

@@ -28,7 +28,6 @@ test('getSystemHealthReport classifies healthy, degraded, unconfigured, and down
     Object.defineProperty(mongoose.connection, 'readyState', { value: prevReadyState, configurable: true })
   })
 
-  // Case 1: Connecting MongoDB (2), partial Email, unconfigured Google, missing Socket -> overall down.
   mutableEnv.resendApiKey = 're_only_key'
   mutableEnv.resendFromEmail = undefined
   mutableEnv.googleClientId = undefined
@@ -43,7 +42,6 @@ test('getSystemHealthReport classifies healthy, degraded, unconfigured, and down
   assert.equal(downReport.services.find((s) => s.key === 'googleOAuth')?.status, 'unconfigured')
   assert.equal(downReport.services.find((s) => s.key === 'socketIo')?.status, 'down')
 
-  // Case 2: All configured & healthy (with masked sender email & stubbed admin().ping()).
   mutableEnv.resendApiKey = 're_key'
   mutableEnv.resendFromEmail = 'noreply@edutracksystem.site'
   mutableEnv.googleClientId = 'cid'
@@ -55,7 +53,6 @@ test('getSystemHealthReport classifies healthy, degraded, unconfigured, and down
     value: { admin: () => ({ ping: async () => ({ ok: 1 }) }) },
     configurable: true,
   })
-  // Email và Google chỉ được báo bình thường khi thực sự phản hồi; giả lập phản hồi 200 cho hai lời gọi thử.
   const probedUrls: string[] = []
   const fetchMock = t.mock.method(globalThis, 'fetch', async (input: unknown) => {
     probedUrls.push(String(input))
@@ -65,7 +62,6 @@ test('getSystemHealthReport classifies healthy, degraded, unconfigured, and down
   assert.equal(healthyReport.overallStatus, 'healthy')
   assert.deepEqual(probedUrls.sort(), ['https://accounts.google.com/.well-known/openid-configuration', 'https://api.resend.com/domains'])
 
-  // DEV-09: có cấu hình nhưng không kết nối được, hoặc khóa bị từ chối, thì không được báo bình thường.
   fetchMock.mock.mockImplementation(async (input: unknown) => {
     if (String(input).includes('resend')) throw new TypeError('fetch failed')
     return new Response('{"error":"invalid_client"}', { status: 401 })
@@ -77,7 +73,6 @@ test('getSystemHealthReport classifies healthy, degraded, unconfigured, and down
   assert.equal(healthyReport.services.find((s) => s.key === 'email')?.details.sender, 'n***y@edutracksystem.site')
   assert.equal(healthyReport.services.find((s) => s.key === 'socketIo')?.details.connectedSockets, 4)
 
-  // Case 3: DB ping failure marks mongodb down while partial Google marks degraded.
   mutableEnv.googleClientSecret = undefined
   Object.defineProperty(mongoose.connection, 'db', {
     value: {

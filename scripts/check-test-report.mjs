@@ -1,7 +1,3 @@
-/**
- * Chặn CI báo xanh giả: đọc báo cáo TAP của node:test, thất bại nếu có test fail, todo,
- * hoặc bị bỏ qua (ngoại trừ test tải NFR-07 chỉ chạy trong workflow riêng khi đặt EDUTRACK_RUN_PERF=1).
- */
 import { readFileSync } from 'node:fs'
 
 const file = process.argv[2] ?? 'reports/node/results.tap'

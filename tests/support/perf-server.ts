@@ -1,4 +1,3 @@
-/** Tiến trình máy chủ riêng cho phép đo tải, để bộ sinh tải không chiếm event loop của API. Chỉ chạy trên database cô lập. */
 import './isolated-env.js'
 
 import { EventModel } from '@/modules/calendar/models/event.model.js'
@@ -10,7 +9,6 @@ import mongoose from 'mongoose'
 import { connectTestDatabase, dropTestDatabase, seedUser, startTestServer } from './test-context.js'
 
 const [users, eventsPerUser, notesPerUser] = process.argv.slice(2).map(Number) as [number, number, number]
-/** `serve-only`: tiến trình API phụ dùng chung database do tiến trình đầu tiên tạo, không tạo dữ liệu và không xóa database. */
 const serveOnly = process.argv[5] === 'serve-only'
 
 await connectTestDatabase()

@@ -64,7 +64,6 @@ test('chatReportsService enforces membership, blocks self-reporting and recalled
     (err: unknown) => err instanceof AppError && err.statusCode === 400 && err.code === 'CANNOT_REPORT_OWN_MESSAGE',
   )
 
-  // Appends second reporter to existing pending report; rejects duplicate reporter.
   t.mock.method(chatReportsRepository, 'findGroupMessageById', async () =>
     makeSnapshot({ _id: messageObjId, groupId, senderId: senderObjId }),
   )

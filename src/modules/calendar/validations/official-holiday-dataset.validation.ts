@@ -4,7 +4,6 @@ import {
   validateOfficialHolidayYearInput,
 } from '@/modules/calendar/validations/official-holiday.validation.js'
 
-/** Raw content of one `official-holidays/<year>.json` file, before parsing. */
 export interface OfficialHolidayDataFile {
   fileName: string
   rawText: string
@@ -36,11 +35,6 @@ const parseJson = (file: OfficialHolidayDataFile): { ok: true; value: unknown } 
   }
 }
 
-/**
- * Validates every official holiday file on its own, then the dataset as a whole:
- * the file name must be `<year>.json` matching the `year` field, and a year may appear only once.
- * Collects every issue instead of stopping at the first one, so a CI run reports all of them.
- */
 export const validateOfficialHolidayDataset = (
   files: readonly OfficialHolidayDataFile[],
 ): OfficialHolidayDatasetResult => {
@@ -93,7 +87,6 @@ export const validateOfficialHolidayDataset = (
   return issues.length > 0 ? { ok: false, issues } : { ok: true, files: validatedFiles }
 }
 
-/** One line per issue and per field error, e.g. `2026.json: holidays.0.solarDate - Ngày ... không thuộc năm 2026.` */
 export const formatOfficialHolidayIssues = (issues: readonly OfficialHolidayFileIssue[]): string[] =>
   issues.flatMap((issue) => {
     const fieldLines = Object.entries(issue.fieldErrors ?? {}).map(

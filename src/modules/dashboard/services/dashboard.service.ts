@@ -211,7 +211,6 @@ export interface DashboardServiceDependencies {
 }
 
 const toVietnamDateKey = (date: Date): string => {
-  // Shift UTC timestamp by +7 hours to format YYYY-MM-DD in Asia/Ho_Chi_Minh
   const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000)
   return shifted.toISOString().slice(0, 10)
 }
@@ -241,8 +240,6 @@ const fetchHolidaysInRange = async (
 
 const defaultDeps: DashboardServiceDependencies = {
   findUserStatusById: dashboardRepository.findUserStatusById,
-  // ponytail: reusing calendarService.getEvents preserves all category/guest/privacy rules;
-  // upgrade path is adding recurrence-aware overlap query directly in calendarRepository.findEvents.
   getCalendarEvents: (userId: string) => calendarService.getEvents(userId, {}),
   getHolidays: (from: string, to: string) => vietnameseHolidaysService.getHolidays(from, to),
   findOverdueTasks: dashboardRepository.findOverdueTasks,
@@ -287,7 +284,6 @@ const resolveCategoryInfo = (
   if (ev.googleSource) {
     const { calendarName, accountEmail, calendarConnectionId } = ev.googleSource
     const rawName = calendarName?.trim() || ''
-    // Lịch chính của Gmail có tên trùng địa chỉ; các lịch khác giữ đúng tên đã lưu trên Google.
     const name =
       !rawName || rawName.toLowerCase() === accountEmail?.toLowerCase() ? `Lịch của tôi (${accountEmail})` : rawName
     return {
@@ -359,10 +355,6 @@ const toSettledMetric = (
   return { value: null, error: fallbackError }
 }
 
-/**
- * Dữ liệu dùng chung trong một lần gọi `getStats`: tải danh sách sự kiện một lần và chỉ kiểm tra tài khoản một lần
- * (trước đây mỗi chỉ số tự tải lại, 30 truy vấn/yêu cầu khi đo NFR-07).
- */
 interface SharedLoad {
   events?: Promise<CalendarEventResponse[]>
   userChecked?: boolean

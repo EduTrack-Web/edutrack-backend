@@ -33,8 +33,6 @@ describe('Phi chức năng – tương thích bề rộng 360–3840 px, sáng/t
     const found: string[] = []
     for (const width of WIDTHS) {
       await page.setViewport(width)
-      // Khi đổi bề rộng, thanh bên mất khoảng 0,2 giây để thu lại. Cho tối đa 3 giây để hết tràn và phải giữ
-      // nguyên như vậy 6 lần đọc liên tiếp; tràn thật kéo dài vẫn bị phát hiện.
       const { scroll, widest } = await page.evaluate<{ scroll: number; widest: string }>(`(async () => {
         const read = () => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth)
         for (let fits = 0, tries = 0; fits < 6 && tries < 60; tries += 1) {

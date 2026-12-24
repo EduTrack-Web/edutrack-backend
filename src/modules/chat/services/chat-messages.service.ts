@@ -10,7 +10,7 @@ import {
 } from '@/modules/chat/config/chat.config.js'
 import { chatMessagesRepository } from '@/modules/chat/repositories/chat-messages.repository.js'
 import { chatAttachmentStorageService } from '@/modules/chat/services/chat-attachment-storage.service.js'
-import { chatAttachmentsService } from '@/modules/chat/services/chat-attachments.service.js'
+import { chatAttachmentsService, loadAttachmentsFor } from '@/modules/chat/services/chat-attachments.service.js'
 import {
   createCursor,
   fallbackChatUserSummary,
@@ -21,6 +21,7 @@ import {
   parseCursor,
   toChatUserSummary,
   toPinnedMessageItem,
+  attachmentPreview,
   toReactionSummaries,
   truncateMessagePreview,
   buildArchiveResponse,
@@ -233,6 +234,7 @@ const toMessageItem = (
           replyTarget.content,
           normalizePoll(replyTarget.poll),
         ),
+        ...attachmentPreview(replyTarget, attachmentsById),
         isUnavailable: false,
       }
     }
@@ -322,7 +324,7 @@ export const createChatMessagesService = (
         ),
       )
     } catch {
-      // Non-fatal: notification errors must not roll back pin state changes.
+      // bỏ qua
     }
   }
 
@@ -388,8 +390,8 @@ export const createChatMessagesService = (
       }
     }
 
-    const attachmentIds = messages
-      .map((message) => message.attachmentId)
+    const attachmentIds = [...messages, ...repliesById.values()]
+      .map((message) => (message as PersistedMessage).attachmentId)
       .filter((id): id is NonNullable<typeof id> => Boolean(id))
       .map((id) => String(id))
     const [usersById, attachmentsById] = await Promise.all([
@@ -576,7 +578,9 @@ export const createChatMessagesService = (
       if (created && messageItem.mentions && messageItem.mentions.length > 0) {
         const groupName = group.name?.trim() || 'nhóm trò chuyện'
         const preview = truncateMessagePreview(
-          formatMessageSidebarPreview(messageItem.content, messageItem.poll),
+          formatMessageSidebarPreview(messageItem.content, messageItem.poll)
+            .replace(/\/(calendar\/shared|notes)\/[\w-]+/g, '')
+            .trim(),
         )
         await Promise.allSettled(
           messageItem.mentions.map((mentionedUser) =>
@@ -689,7 +693,8 @@ export const createChatMessagesService = (
         ...(item.pinnedById ? [String(item.pinnedById)] : []),
       ])
       const usersById = await resolveUsersByIds(userIds)
-      return rows.map((row) => toPinnedMessageItem(row, usersById))
+      const attachments = await loadAttachmentsFor(rows)
+      return rows.map((row) => toPinnedMessageItem(row, usersById, attachments))
     },
 
     async pinMessage(
@@ -720,7 +725,7 @@ export const createChatMessagesService = (
       }
       const usersById = await resolveUsersByIds([String(updated.senderId), userId])
       const actor = usersById.get(userId) ?? fallbackChatUserSummary(userId)
-      const pinnedMessage = toPinnedMessageItem(updated, usersById)
+      const pinnedMessage = toPinnedMessageItem(updated, usersById, await loadAttachmentsFor([updated]))
       await notifyGroupPinChange(
         group,
         groupId,
@@ -838,7 +843,6 @@ export const createChatMessagesService = (
       }
 
       const selectedSet = new Set(optionIds)
-      // ponytail: Whole-poll replacement assumes study-group concurrency; upgrade to positional $pull/$addToSet if needed.
       const nextPoll: ChatMessagePoll = {
         ...currentPoll,
         options: currentPoll.options.map((opt) => {

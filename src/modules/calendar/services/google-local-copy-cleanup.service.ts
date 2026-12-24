@@ -4,20 +4,13 @@ import { GoogleEventMappingModel } from '@/modules/calendar/models/google-event-
 import { googleCalendarRepository } from '@/modules/calendar/repositories/google-calendar.repository.js'
 
 export interface GoogleLocalCopyCleanupReport {
-  /** Bản sao trên Google sẽ xoá (hoặc đã xếp hàng xoá khi `apply`). */
   copies: number
   /** Ánh xạ chưa từng đẩy lên Google, chỉ cần bỏ trong database. */
   neverPushed: number
-  /** Không xoá được vì tài khoản mất quyền ghi hoặc cần kết nối lại. */
   skippedNoAccess: number
-  /** Sự kiện đã bị xoá trên EduTrack nên không xác định được nguồn; chỉ xử lý khi `includeDeleted`. */
   skippedDeletedEvents: number
 }
 
-/**
- * Xoá khỏi Google Lịch các bản sao mà EduTrack từng đẩy lên, giữ nguyên sự kiện trên EduTrack.
- * Chỉ đụng tới ánh xạ do EduTrack tạo (`idempotencyKey` bắt đầu bằng `edutrack-`); sự kiện lấy từ Google không bị động tới.
- */
 export async function cleanupGoogleLocalCopies(options: {
   apply: boolean
   includeDeleted?: boolean
@@ -50,7 +43,6 @@ export async function cleanupGoogleLocalCopies(options: {
     report.copies += 1
     if (!options.apply) continue
 
-    // `pending_delete` chặn đồng bộ chiều về xử lý bản sao trong lúc chờ worker xoá.
     await googleCalendarRepository.updateMappingById(mapping._id, { status: 'pending_delete' })
     await googleCalendarRepository.enqueueJob({
       userId: String(mapping.userId),

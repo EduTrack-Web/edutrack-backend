@@ -518,7 +518,6 @@ export const startGoogleCalendarConnect: RequestHandler = (request, response) =>
 const findLinkedGoogleSub = async (userId: string): Promise<string | undefined> =>
   (await UserModel.findById(userId).select('googleId').lean())?.googleId || undefined
 
-/** Chỉ mời liên kết lịch khi máy chủ có OAuth, tài khoản đã liên kết Google và lịch của Gmail đó chưa được nối. */
 const isGoogleCalendarLinkOfferAvailable = async (userId: string): Promise<boolean> => {
   if (!resolveGoogleCalendarOAuthConfig()) return false
   const googleSub = await findLinkedGoogleSub(userId)
@@ -580,7 +579,6 @@ export const handleGoogleCalendarCallback: RequestHandler = async (request, resp
       integrationId,
       isNew: isNewConnection ? '1' : '0',
       ...fromLink,
-      // Người dùng đổi sang Gmail khác ở màn hình Google: vẫn nối lịch, nhưng báo cho họ biết.
       ...(linkState?.expectedGoogleSub && (await isGoogleCalendarLinkOfferAvailable(linkState.userId))
         ? { otherAccount: '1' }
         : {}),

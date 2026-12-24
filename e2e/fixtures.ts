@@ -30,12 +30,10 @@ export const latestOtp = async (email: string): Promise<string> => {
   return ((await response.json()) as { code: string }).code
 }
 
-/** Gắn access token do API ký vào ngữ cảnh trình duyệt; không tốn hạn mức đăng nhập. */
 export const signIn = async (context: BrowserContext, seeded: Seeded): Promise<void> => {
   await context.addCookies([{ name: 'edutrack_access', value: seeded.token, domain: 'localhost', path: '/', httpOnly: true }])
 }
 
-/** Gọi API thật bằng phiên của người dùng (kèm CSRF) để chuẩn bị dữ liệu nhanh. */
 export const apiAs = async (seeded: Seeded) => {
   const csrf = await fetch(`${API}/auth/csrf-token`)
   const csrfCookie = csrf.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
@@ -53,12 +51,10 @@ export const apiAs = async (seeded: Seeded) => {
 }
 
 interface Fixtures {
-  /** Trang của một người dùng mới đã đăng nhập; lỗi JavaScript trên trang làm test thất bại. */
   member: { page: Page; seeded: Seeded }
 }
 
 export const test = base.extend<Fixtures>({
-  // Test không phụ thuộc mạng ngoài và không gửi số liệu giả vào Google Analytics.
   context: async ({ context }, use) => {
     await context.route(/googletagmanager\.com|google-analytics\.com/, (route) => route.abort())
     await use(context)

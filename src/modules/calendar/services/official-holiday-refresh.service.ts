@@ -19,10 +19,6 @@ interface RefreshOptions {
   onUpdated?: (year: number) => void
 }
 
-/**
- * Khi người dùng mở lịch, kiểm tra (tối đa 12 giờ một lần cho mỗi năm) file `<năm>.json` trên nhánh main.
- * Cờ "đã cập nhật" là `source.verifiedAt`: mới hơn bản đang dùng thì lưu vào MongoDB.
- */
 export class OfficialHolidayRefreshService {
   private readonly checkedAt = new Map<number, number>()
 
@@ -60,7 +56,6 @@ export class OfficialHolidayRefreshService {
     }
   }
 
-  /** Không chặn yêu cầu đang xử lý; dữ liệu mới xuất hiện ở lần tải sau. */
   public refreshRange(from: unknown, to: unknown): void {
     const first = Number(String(from).slice(0, 4))
     const last = Number(String(to).slice(0, 4))

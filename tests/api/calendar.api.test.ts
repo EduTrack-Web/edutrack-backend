@@ -109,7 +109,6 @@ describe('API lịch (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo }
   it('[US-17.AC2] xóa chuỗi lặp theo từng phạm vi: chỉ lần này, các lần sau, toàn bộ', async () => {
     const created = await as.owner.post('/calendar/events', eventBody(calendarId, { title: 'Chuỗi', recurrence: { frequency: 'daily', interval: 1, count: 5 } }))
     const id = created.body.data.event.id as string
-    // API trả bản ghi gốc của chuỗi; giao diện tự khai triển, nên kiểm tra quy tắc đã lưu.
     assert.equal((await as.owner.delete(`/calendar/events/${id}?mode=this&date=2027-03-12T02:00:00.000Z`)).status, 200)
     let stored = await EventModel.findById(id).lean()
     assert.deepEqual(stored?.exceptionDates?.map((date) => new Date(String(date)).toISOString()), ['2027-03-12T02:00:00.000Z'])

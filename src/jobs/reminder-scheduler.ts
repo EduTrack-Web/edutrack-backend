@@ -5,7 +5,6 @@ import { sendEventReminderEmail } from '@/modules/auth/services/email.service.js
 import type { CalendarEventResponse } from '@/modules/calendar/types/calendar.types.js'
 import { expandEventOccurrencesInRange } from '@/modules/dashboard/services/dashboard-recurrence.js'
 
-/** Mốc nhắc xa nhất mà validation cho phép (40.320 phút = 28 ngày). */
 const MAX_REMINDER_LEAD_MS = 40_320 * 60 * 1000
 
 const formatDuration = (minutes: number): string => {
@@ -48,7 +47,6 @@ export const checkAndSendReminders = async (): Promise<void> => {
           occurrences.push(new Date(event.startDate))
         }
       } else {
-        // Dùng chung bộ khai triển chuỗi lặp với Dashboard để mọi tần suất (kể cả yearly/weekdays/custom) đúng quy tắc.
         const leadMs = Math.max(0, ...(event.reminders || []).map((r) => r.minutesBefore)) * 60 * 1000
         const occurrenceInput = {
           id: String(event._id),

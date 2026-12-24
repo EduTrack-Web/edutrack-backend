@@ -1,8 +1,3 @@
-/**
- * Môi trường E2E cô lập cho Playwright: API thật + Socket.IO + MongoDB cục bộ (database `edutrack_test_*` riêng)
- * + frontend build thật phục vụ bằng `vite preview`. Không nạp `.env`, không gọi dịch vụ ngoài.
- * Cổng điều khiển 127.0.0.1:5194 chỉ dùng để tạo dữ liệu thử và đọc OTP đã chặn.
- */
 import { isolatedMongoUri, sentEmails } from '../tests/support/isolated-env.js'
 
 import { spawn, type ChildProcess } from 'node:child_process'

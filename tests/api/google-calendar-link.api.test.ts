@@ -5,7 +5,6 @@ import { after, before, describe, it } from 'node:test'
 import { randomBytes } from 'node:crypto'
 import { Types } from 'mongoose'
 
-// Cấu hình OAuth giả đặt trước khi `env.ts` được nạp (nạp động bên dưới); không có lời gọi nào tới Google.
 process.env.GOOGLE_CALENDAR_CLIENT_ID = 'test-calendar-client'
 process.env.GOOGLE_CALENDAR_CLIENT_SECRET = 'test-calendar-secret'
 process.env.GOOGLE_CALENDAR_CALLBACK_URL = 'http://127.0.0.1/api/v1/calendar/google/callback'

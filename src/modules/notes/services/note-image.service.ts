@@ -152,7 +152,7 @@ export const noteImageService = {
       try {
         await this.destroyMany(createdPublicIds)
       } catch {
-        // Cleanup will be retried operationally if Cloudinary is temporarily unavailable.
+        // bỏ qua
       }
       throw new AppError(502, 'NOTE_DUPLICATE_IMAGE_FAILED', 'Không thể sao chép hình ảnh của ghi chú.')
     }

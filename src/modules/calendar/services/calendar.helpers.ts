@@ -311,7 +311,6 @@ export const mapEventResponse = (doc: RawEventDoc): CalendarEventResponse => {
     }
   }
 
-  // Sự kiện tạo trên EduTrack có thể còn sót dữ liệu Google từ lần đẩy cũ; không coi đó là sự kiện của Google.
   const googleSource = doc.syncOrigin === 'local' ? undefined : doc.googleSource
 
   return {

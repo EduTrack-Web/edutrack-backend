@@ -6,7 +6,6 @@ import { apiAs, befriend, expect, findDocs, findOne, type Seeded, seedUser, sign
 
 const message = (content: string, extra: Record<string, unknown> = {}) => ({ content, clientMessageId: randomUUID(), ...extra })
 
-/** Chủ nhóm và hai thành viên (đã kết bạn) trong một nhóm mới; nhóm cần ít nhất 3 người (US-47). */
 const groupOfTwo = async () => {
   const [owner, friend, third] = [await seedUser(), await seedUser(), await seedUser()]
   await befriend(owner.user, friend.user)
@@ -24,7 +23,6 @@ const openAs = async (browser: Browser, seeded: Seeded, path: string): Promise<P
   await dismissGuide(page)
   return page
 }
-/** Hướng dẫn trò chuyện chỉ hiện một lần mỗi tài khoản; đóng để không che giao diện. */
 const dismissGuide = async (page: Page) => {
   await page.getByRole('button', { name: 'Đã hiểu' }).click({ timeout: 3_000 }).catch(() => undefined)
 }
@@ -35,7 +33,6 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     const ownerPage = await openAs(browser, owner, `/chat/groups/${groupId}`)
     const friendPage = await openAs(browser, friend, `/chat/groups/${groupId}`)
     await expect(friendPage.getByPlaceholder('Nhập tin nhắn…')).toBeVisible()
-    // Bảo đảm cả hai đã vào phòng Socket.IO: tin gửi từ chủ nhóm phải đến người kia theo thời gian thực.
     const composer = ownerPage.getByPlaceholder('Nhập tin nhắn…')
     await composer.fill('Xin chào cả nhóm')
     await composer.press('Enter')
@@ -104,11 +101,9 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     await page.goto(`/chat/groups/${groupId}`)
     await dismissGuide(page)
     await expect(page.getByText('Tin số 25', { exact: true }).last()).toBeVisible()
-    // Khối tin nhắn có id `chat-message-<id>` là đích cuộn của giao diện.
     const target = page.locator(`#chat-message-${pinnedId}`)
     await expect(target).not.toBeInViewport()
     await page.getByRole('button', { name: 'Danh sách ghim' }).click()
-    // Mục trong danh sách ghim (có tên người gửi), không phải nút "Bỏ ghim".
     await page.getByRole('button', { name: /Tin quan trọng cần ghim/ }).filter({ hasText: owner.user.fullName, hasNotText: 'Tin đã ghim' }).click()
     await expect(target).toBeInViewport()
     expect((await findOne<{ isPinned?: boolean; pinnedAt?: string }>('ChatMessage', { _id: pinnedId })).pinnedAt).toBeTruthy()
@@ -131,7 +126,6 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     await page.goto(`/chat/groups/${groupId}`)
     await dismissGuide(page)
     await page.getByRole('button', { name: 'Rời nhóm' }).click()
-    // Hộp xác nhận hiển thị ngay trong bảng thông tin nhóm (Hủy / Xác nhận rời).
     const prompt = page.getByText('Bạn chắc chắn muốn rời khỏi nhóm này?')
     await prompt.locator('..').getByRole('button', { name: 'Hủy', exact: true }).click()
     await expect(prompt).toHaveCount(0)

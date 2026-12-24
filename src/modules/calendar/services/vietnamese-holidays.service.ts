@@ -117,7 +117,6 @@ const isSamePublicSemanticHoliday = (
 
 export class VietnameseHolidaysService {
   private readonly l1Cache = new Map<number, L1YearCacheEntry>()
-  /** Ngày lễ theo quy tắc chỉ phụ thuộc vào năm: tính một lần (đổi âm lịch tốn ~8% CPU mỗi yêu cầu khi đo NFR-07). */
   private readonly ruleCache = new Map<number, readonly InternalHolidayEntry[]>()
   private readonly inFlightYearLoads = new Map<number, Promise<OfficialHolidayYearRecord | null>>()
   private readonly cacheTtlMs: number
@@ -142,10 +141,6 @@ export class VietnameseHolidaysService {
     this.l1Cache.clear()
   }
 
-  /**
-   * Sinh toàn bộ ngày lễ/kỷ niệm theo quy tắc cố định và lịch Âm Việt Nam.
-   * Luôn giữ Mùng 1–3 Tết Nguyên Đán và các ngày lễ cố định.
-   */
   private getRuleBasedHolidays(year: number): InternalHolidayEntry[] {
     let cached = this.ruleCache.get(year)
     if (!cached) {
@@ -159,7 +154,6 @@ export class VietnameseHolidaysService {
     const entries: InternalHolidayEntry[] = []
 
     const yearFixedSolarPublic: FixedHolidayRule[] = [...FIXED_SOLAR_PUBLIC_HOLIDAYS]
-    // 27/7 là ngày nghỉ lễ theo Luật số 52/2026/QH16 (hiệu lực 01/03/2027).
     if (year >= 2027) {
       yearFixedSolarPublic.push({
         key: 'war_invalids_public',
@@ -511,7 +505,6 @@ export class VietnameseHolidaysService {
     const collected: VietnameseHolidayItem[] = []
     for (const year of yearList) {
       const ruleEntries = this.getRuleBasedHolidays(year)
-      // Bản ghi trong MongoDB được ưu tiên, trừ khi dữ liệu đi kèm mã được đối chiếu muộn hơn.
       const stored = officialByYear.get(year) ?? null
       const bundled = this.bundledYears.get(year) ?? null
       const official = stored && !(bundled && isNewerHolidayData(bundled, stored)) ? stored : bundled

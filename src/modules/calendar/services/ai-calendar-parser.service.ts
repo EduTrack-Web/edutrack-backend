@@ -37,10 +37,6 @@ const waitMs = (ms: number): Promise<void> =>
     setTimeout(resolve, ms)
   })
 
-/**
- * Call Gemini generateContent with one short retry on transient 5xx errors
- * and automatic fallback across configured models when 503/429 occurs.
- */
 export const requestGeminiGenerateContent = async (
   body: Record<string, unknown>,
   options: { retryDelayMs?: number } = {},

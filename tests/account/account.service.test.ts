@@ -8,11 +8,12 @@ process.env.RESEND_FROM_EMAIL ??= 'noreply@test.edutrack.local'
 
 globalThis.fetch = (async () => new Response(JSON.stringify({ id: 'email-ok' }), { status: 200 })) as typeof fetch
 
-const [{ accountRepository }, { accountService }, { authRepository }, { AppError }] = await Promise.all([
+const [{ accountRepository }, { accountService }, { authRepository }, { AppError }, { accountDeletionService }] = await Promise.all([
   import('@/modules/account/repositories/account.repository.js'),
   import('@/modules/account/services/account.service.js'),
   import('@/modules/auth/repositories/auth.repository.js'),
   import('@/shared/errors/app-error.js'),
+  import('@/modules/account/services/account-deletion.service.js'),
 ])
 
 type AccountUserDoc = NonNullable<Awaited<ReturnType<typeof accountRepository.findById>>>
@@ -214,7 +215,6 @@ test('2FA send/enable/disable and Google unlink & account deletion enforce secur
     (err: unknown) => err instanceof AppError && err.statusCode === 400 && err.code === 'PASSWORD_REQUIRED',
   )
 
-  // deleteAccount blocks admins and verifies password/OTP for normal users.
   t.mock.method(accountRepository, 'findUserWithSecrets', async () => makeUser({ _id: userId, role: 'admin', passwordHash }))
   await assert.rejects(
     accountService.deleteAccount(userId, { password: 'Pass@123' }),
@@ -223,6 +223,7 @@ test('2FA send/enable/disable and Google unlink & account deletion enforce secur
 
   let deletedUserId = ''
   t.mock.method(accountRepository, 'findUserWithSecrets', async () => makeUser({ _id: userId, role: 'user', passwordHash }))
+  t.mock.method(accountDeletionService, 'purge', async () => {})
   t.mock.method(accountRepository, 'deleteUserAndData', async (uid: string) => {
     deletedUserId = uid
   })

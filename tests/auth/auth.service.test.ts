@@ -3,7 +3,6 @@ import test from 'node:test'
 import bcrypt from 'bcrypt'
 import { Types } from 'mongoose'
 
-// Configure test env and stub fetch before importing email-dependent auth service.
 process.env.RESEND_API_KEY ??= 're_test_auth_key'
 process.env.RESEND_FROM_EMAIL ??= 'noreply@test.edutrack.local'
 process.env.JWT_ACCESS_SECRET ??= 'test-jwt-access-secret-32-bytes-ok'
@@ -188,7 +187,6 @@ test('login handles lockouts, 5-attempt threshold, pending verification, 2FA cha
     (err: unknown) => err instanceof AppError && err.statusCode === 429 && err.code === 'LOGIN_TEMPORARILY_LOCKED',
   )
 
-  // 5th failed attempt locks login for 15 minutes and resets counter.
   const almostLockedUser = makeFakeUser({ _id: userId, passwordHash, failedLoginAttempts: 4 })
   t.mock.method(authRepository, 'findUserByIdentifier', async () => almostLockedUser)
   await assert.rejects(
@@ -214,7 +212,6 @@ test('login handles lockouts, 5-attempt threshold, pending verification, 2FA cha
   const twoFaResult = await authService.login('an@example.com', 'ValidPass@1', {})
   assert.equal('requiresTwoFactor' in twoFaResult && twoFaResult.requiresTwoFactor, true)
 
-  // Valid login creates session tokens and clears previous failures.
   const activeUser = makeFakeUser({ _id: userId, passwordHash, failedLoginAttempts: 2 })
   t.mock.method(authRepository, 'findUserByIdentifier', async () => activeUser)
   t.mock.method(authRepository, 'createSession', async () => ({ _id: new Types.ObjectId() }) as unknown as SessionDoc)
@@ -258,7 +255,6 @@ test('verifyTwoFactor, forgotPassword, resendOtp, and resetPassword enforce secu
     (err: unknown) => err instanceof AppError && err.statusCode === 429 && err.code === 'OTP_RESEND_TOO_SOON',
   )
 
-  // Password reuse check & session revocation on valid password reset.
   const resetUser = makeFakeUser({ _id: userId, passwordHash: oldPasswordHash })
   t.mock.method(authRepository, 'findOtpById', async () => makeOtpRecord(userId, 'password-reset', codeHash))
   t.mock.method(authRepository, 'findUserById', async () => resetUser)
@@ -317,7 +313,6 @@ test('loginWithGoogle creates new user, enforces GOOGLE_LINK_REQUIRED on unlinke
   const existingId = new Types.ObjectId().toString()
   t.mock.method(avatarStorageService, 'importGoogleAvatar', async () => undefined)
 
-  // Existing unlinked password email -> 409 GOOGLE_LINK_REQUIRED.
   t.mock.method(authRepository, 'findUserByGoogleId', async () => null)
   t.mock.method(authRepository, 'findUserByEmail', async () => makeFakeUser({ _id: existingId, email: 'taken@example.com' }))
   await assert.rejects(
@@ -325,7 +320,6 @@ test('loginWithGoogle creates new user, enforces GOOGLE_LINK_REQUIRED on unlinke
     (err: unknown) => err instanceof AppError && err.statusCode === 409 && err.code === 'GOOGLE_LINK_REQUIRED',
   )
 
-  // Brand-new Google user -> created active & emailVerified with profileCompleted: false.
   t.mock.method(authRepository, 'findUserByEmail', async () => null)
   t.mock.method(authRepository, 'usernameExists', async () => null)
   t.mock.method(authRepository, 'createUser', async (data: Record<string, unknown>) =>
@@ -342,7 +336,6 @@ test('loginWithGoogle creates new user, enforces GOOGLE_LINK_REQUIRED on unlinke
   assert.equal(createdLogin.user.profileCompleted, false)
   assert.equal(createdLogin.user.emailVerified, true)
 
-  // linkGoogleAccount blocks linking a Google account already owned by another user.
   t.mock.method(authRepository, 'findUserByGoogleId', async () => makeFakeUser({ _id: new Types.ObjectId() }))
   await assert.rejects(
     authService.linkGoogleAccount(existingId, { googleId: 'g-other' }),

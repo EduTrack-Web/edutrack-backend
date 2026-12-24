@@ -289,7 +289,6 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     throw new AppError(401, 'GOOGLE_EMAIL_UNVERIFIED', 'Email Google chưa được xác minh.')
   }
 
-  // 1. Luồng Liên kết tài khoản Google
   if (actionData.startsWith('link:')) {
     const linkUserId = actionData.split(':')[1]
     if (!linkUserId) {
@@ -304,7 +303,6 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     return
   }
 
-  // 3. Luồng Đăng nhập Google thông thường
   const result = await authService.loginWithGoogle({
     googleId: data.sub,
     email: data.email,
@@ -312,7 +310,6 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     ...(typeof data.picture === 'string' ? { avatarUrl: data.picture } : {}),
   }, requestContext(request))
   setAuthCookies(response, result.tokens)
-  // Tài khoản Google mới (chưa hoàn tất hồ sơ) được mời liên kết luôn Google Lịch.
   const targetPath = result.user.profileCompleted ? '/dashboard' : '/onboarding?offerGoogleCalendar=1'
   response.redirect(`${env.frontendUrl}${targetPath}`)
 }

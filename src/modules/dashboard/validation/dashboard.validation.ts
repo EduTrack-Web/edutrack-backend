@@ -138,10 +138,6 @@ export const parseDashboardDateRange = (
   return { startDate, endDate }
 }
 
-/**
- * Validates and normalizes `year` (1970..2100) and optional `month` (1..12)
- * query parameters for the activity-log endpoint.
- */
 export const parseActivityLogQuery = (
   query: Record<string, unknown>,
   now = new Date(),

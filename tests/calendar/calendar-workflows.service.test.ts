@@ -157,7 +157,6 @@ test('calendarShareService handles guest resolution, invitation response/leave, 
   t.mock.method(calendarRepository, 'leaveEvent', async () => ({ _id: eventId, userId: ownerId, title: 'Hội thảo' } as never))
   await assert.doesNotReject(() => calendarShareService.leaveEvent(userId, eventId))
 
-  // Join request flow: create -> approve -> adds guest & notifies.
   const reqObjId = new Types.ObjectId()
   const sharedDoc = {
     _id: eventId,
@@ -190,7 +189,6 @@ test('calendarShareService handles guest resolution, invitation response/leave, 
   assert.equal(sharedDoc.guests.length, 1)
   assert.equal(sharedDoc.joinRequests[0]?.status, 'approved')
 
-  // Public category subscribe blocks own calendar and loads public calendar events/ICS.
   t.mock.method(calendarRepository, 'findPublicCategoryByToken', async () =>
     ({ _id: catId, userId: { _id: new Types.ObjectId(ownerId), fullName: 'Minh' }, name: 'Lịch khoa', color: '#2563EB', settings: { privacy: 'public' } }) as never,
   )

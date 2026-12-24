@@ -70,7 +70,6 @@ test('adminService enforces actor permissions, protects self/admins/last-admin, 
 
   t.mock.method(adminRepository, 'findActorById', async () => ({ role: 'admin', status: 'active' }))
 
-  // Cannot lock self or another admin or already-locked or pending user.
   await assert.rejects(
     adminService.lockUser(adminId, adminId, 'Self'),
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN_USER_ACTION',
@@ -105,7 +104,6 @@ test('adminService enforces actor permissions, protects self/admins/last-admin, 
     (err: unknown) => err instanceof AppError && err.statusCode === 409 && err.code === 'LAST_ADMIN_PROTECTED',
   )
 
-  // Promoting verified active user to admin creates system notification.
   let createdNotifTitle = ''
   t.mock.method(adminRepository, 'findUserByIdForAdmin', async () => makeAdminUserItem({ id: targetId, role: 'user', status: 'active', emailVerified: true }))
   t.mock.method(adminRepository, 'updateUserRoleAndRevokeSessions', async () => makeAdminUserItem({ id: targetId, role: 'admin' }))

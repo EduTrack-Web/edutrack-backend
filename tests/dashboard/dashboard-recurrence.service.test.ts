@@ -75,7 +75,6 @@ test('expandEventOccurrencesInRange clamps monthly recurrence to end of shorter 
 })
 
 test('expandEventOccurrencesInRange handles weekdays and custom weekday filters with exceptionDates', () => {
-  // Friday 2026-12-25 -> Monday 2026-12-28 -> Tuesday 2026-12-29 (skips Sat 26, Sun 27)
   const weekdays = expandEventOccurrencesInRange(
     makeEvent({
       id: 'evt-wd',

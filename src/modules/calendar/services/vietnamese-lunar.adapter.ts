@@ -19,12 +19,6 @@ const isValidConversion = (
   && Number.isSafeInteger(value.year)
   && (value.monthSize === 29 || value.monthSize === 30)
 
-/**
- * Xác định múi giờ tính âm lịch theo mốc lịch sử Việt Nam:
- * - Từ 08/08/1967 trở đi (miền Bắc và cả nước từ 1976): UTC+7.
- * - Trước 08/08/1967: UTC+8 (theo lịch Hiệp Kỷ / Vạn niên thư / miền Bắc trước 1968).
- * - Giai đoạn 1955-07-01..1959-12-31 và 1967-08-08..1975-12-31 hai miền dùng múi giờ khác nhau.
- */
 const resolveVietnamHistoricalOffsets = (
   isoDate: string,
 ): { primaryOffset: 7 | 8; southOffset?: 7 | 8 } => {

@@ -109,7 +109,6 @@ export const adminService = {
 
     disconnectChatUserSockets(targetUserId)
 
-    // Gửi email thông báo best-effort để không làm fail thao tác khóa nếu chưa cấu hình mail.
     void sendAccountLockedEmail(updated.email, updated.fullName, reason).catch((error: unknown) => {
       console.warn(
         '[Admin] Could not send account locked email:',

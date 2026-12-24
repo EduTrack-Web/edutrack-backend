@@ -45,7 +45,6 @@ test('calendarService validates inputs, enforces category permissions on create/
     (err: unknown) => err instanceof AppError && err.statusCode === 404 && err.code === 'EVENT_NOT_FOUND',
   )
 
-  // Creating event in a viewer-only shared category is rejected 403.
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
     ({
       _id: catId,
@@ -67,7 +66,6 @@ test('calendarService validates inputs, enforces category permissions on create/
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
   )
 
-  // Creating task auto-assigns task category and forces private visibility when requested public.
   let capturedPayload: Record<string, unknown> | undefined
   t.mock.method(calendarRepository, 'ensureTaskCategoryForUser', async () => ({ _id: catId } as unknown as CategoryDoc))
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
@@ -112,7 +110,6 @@ test('calendarService validates inputs, enforces category permissions on create/
   assert.equal(capturedPayload?.visibility, 'private')
   assert.equal(createdTask.entryType, 'task')
 
-  // Delete requires googleDeleteScope when active Google mapping exists and blocks read-only 'both'.
   t.mock.method(calendarRepository, 'findEventById', async () =>
     ({
       _id: eventId,
@@ -146,7 +143,6 @@ test('calendarCategoryService enforces uniqueness, locks task category metadata,
     (err: unknown) => err instanceof AppError && err.statusCode === 409 && err.code === 'CATEGORY_EXISTS',
   )
 
-  // Updating locked Task category name throws 400 TASK_CATEGORY_LOCKED.
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
     ({
       _id: catId,
@@ -242,7 +238,6 @@ test('calendarShareService validates ownership, blocks tasks, and returns shared
   assert.equal(eventDoc.isShareEnabled, false)
   assert.equal(eventDoc.shareToken, null)
 
-  // Shared preview resolves viewerStatus correctly and rejects blank tokens.
   await assert.rejects(
     calendarShareService.getSharedEventByToken(strangerId, '   '),
     (err: unknown) => err instanceof AppError && err.statusCode === 404 && err.code === 'SHARED_EVENT_NOT_FOUND',

@@ -10,7 +10,6 @@ import {
   UpstreamHolidaySchemaError,
 } from '@/modules/calendar/services/official-holiday-upstream.service.js'
 
-// Excerpt of the real vietnamese-days@1.5.4 payload for 2026 (dist/years/2026.json).
 const UPSTREAM_2026_EXCERPT = {
   holidays: {
     '2026-01-02': "New Year's Day,Tết Dương lịch,1",

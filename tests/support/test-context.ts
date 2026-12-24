@@ -37,7 +37,6 @@ export const dropTestDatabase = async (): Promise<void> => {
   await mongoose.disconnect()
 }
 
-/** `realtime` gắn Socket.IO giống `src/server.ts` để kiểm thử cập nhật tức thời. */
 export const startTestServer = async (port = 0, realtime = false): Promise<{ baseUrl: string; server: Server; stop: () => Promise<void> }> => {
   const app = createApp()
   const server = createServer(app)
@@ -73,7 +72,6 @@ export interface ApiResult {
   text: string
 }
 
-/** Client HTTP có cookie jar, tự lấy CSRF token giống trình duyệt. */
 export class ApiClient {
   readonly cookies = new Map<string, string>()
 
@@ -134,7 +132,6 @@ export const seedUser = async (overrides: Record<string, unknown> = {}): Promise
   return { id: String(user._id), username: user.username, email: user.email, fullName: user.fullName, role: user.role }
 }
 
-/** Client đã xác thực bằng access token do chính tokenService ký, không tốn hạn mức đăng nhập. */
 export const clientFor = (baseUrl: string, user: SeededUser): ApiClient => {
   const client = new ApiClient(baseUrl)
   client.cookies.set('edutrack_access', createAccessToken(user.id, user.role))

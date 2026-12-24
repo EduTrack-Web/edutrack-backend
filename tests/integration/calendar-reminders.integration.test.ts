@@ -93,7 +93,6 @@ describe('Tích hợp lịch và nhắc nhở: job/service + MongoDB thật', { 
     await waitFor(async () => await reminders() === 1)
     await EventModel.deleteMany({})
     await NotificationModel.deleteMany({})
-    // Chuỗi ngày trong tuần bắt đầu 7 ngày trước: hôm nay là ngày làm việc thì có nhắc, cuối tuần thì không.
     await newEvent(10 * MINUTE - 7 * DAY, { recurrence: { frequency: 'weekdays', interval: 1 } })
     await checkAndSendReminders()
     await settle()

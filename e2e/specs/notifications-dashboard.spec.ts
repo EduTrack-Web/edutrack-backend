@@ -23,7 +23,6 @@ test.describe('Phân hệ Thông báo & Tổng quan', () => {
   })
 
   test('[US-74.AC3] tạo tệp Excel gặp lỗi thì báo lỗi rõ ràng', async ({ member: { page } }) => {
-    // Chặn tải thư viện tạo Excel để mô phỏng lỗi khi tạo tệp ngay trên trình duyệt.
     await page.route(/exceljs/i, (route) => route.abort())
     await page.goto('/dashboard')
     await page.getByRole('button', { name: 'Xuất báo cáo' }).first().click()
@@ -51,7 +50,6 @@ test.describe('Phân hệ Quản trị hệ thống', () => {
     const card = (name: string) => page.locator('article').filter({ has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) })
     await expect(card('Cơ sở dữ liệu').getByText('Hoạt động tốt')).toBeVisible()
     await expect(card('Đăng nhập Google').getByText('Chưa cấu hình')).toBeVisible()
-    // Email có cấu hình và lời gọi thử thành công (được chặn cục bộ, không gửi ra ngoài).
     await expect(card('Dịch vụ gửi Email').getByText('Mã phản hồi kiểm tra')).toBeVisible()
   })
 })

@@ -76,6 +76,7 @@ export const createDirectConversationMessage: RequestHandler = async (request, r
         conversationId: result.message.conversationId,
         lastMessage: {
           id: result.message.id,
+          ...(result.message.attachment ? { attachment: result.message.attachment } : {}),
           content: formatMessageSidebarPreview(result.message.content),
           sender: result.message.sender,
           isOwn: false,

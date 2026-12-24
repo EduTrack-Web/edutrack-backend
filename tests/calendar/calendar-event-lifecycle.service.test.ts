@@ -60,7 +60,6 @@ test('calendarService.updateEvent enforces permissions and handles recurring mod
   t.mock.method(googleCalendarSyncService, 'enqueueLocalEventPush', async () => undefined)
   t.mock.method(googleCalendarSyncService, 'enqueueDetachedGoogleEventPush', async () => undefined)
 
-  // Read-only Google event blocks updates with 403 EVENT_READ_ONLY.
   t.mock.method(UserModel, 'findById', () => selectLeanStub({ email: 'owner@edu.vn', fullName: 'Owner' }) as never)
   t.mock.method(calendarRepository, 'findEventById', async () =>
     makeEventDoc({ _id: eventId, userId: ownerId, calendarId: catId, isGoogleReadOnly: true }),
@@ -70,7 +69,6 @@ test('calendarService.updateEvent enforces permissions and handles recurring mod
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'EVENT_READ_ONLY',
   )
 
-  // Guest with canInviteOthers only (canModify: false) strips non-guest fields safely.
   let capturedGuestUpdate: Record<string, unknown> | undefined
   t.mock.method(UserModel, 'findById', (id: unknown) =>
     selectLeanStub(
@@ -102,7 +100,6 @@ test('calendarService.updateEvent enforces permissions and handles recurring mod
   assert.equal(capturedGuestUpdate?.title, undefined)
   assert.equal(Array.isArray(capturedGuestUpdate?.guests), true)
 
-  // Recurring splits: 'this', 'following', and 'all_this_weekday'.
   let createdStandalone: Record<string, unknown> | undefined
   t.mock.method(UserModel, 'findById', () => selectLeanStub({ email: 'owner@edu.vn', fullName: 'Owner' }) as never)
   t.mock.method(calendarRepository, 'findCategoryDocById', async () => ({ _id: catId, userId: ownerId, sharedWith: [] }) as unknown as CategoryDoc)
@@ -164,7 +161,6 @@ test('calendarService.deleteEvent and toggleTaskComplete handle recurring modes 
   t.mock.method(googleCalendarSyncService, 'enqueueLocalEventPush', async () => undefined)
   t.mock.method(googleCalendarSyncService, 'enqueueLocalEventDelete', async () => undefined)
 
-  // Delete single occurrence with local_only adds googleExceptionDates.
   let updateSet: Record<string, unknown> | undefined
   t.mock.method(calendarRepository, 'findEventById', async () =>
     makeEventDoc({ _id: eventId, userId: ownerId, calendarId: catId }),

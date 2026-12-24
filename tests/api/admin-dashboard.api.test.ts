@@ -119,7 +119,6 @@ describe('API quản trị, tổng quan và thông báo (HTTP thật + MongoDB t
   it('[US-77.AC1][US-77.AC2][US-77.AC3] thống kê: khoảng hợp lệ, khoảng sai bị từ chối, CSV tải được', async () => {
     assert.equal((await asAdmin.get('/admin/stats/overview')).status, 200)
     const custom = (query: string) => asAdmin.get(`/admin/stats/overview?preset=custom&${query}`)
-    // Đúng 365 ngày (tính cả hai đầu) là hợp lệ, 366 ngày thì không.
     assert.equal((await custom('from=2025-01-01&to=2025-12-31')).status, 200)
     for (const [query, field] of [
       ['', 'from'], ['from=2026-02-01&to=2026-01-01', 'from'], ['from=2025-01-01&to=2026-01-01', 'to'],

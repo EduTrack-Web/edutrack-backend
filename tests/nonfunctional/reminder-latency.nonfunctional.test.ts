@@ -19,7 +19,6 @@ describe('Phi chức năng – độ trễ nhắc nhở với bộ lập lịch 
     const user = await seedUser()
     timer = startReminderScheduler()
     const startedAt = Date.now()
-    // Mốc 1 giây là trường hợp xấu nhất: phải chờ gần trọn một chu kỳ quét.
     const triggers = [1, 7, 13, 19, 25, 31].map((seconds) => startedAt + seconds * 1_000)
     await EventModel.insertMany(triggers.map((trigger, index) => ({
       userId: user.id, title: `Mốc ${index}`, entryType: index % 2 ? 'task' : 'event', startDate: new Date(trigger + 5 * 60_000), endDate: new Date(trigger + 65 * 60_000),

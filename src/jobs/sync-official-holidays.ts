@@ -15,7 +15,6 @@ const parseCliArgs = (): {
   targetVersion?: number
 } => {
   const args = process.argv.slice(2)
-  // Refuse the removed flag: ignoring it would turn a former dry check into a real database write.
   if (args.includes('--validate-only')) {
     throw new Error('--validate-only đã bị bỏ. Dùng "npm run holidays:validate" để chỉ kiểm tra dữ liệu.')
   }

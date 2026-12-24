@@ -130,7 +130,6 @@ test('HTTP integration enforces role authorization on admin routes and propagate
     })
     assert.equal(adminStats.status, 200)
 
-    // Invalid event payload -> 400 EVENT_VALIDATION_ERROR with fieldErrors.
     currentRole = 'user'
     const invalidEvent = await fetch(`${baseUrl}/api/v1/calendar/events`, {
       method: 'POST',

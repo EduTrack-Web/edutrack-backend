@@ -105,7 +105,6 @@ test.describe('Phân hệ Tài khoản & xác thực', () => {
 })
 
 test('Tài khoản Google mới được mời liên kết Google Lịch; chọn "Để sau" thì không hỏi lại', async ({ member: { page } }) => {
-  // Máy chủ kiểm thử không có khóa OAuth Google nên chỉ giả câu trả lời "có thể mời".
   await page.route('**/calendar/google/link-offer', (route) => route.fulfill({ json: { success: true, data: { available: true } } }))
   await page.goto('/dashboard?offerGoogleCalendar=1')
   const dialog = page.getByRole('dialog', { name: 'Liên kết luôn Google Lịch?' })

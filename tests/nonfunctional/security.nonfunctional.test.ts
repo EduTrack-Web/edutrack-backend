@@ -27,7 +27,6 @@ const MOUNTS: Array<[string, Router]> = [
   ['/note-images', noteImagesRouter], ['/trash/notes', trashedNotesRouter], ['/chat', chatRouter], ['/calendar', calendarRouter],
   ['/dashboard', dashboardRouter], ['/notifications', notificationRouter], ['/admin', adminRouter],
 ]
-/** Ngoại lệ công khai theo NFR-02, cùng callback/webhook do máy chủ Google gọi (xác thực bằng state/channel token). */
 const isPublic = (path: string): boolean => /^\/(health|auth)(\/|$)/.test(path) || /^\/calendar\/(public\/:publicToken(\/export-file)?|google\/(callback|webhook))$/.test(path)
 
 const routes = MOUNTS.flatMap(([prefix, router]) => router.stack.flatMap((layer) => {
@@ -111,7 +110,6 @@ describe('Phi chức năng – bảo mật trên HTTP thật', { skip: skipWitho
       const data = new FormData()
       data.append('avatar', new Blob(['khong phai anh'], { type }), name)
       const { body } = await user.put('/users/me/avatar', data)
-      // Khi chưa cấu hình Cloudinary, máy chủ ghi tệp vào public/uploads; xóa đúng tệp ca này vừa tạo.
       const saved = JSON.stringify(body).match(/avatar_[0-9a-f]{24}_\d+\.\w+/)?.[0]
       if (saved) await unlink(join('public/uploads/avatars', saved))
       return body.code as string | undefined
@@ -121,7 +119,6 @@ describe('Phi chức năng – bảo mật trên HTTP thật', { skip: skipWitho
       [await send('a.heic', 'image/heic'), await send('a.tiff', 'image/tiff'), await send('a.psd', 'image/vnd.adobe.photoshop'), await send('a.gif', 'image/png')],
       ['INVALID_FILE_TYPE', 'INVALID_FILE_TYPE', 'INVALID_FILE_TYPE', 'INVALID_FILE_TYPE'],
     )
-    // Đúng MIME và phần mở rộng nhưng nội dung không phải ảnh: chặn bằng chữ ký tệp.
     assert.equal(await send('a.png', 'image/png'), 'IMAGE_CONTENT_INVALID')
   })
 
@@ -132,7 +129,6 @@ describe('Phi chức năng – bảo mật trên HTTP thật', { skip: skipWitho
       const statuses: number[] = []
       for (let index = 0; index < 10; index += 1) statuses.push((await client.post('/auth/sessions', { identifier: `khong-co-${index}`, password: VALID_PASSWORD })).status)
       const blocked = await client.post('/auth/sessions', { identifier: 'khong-co-11', password: VALID_PASSWORD })
-      // Ca CSRF đã dùng 2 lượt của cùng bộ đếm IP (đăng nhập và xác minh 2FA), nên còn 8 lượt được xử lý.
       assert.equal(statuses.filter((status) => status === 401).length, 8)
       assert.equal(blocked.status, 429)
       assert.match(blocked.headers.get('ratelimit-policy') ?? '', /w=900/)

@@ -6,7 +6,6 @@ import { after, before, describe, test } from 'node:test'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { clientFor, connectTestDatabase, dropTestDatabase, seedUser, startTestServer } from '../support/test-context.js'
 
-/** Biên 2/3/30/31 và các phân vùng tương đương theo US-05.AC6, US-07.AC3, BR-03. */
 const VALID_NAMES = ['abc', 'a'.repeat(30), 'an-nguyen', 'an_nguyen', '123', '---', 'AnNguyen09']
 const INVALID_NAMES = [
   'ab', 'a'.repeat(31), '   ', ' abc', 'abc ', 'an nguyen', 'an\tnguyen', 'nguyễn', 'ĐẠT-01', 'Ánh01', 'nguye\u0302n',

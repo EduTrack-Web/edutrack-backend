@@ -94,7 +94,6 @@ const PROBE_TIMEOUT_MS = 3_000
 
 type ProbeResult = { reachable: boolean; status?: number; body?: string; latencyMs: number; error?: string }
 
-/** Gọi thử dịch vụ ngoài có giới hạn thời gian; dùng `globalThis.fetch` để kiểm thử thay thế được. */
 const probe = async (url: string, headers?: Record<string, string>): Promise<ProbeResult> => {
   const startedAt = Date.now()
   try {
@@ -106,7 +105,6 @@ const probe = async (url: string, headers?: Record<string, string>): Promise<Pro
   }
 }
 
-/** US-78.AC2, NFR-10: có cấu hình chưa đủ, phải xác nhận dịch vụ thực sự phản hồi mới báo bình thường. */
 const classifyProbe = (
   base: Omit<ServiceHealthItem, 'status' | 'summary'>,
   result: ProbeResult,
@@ -131,7 +129,6 @@ const checkEmailHealth = async (): Promise<ServiceHealthItem> => {
   const configured = checkEmailConfig()
   if (configured.status !== 'healthy') return configured
   const result = await probe('https://api.resend.com/domains', { Authorization: `Bearer ${env.resendApiKey!.trim()}` })
-  // Khóa Resend chỉ có quyền gửi trả 401 restricted_api_key ở endpoint này: vẫn chứng tỏ dịch vụ và khóa hoạt động.
   return classifyProbe(configured, result, configured.summary, (_status, body) => body.includes('restricted_api_key'))
 }
 

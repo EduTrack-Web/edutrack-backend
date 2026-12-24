@@ -6,13 +6,11 @@ import { cpus } from 'node:os'
 import { after, before, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-/** Mặc định đúng mức NFR-07; đổi biến này chỉ để khảo sát, kết quả báo cáo dùng 200. */
 const USERS = Number(process.env.EDUTRACK_PERF_USERS ?? 200)
 const DURATION_MS = 20_000
 const [EVENTS, NOTES] = [50, 30]
 const skip = skipWithoutMongo || (process.env.EDUTRACK_RUN_PERF === '1' ? false : 'Đo tải chỉ chạy riêng khi đặt EDUTRACK_RUN_PERF=1')
 
-/** Tải cục bộ: 200 người dùng ảo, mỗi người lặp lịch → ghi chú → tổng quan, nghỉ 0,5–1,5 giây giữa hai yêu cầu. */
 describe(`Phi chức năng – thời gian phản hồi với ${USERS} người dùng đồng thời`, { skip }, () => {
   let child: ChildProcess
   let target: { baseUrl: string; tokens: string[] }

@@ -172,8 +172,6 @@ export interface CalendarEventResponse {
 
 export interface CreateEventInput {
   calendarId?: string | null
-  /** Lịch Google đích; khi có thì sự kiện được tạo trong lịch Google đó thay vì lịch EduTrack. */
-  googleCalendarConnectionId?: string
   entryType: EntryType
   title: string
   description?: string
@@ -221,8 +219,6 @@ export interface UpdateEventInput {
   checklist?: SubtaskItem[]
   reminders?: ReminderItem[]
   recurrence?: RecurrenceConfig
-  /** Chuyển sự kiện EduTrack sang một lịch Google đã bật EduTrack ➔ Google. */
-  googleCalendarConnectionId?: string
   mode?: RecurringUpdateMode
   targetDate?: string
   exceptionDates?: string[] | Date[]

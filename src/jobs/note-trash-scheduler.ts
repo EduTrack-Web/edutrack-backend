@@ -18,9 +18,6 @@ const runPurgeTick = async (): Promise<void> => {
   }
 }
 
-/**
- * Chạy dọn dẹp ghi chú quá hạn 30 ngày trong thùng rác theo chu kỳ.
- */
 export const startNoteTrashPurgeScheduler = (
   intervalMs = DEFAULT_NOTE_TRASH_PURGE_INTERVAL_MS,
 ): NodeJS.Timeout => {

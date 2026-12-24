@@ -169,7 +169,7 @@ const toRequestItem = (raw: PersistedAccessRequest): NoteAccessRequestItem => {
     createdAt: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : new Date(raw.createdAt).toISOString(),
     requester: {
       id: populated ? String(populated._id) : String(raw.requesterId),
-      fullName: populated?.fullName ?? 'Người dùng EduTrack',
+      fullName: populated?.fullName ?? 'Tài khoản đã xóa',
       username: populated?.username ?? 'user',
       ...(populated?.avatarUrl ? { avatarUrl: populated.avatarUrl } : {}),
     },

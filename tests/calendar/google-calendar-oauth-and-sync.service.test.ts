@@ -172,7 +172,6 @@ test('googleCalendarOAuthService.completeOAuthCallback handles guards, add flow,
       (err: unknown) => err instanceof AppError && err.statusCode === 503 && err.code === 'GOOGLE_OAUTH_NOT_CONFIGURED',
     )
 
-    // Happy add flow with calendar read scope fallback on insufficientPermissions.
     t.mock.method(globalThis, 'fetch', async (input: string | URL | Request) => {
       const url = String(input)
       if (url.includes('oauth2.googleapis.com/token')) {
@@ -219,7 +218,6 @@ test('googleCalendarOAuthService.completeOAuthCallback handles guards, add flow,
     assert.equal(added.isNewConnection, true)
     assert.equal(upsertedCalendarsCount, 1)
 
-    // Reconnect mismatch triggers 409 GOOGLE_ACCOUNT_MISMATCH, matching sub updates cleanly.
     const reconnectState = encodeCalendarOAuthState({
       purpose: 'calendar_sync',
       mode: 'reconnect',
@@ -298,7 +296,6 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
 
   const processor = new GoogleOutboundSyncProcessor(fakeAdapter, fakeTokenManager)
 
-  // Enqueue local push routes by syncOrigin and delete handles pending placeholder, local_only, and both.
   const enqueuedJobs: Array<Record<string, unknown>> = []
   let syncOrigin = 'local'
   t.mock.method(googleCalendarRepository, 'findEventById', async () =>
@@ -347,13 +344,11 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
   assert.equal(deletedMappingIds, 1)
   assert.equal(suppressedMapping, true)
 
-  // Sự kiện lấy từ Google được ghi ngược lên đúng lịch Google của nó.
   syncOrigin = 'google'
   await processor.enqueueLocalEventPush(userId, eventId.toString())
   assert.equal(enqueuedJobs.length, 2)
   assert.ok(enqueuedJobs.every((job) => job.jobType === 'event_push'))
 
-  // executeEventPushJob recreates remotely deleted event (404 -> insert) and demotes 403 forbidden.
   let updatedEventSyncFields: Record<string, unknown> | undefined
   t.mock.method(googleCalendarRepository, 'findCalendarById', async () =>
     ({ _id: calConnId, googleCalendarId: 'primary', backgroundColor: '#2563EB' }) as unknown as CalendarConnDoc,
@@ -378,7 +373,6 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
   assert.equal(insertedCount, 1)
   assert.equal(updatedEventSyncFields?.googleEventId, 'g-created-1')
 
-  // 403 forbidden demotes mapping and marks event read-only when 0 editable mappings remain.
   let demotedReadOnly = false
   t.mock.method(googleCalendarRepository, 'findMappingById', async () =>
     ({
@@ -398,7 +392,6 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
   await assert.rejects(() => processor.executeEventPushJob(claimPush))
   assert.equal(demotedReadOnly, true)
 
-  // executeEventDeleteJob & pushResolvedConflictToGoogle succeed cleanly.
   t.mock.method(googleCalendarRepository, 'findMappingById', async () =>
     ({
       _id: mappingId,

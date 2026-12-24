@@ -4,7 +4,6 @@ import { connectDatabase, disconnectDatabase } from '@/config/database.js'
 import { env } from '@/config/env.js'
 import { cleanupGoogleLocalCopies } from '@/modules/calendar/services/google-local-copy-cleanup.service.js'
 
-// Mặc định chỉ đếm. `--apply` xếp hàng xoá (worker đồng bộ thực hiện); `--include-deleted` gồm cả bản sao của sự kiện đã xoá.
 const run = async (): Promise<void> => {
   if (!env.mongoUri) throw new Error('MONGODB_URI is required')
   const apply = process.argv.includes('--apply')

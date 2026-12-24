@@ -31,7 +31,6 @@ export class GoogleOutboundSyncProcessor {
   public async enqueueLocalEventPush(userId: string, eventId: string): Promise<void> {
     try {
       const event = await googleCalendarRepository.findEventById(userId, eventId)
-      // Chỉ sự kiện lấy từ Google Lịch mới được ghi ngược lên Google; sự kiện tạo trên EduTrack ở lại EduTrack.
       if (!event || event.entryType !== 'event' || event.syncOrigin !== 'google') return
 
       await this.enqueueGoogleOriginEventPush(userId, eventId)
@@ -43,22 +42,6 @@ export class GoogleOutboundSyncProcessor {
     }
   }
 
-  /** Sự kiện mới được tạo thẳng vào một lịch Google đã bật EduTrack ➔ Google. */
-  public async enqueueNewGoogleEventPush(params: {
-    userId: string
-    integrationId: string
-    calendarConnectionId: string
-    googleCalendarId: string
-    accessRole: GoogleCalendarAccessRole
-    eventId: string
-  }): Promise<void> {
-    await this.ensureMappingAndEnqueuePush({ ...params, canEdit: true })
-  }
-
-  /**
-   * Bật lại EduTrack ➔ Google: đẩy bù các sự kiện Google đã được sửa trên EduTrack trong lúc tắt.
-   * Việc xóa trong lúc tắt không được phát lại, vì người dùng đã được báo là chỉ xóa trên EduTrack.
-   */
   public async enqueuePendingLocalEdits(userId: string, integrationId: string): Promise<void> {
     const mappings = await googleCalendarRepository.findMappingsByIntegrationId(userId, integrationId)
     for (const mapping of mappings) {
@@ -290,7 +273,6 @@ export class GoogleOutboundSyncProcessor {
     const integrationId = String(conflict.integrationId)
     const integration = await googleCalendarRepository.findIntegrationById(userId, integrationId)
     if (!integration?.syncToGoogleEnabled) {
-      // Đã tắt EduTrack ➔ Google: giữ lựa chọn trên EduTrack, lấy bản Google làm mốc để còn đẩy bù khi bật lại.
       await googleCalendarRepository.updateMappingById(conflict.mappingId, {
         status: 'synced',
         lastSyncedAt: new Date(),

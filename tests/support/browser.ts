@@ -1,7 +1,3 @@
-/**
- * Điều khiển Chrome thật qua Chrome DevTools Protocol bằng WebSocket có sẵn của Node, không cần cài thêm framework.
- * Cần `EDUTRACK_TEST_FRONTEND_DIR` (thư mục mã nguồn frontend đã `npm ci`) và Chrome; thiếu một trong hai thì test SKIP.
- */
 import { skipWithoutMongo } from './isolated-env.js'
 
 import assert from 'node:assert/strict'
@@ -69,7 +65,6 @@ export class Page {
   waitText = (text: string) => this.waitFor(`document.body.innerText.includes(${JSON.stringify(text)})`)
   text = (selector: string) => this.evaluate<string | null>(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? null`)
 
-  /** Nhập bằng sự kiện bàn phím của trình duyệt sau khi chọn toàn bộ nội dung cũ. */
   async fill(selector: string, value: string): Promise<void> {
     const target = JSON.stringify(selector)
     await this.waitFor(`document.querySelector(${target})`)
@@ -85,7 +80,6 @@ export class Page {
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode })
   }
 
-  /** Bấm chuột thật vào giữa phần tử đang hiển thị và không bị che. */
   async click(find: string): Promise<void> {
     const point = await until(async () => this.evaluate<{ x: number; y: number } | null>(`(() => {
       const el = ${find}
@@ -102,7 +96,6 @@ export class Page {
   }
 
   clickSelector = (selector: string) => this.click(`document.querySelector(${JSON.stringify(selector)})`)
-  /** Bấm nút/liên kết đang hiển thị có đúng nhãn chữ hoặc aria-label; `within` giới hạn vùng tìm. */
   clickText = (label: string, within = 'document') => this.click(`[...(${within}).querySelectorAll('button, a')].filter((el) => el.offsetParent !== null
     && (el.innerText.trim() === ${JSON.stringify(label)} || el.getAttribute('aria-label') === ${JSON.stringify(label)})).at(-1)`)
 
@@ -112,14 +105,12 @@ export class Page {
 
 export interface BrowserApp { newPage: () => Promise<Page>; stop: () => Promise<void> }
 
-/** Build frontend trỏ tới API kiểm thử, phục vụ bằng `vite preview`, rồi mở Chrome với hồ sơ tạm. */
 export const startBrowserApp = async (webPort: number, apiPort: number): Promise<BrowserApp> => {
   assert.ok(frontendDir && chromePath)
   const workDir = await mkdtemp(join(tmpdir(), 'edutrack-e2e-'))
   const vite = join(frontendDir, 'node_modules/vite/bin/vite.js')
   const dist = join(workDir, 'dist')
   const webUrl = `http://localhost:${webPort}`
-  // Vite mới khóa theo dự án: các file test chạy song song phải bỏ khóa (bản cũ không có cờ này).
   const cli = await readFile(join(frontendDir, 'node_modules/vite/dist/node/cli.js'), 'utf8')
   const bypassLock = cli.includes('--bypass-lock') ? ['--bypass-lock'] : []
   const build = spawn(process.execPath, [vite, 'build', '--outDir', dist, '--emptyOutDir', '--logLevel', 'error', ...bypassLock], {
@@ -169,7 +160,6 @@ export const startBrowserApp = async (webPort: number, apiPort: number): Promise
     })
     return {
       stop,
-      /** Mỗi trang có ngữ cảnh riêng (cookie, localStorage tách biệt) như một trình duyệt khác. */
       newPage: async () => {
         const { browserContextId } = await send('Target.createBrowserContext')
         const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId })
@@ -177,10 +167,8 @@ export const startBrowserApp = async (webPort: number, apiPort: number): Promise
         const page = new Page((method, params) => send(method, params, sessionId), webUrl)
         pages.set(sessionId, page)
         await Promise.all(['Page.enable', 'Runtime.enable', 'Network.enable'].map((method) => page.command(method)))
-        // Test không phụ thuộc mạng ngoài và không gửi số liệu giả vào Google Analytics.
         await page.command('Network.setBlockedURLs', { urls: ['*googletagmanager.com*', '*google-analytics.com*'] })
         await page.setViewport(1440)
-        // Giao diện mặc định theo hệ thống; cố định tiếng Việt cho lần mở đầu, không ghi đè lựa chọn về sau.
         await page.command('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.getItem('edutrack-language') ?? localStorage.setItem('edutrack-language', 'VI')` })
         return page
       },

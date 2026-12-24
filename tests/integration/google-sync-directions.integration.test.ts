@@ -13,7 +13,6 @@ import { GoogleSyncJobModel } from '@/modules/calendar/models/google-sync-job.mo
 import { calendarService } from '@/modules/calendar/services/calendar.service.js'
 import { googleCalendarSyncService } from '@/modules/calendar/services/google-calendar-sync.service.js'
 
-// Không chạy worker: chỉ kiểm tra việc gì được xếp hàng và trạng thái dữ liệu theo từng chiều đồng bộ.
 describe('Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)', { skip: skipWithoutMongo }, () => {
   before(async () => { await mongoose.connect(isolatedMongoUri!); await GoogleSyncJobModel.init() })
   after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect() })
@@ -25,32 +24,29 @@ describe('Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)', { skip
     const calendar = await GoogleCalendarModel.collection.insertOne({ userId: user._id, integrationId: account.insertedId, googleCalendarId: 'a@gmail.com', summary: 'a@gmail.com', accessRole: 'owner', isSelected: true, backgroundColor: '#2563EB' })
     return { userId, integrationId: String(account.insertedId), calendarId: String(calendar.insertedId) }
   }
-  const newEvent = (userId: string, googleCalendarConnectionId?: string) =>
-    calendarService.createEvent(userId, { title: 'Họp', entryType: 'event', startDate: '2027-01-05T02:00:00.000Z', endDate: '2027-01-05T03:00:00.000Z', ...(googleCalendarConnectionId ? { googleCalendarConnectionId } : {}) })
+  const newEvent = (userId: string) =>
+    calendarService.createEvent(userId, { title: 'Họp', entryType: 'event', startDate: '2027-01-05T02:00:00.000Z', endDate: '2027-01-05T03:00:00.000Z' })
+  const googleEvent = async (userId: string, integrationId: string, calendarId: string) => {
+    const created = await newEvent(userId)
+    await EventModel.updateOne({ _id: created.id }, { syncOrigin: 'google', calendarId: null, googleSource: { integrationId, calendarConnectionId: calendarId, accountEmail: 'a@gmail.com', calendarName: 'a@gmail.com', calendarColor: '#2563EB', accessRole: 'owner' } })
+    await GoogleEventMappingModel.create({ userId, integrationId, calendarConnectionId: calendarId, eduTrackEventId: created.id, googleCalendarId: 'a@gmail.com', googleEventId: `g-${created.id}`, accessRole: 'owner', canEdit: true, status: 'synced', idempotencyKey: `test-${created.id}` })
+    return { id: created.id }
+  }
   const jobs = (userId: string) => GoogleSyncJobModel.find({ userId }).lean()
   const toggle = (userId: string, integrationId: string, syncToGoogleEnabled: boolean) =>
     googleCalendarSyncService.updateIntegrationSettings(userId, integrationId, { syncToGoogleEnabled })
 
-  it('chọn lịch Google khi tạo thì xếp hàng đẩy lên; lịch EduTrack thì không', async () => {
-    const { userId, calendarId } = await setup(true)
-    await newEvent(userId)
+  it('sự kiện tạo trên EduTrack không được đẩy lên Google', async () => {
+    const { userId } = await setup(true)
+    const created = await newEvent(userId)
+    await calendarService.updateEvent(userId, created.id, { title: 'Họp đã đổi' })
+    await new Promise((resolve) => setTimeout(resolve, 200))
     assert.equal((await jobs(userId)).length, 0)
-    const created = await newEvent(userId, calendarId)
-    assert.equal(created.syncOrigin, 'google')
-    assert.equal(created.googleSource?.calendarConnectionId, calendarId)
-    assert.deepEqual((await jobs(userId)).map((job) => job.jobType), ['event_push'])
-  })
-
-  it('từ chối tạo vào lịch Google khi đã tắt EduTrack ➔ Google, không lưu sự kiện', async () => {
-    const { userId, calendarId } = await setup(false)
-    await assert.rejects(() => newEvent(userId, calendarId), { code: 'GOOGLE_CALENDAR_NOT_WRITABLE' })
-    assert.equal(await EventModel.countDocuments({ userId }), 0)
   })
 
   it('tắt chiều đẩy: xóa chỉ trên EduTrack dù client gửi "both"', async () => {
     const { userId, integrationId, calendarId } = await setup(true)
-    const created = await newEvent(userId, calendarId)
-    await GoogleEventMappingModel.updateOne({ eduTrackEventId: created.id }, { googleEventId: 'g-1', status: 'synced' })
+    const created = await googleEvent(userId, integrationId, calendarId)
     await GoogleSyncJobModel.deleteMany({ userId })
     await toggle(userId, integrationId, false)
     await calendarService.deleteEvent(userId, created.id, undefined, undefined, 'both')
@@ -60,13 +56,11 @@ describe('Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)', { skip
 
   it('bật lại chiều đẩy: chỉ đẩy bù sự kiện đã sửa trong lúc tắt', async () => {
     const { userId, integrationId, calendarId } = await setup(true)
-    const edited = await newEvent(userId, calendarId)
-    const untouched = await newEvent(userId, calendarId)
+    const edited = await googleEvent(userId, integrationId, calendarId)
+    const untouched = await googleEvent(userId, integrationId, calendarId)
     for (const event of [edited, untouched]) {
       const doc = await EventModel.findById(event.id).lean()
       await GoogleEventMappingModel.updateOne({ eduTrackEventId: event.id }, {
-        googleEventId: `g-${event.id}`,
-        status: 'synced',
         baseSnapshot: { title: doc!.title, description: doc!.description, startDate: doc!.startDate, endDate: doc!.endDate, isAllDay: doc!.isAllDay, location: doc!.location, onlineMeetingUrl: doc!.onlineMeetingUrl, availability: doc!.availability, visibility: doc!.visibility, timeZone: doc!.timeZone, recurrence: doc!.recurrence, exceptionDates: [] },
       })
     }
@@ -77,16 +71,6 @@ describe('Bốn tổ hợp chiều đồng bộ Google (MongoDB thật)', { skip
     assert.equal((await jobs(userId)).length, 0)
     await toggle(userId, integrationId, true)
     assert.deepEqual((await jobs(userId)).map((job) => String(job.eventId)), [edited.id])
-  })
-
-  it('sửa sự kiện EduTrack: chuyển được sang lịch Google ghi được, xếp hàng đẩy lên', async () => {
-    const { userId, calendarId } = await setup(true)
-    const created = await newEvent(userId)
-    const moved = await calendarService.updateEvent(userId, created.id, { googleCalendarConnectionId: calendarId })
-    assert.equal(moved.syncOrigin, 'google')
-    assert.equal(moved.googleSource?.calendarConnectionId, calendarId)
-    assert.deepEqual((await jobs(userId)).map((job) => job.jobType), ['event_push'])
-    await assert.rejects(() => calendarService.updateEvent(userId, created.id, { googleCalendarConnectionId: calendarId }), { code: 'GOOGLE_MOVE_NOT_ALLOWED' })
   })
 
   it('sự kiện EduTrack còn sót dữ liệu Google từ lần đẩy cũ vẫn đổi lịch được', async () => {
