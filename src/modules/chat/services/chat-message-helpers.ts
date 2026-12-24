@@ -9,6 +9,7 @@ import {
   type ChatMessageReactionEmoji,
 } from '@/modules/chat/config/chat.config.js'
 import type {
+  ChatMessageAttachment,
   ChatArchiveLinkItem,
   ChatArchiveResponse,
   ChatMessageReactionItem,
@@ -90,26 +91,40 @@ export const toChatUserSummary = (rawUser: unknown): ChatUserSummary => {
 
 export const fallbackChatUserSummary = (userId: string): ChatUserSummary => ({
   id: userId,
-  fullName: 'Tài khoản không còn tồn tại',
+  fullName: 'Tài khoản đã xóa',
   username: 'tai-khoan-da-xoa',
 })
+
+// Loại và tên tệp đính kèm cho dòng xem trước.
+export const attachmentPreview = (
+  message: { attachmentId?: unknown; isRecalled?: boolean; isDeletedByAdmin?: boolean },
+  attachments: ReadonlyMap<string, ChatMessageAttachment>,
+) => {
+  const item = message.attachmentId && !message.isRecalled && !message.isDeletedByAdmin
+    ? attachments.get(String(message.attachmentId))
+    : undefined
+  return item ? { attachment: { kind: item.kind, originalName: item.originalName } } : {}
+}
 
 export const toPinnedMessageItem = (
   message: {
     _id: unknown
     senderId: unknown
     content: string
+    attachmentId?: unknown
     pinnedById?: unknown
     pinnedAt?: Date | null
     createdAt?: Date
   },
   usersById: ReadonlyMap<string, ChatUserSummary>,
+  attachments: ReadonlyMap<string, ChatMessageAttachment> = new Map(),
 ): ChatPinnedMessageItem => {
   const senderId = String(message.senderId)
   const pinnedById = message.pinnedById ? String(message.pinnedById) : undefined
   return {
     id: String(message._id),
     content: message.content,
+    ...attachmentPreview(message, attachments),
     sender: usersById.get(senderId) ?? fallbackChatUserSummary(senderId),
     createdAt: (message.createdAt ?? new Date()).toISOString(),
     pinnedAt: (message.pinnedAt ?? message.createdAt ?? new Date()).toISOString(),

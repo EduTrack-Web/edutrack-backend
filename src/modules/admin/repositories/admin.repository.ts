@@ -171,7 +171,7 @@ export const adminRepository = {
           lockedBy: new Types.ObjectId(actorId),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .select(ADMIN_USER_PROJECTION)
       .lean<RawAdminUserRecord | null>()
@@ -191,7 +191,7 @@ export const adminRepository = {
         $set: { status: 'active', failedLoginAttempts: 0 },
         $unset: { lockReason: '', lockedAt: '', lockedBy: '', lockUntil: '' },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .select(ADMIN_USER_PROJECTION)
       .lean<RawAdminUserRecord | null>()
@@ -209,7 +209,7 @@ export const adminRepository = {
     const updated = await UserModel.findOneAndUpdate(
       { _id: userId, role: { $ne: role } },
       { $set: { role } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .select(ADMIN_USER_PROJECTION)
       .lean<RawAdminUserRecord | null>()

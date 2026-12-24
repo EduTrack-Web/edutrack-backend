@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +11,7 @@ import type {
   OfficialHolidayYearRepository,
   UpsertOfficialHolidayYearOptions,
 } from '@/modules/calendar/repositories/official-holiday-year.repository.js'
+import { BUNDLED_OFFICIAL_HOLIDAYS } from '@/modules/calendar/data/bundled-official-holidays.js'
 import { VietnameseHolidaysService } from '@/modules/calendar/services/vietnamese-holidays.service.js'
 import { vietnameseLunarAdapter } from '@/modules/calendar/services/vietnamese-lunar.adapter.js'
 import type { OfficialHolidayYearRecord } from '@/modules/calendar/types/calendar.types.js'
@@ -298,7 +299,6 @@ test('supports version updates, cache invalidation, rollback, and multi-instance
   assert.ok((await serviceInstanceA.getHolidays('2028-01-29', '2028-01-29')).some((h) => h.name === 'Tết Nguyên Đán (Mùng 4)'))
   assert.ok((await serviceInstanceB.getHolidays('2028-01-29', '2028-01-29')).some((h) => h.name === 'Tết Nguyên Đán (Mùng 4)'))
 
-  // Two instances racing on expectedVersion=1 -> one succeeds, one gets 409 conflict
   const v2 = await repo.upsertYear(
     {
       year: 2028,
@@ -410,4 +410,28 @@ test('validates all official JSON seed files against Mongoose OfficialHolidayYea
     const schemaError = doc.validateSync()
     assert.equal(schemaError, undefined, `Schema validation failed for ${year}.json`)
   }
+})
+
+test('Lịch nghỉ chính thức lưu trong mã hiển thị khi MongoDB chưa đồng bộ năm đó', async () => {
+  const service = new VietnameseHolidaysService(vietnameseLunarAdapter, new InMemoryOfficialHolidayRepository())
+  const expected: Array<[number, string]> = [
+    [2024, '2024-04-29'],
+    [2025, '2025-05-02'],
+    [2026, '2026-08-31'],
+    [2027, '2027-05-03'],
+  ]
+  for (const [year, date] of expected) {
+    const items = await service.getHolidays(`${year}-01-01`, `${year}-12-31`)
+    const holiday = items.find((item) => item.solarDate === date)
+    assert.equal(holiday?.isDayOff, true, date)
+    assert.equal(holiday?.sourceGroup, 'official', date)
+  }
+})
+
+test('Mọi file <năm>.json trong thư mục dữ liệu đều được đưa vào mã nguồn', async () => {
+  const files = (await readdir(DATA_DIR)).filter((name) => name.endsWith('.json'))
+  assert.deepEqual(
+    [...BUNDLED_OFFICIAL_HOLIDAYS.keys()].sort(),
+    files.map((name) => Number(name.replace('.json', ''))).sort(),
+  )
 })

@@ -1,11 +1,3 @@
-/**
- * Vietnamese lunisolar conversion engine (UTC+7).
- *
- * Adapted from hnthap/lunar-calendar-api v0.3.0, a clean-room TypeScript
- * implementation of Jean Meeus' Astronomical Algorithms.
- * Copyright (c) 2026 Huynh Nhan Thap. Licensed under the MIT License; see
- * ../vendor/hnthap-lunar-calendar-api.LICENSE.txt.
- */
 
 const SECONDS_TO_DAYS = 1 / 86_400
 const VIETNAM_TIME_ZONE_OFFSET = 7

@@ -8,6 +8,7 @@ import { issueOtp, verifyOtp } from '@/modules/auth/services/auth.service.js'
 import { hashToken } from '@/modules/auth/services/token.service.js'
 import type { SafeUser } from '@/modules/auth/types/auth.types.js'
 import { accountRepository } from '@/modules/account/repositories/account.repository.js'
+import { accountDeletionService } from '@/modules/account/services/account-deletion.service.js'
 import type {
   ChangePasswordDto,
   DeleteAccountDto,
@@ -19,6 +20,7 @@ import type {
   UserProfileResponse,
 } from '@/modules/account/types/account.types.js'
 import { validateUsernameFormat } from '@/modules/account/validations/account.validation.js'
+import { detectImageFormat, MIME_FOR_IMAGE_FORMAT } from '@/shared/services/image-signature.js'
 
 const USERNAME_COOLDOWN_DAYS = 14
 const USERNAME_COOLDOWN_MS = USERNAME_COOLDOWN_DAYS * 24 * 60 * 60 * 1000
@@ -37,6 +39,14 @@ const calculateUsernameCooldown = (lastChangedAt?: Date | null): { canChange: bo
   return { canChange: false, daysRemaining }
 }
 
+const DELETE_CONFIRM_PHRASES = new Set(['delete', 'xoa', 'xóa', 'xoa tai khoan', 'xóa tài khoản'])
+
+export const isDeleteConfirmationValid = (confirmText: string | undefined, username: string | undefined): boolean => {
+  const normalized = (confirmText ?? '').normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
+  if (!normalized) return false
+  return DELETE_CONFIRM_PHRASES.has(normalized) || (Boolean(username) && normalized === username!.toLowerCase())
+}
+
 const isMongoDuplicateKeyError = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000
 
@@ -50,6 +60,10 @@ const prepareUsernameUpdate = async (params: {
   const { userId, currentUsername, nextUsername, lastUsernameChangedAt, enforceCooldown } = params
   if (!nextUsername || nextUsername === currentUsername) {
     return null
+  }
+  const formatError = validateUsernameFormat(nextUsername)
+  if (formatError) {
+    throw new AppError(422, 'VALIDATION_ERROR', formatError, { username: formatError })
   }
 
   if (enforceCooldown) {
@@ -143,27 +157,22 @@ export const accountService = {
     const updates: Record<string, unknown> = {}
     const unsets: Record<string, 1> = {}
 
-    // 1. Xử lý đổi tên hiển thị
     if (input.fullName !== undefined) {
       updates.fullName = input.fullName
     }
 
-    // 2. Xử lý đổi số điện thoại
     if (input.phone !== undefined) {
       updates.phone = input.phone
     }
 
-    // 3. Xử lý đổi avatarUrl trực tiếp (nếu có)
     if (input.avatarUrl !== undefined) {
       updates.avatarUrl = input.avatarUrl
     }
 
-    // 4. Xử lý đổi vai trò người dùng (userType)
     if (input.userType !== undefined) {
       updates.userType = input.userType
     }
 
-    // 5. Xử lý đổi giới tính (gender)
     if (input.gender !== undefined) {
       if (input.gender === '') {
         unsets.gender = 1
@@ -172,7 +181,6 @@ export const accountService = {
       }
     }
 
-    // 6. Xử lý đổi ngày sinh (dateOfBirth)
     if (input.dateOfBirth !== undefined) {
       if (input.dateOfBirth === '') {
         unsets.dateOfBirth = 1
@@ -181,17 +189,14 @@ export const accountService = {
       }
     }
 
-    // 7. Xử lý đổi đơn vị / trường học (organization)
     if (input.organization !== undefined) {
       updates.organization = input.organization
     }
 
-    // 8. Xử lý đổi lĩnh vực / chuyên ngành (fieldOfStudy)
     if (input.fieldOfStudy !== undefined) {
       updates.fieldOfStudy = input.fieldOfStudy
     }
 
-    // 7. Xử lý đổi Username
     const usernameUpdate = await prepareUsernameUpdate({
       userId,
       currentUsername: user.username,
@@ -281,7 +286,6 @@ export const accountService = {
       updates.fieldOfStudy = input.fieldOfStudy
     }
 
-    // Chỉ miễn cooldown đổi username khi user đang trong quá trình onboarding lần đầu
     const usernameUpdate = await prepareUsernameUpdate({
       userId,
       currentUsername: user.username,
@@ -299,7 +303,6 @@ export const accountService = {
       throw new AppError(500, 'SETUP_FAILED', 'Không thể hoàn thiện hồ sơ lúc này.')
     }
 
-    // Trả về tối giản các trường phục vụ hoàn tất onboarding, tránh lộ thông tin bảo mật/tài khoản không cần thiết
     return {
       id: String(updatedUser._id),
       fullName: updatedUser.fullName,
@@ -315,6 +318,10 @@ export const accountService = {
     const user = await accountRepository.findById(userId)
     if (!user || user.status !== 'active') {
       throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
+    }
+    const detected = detectImageFormat(file.buffer)
+    if (!detected || MIME_FOR_IMAGE_FORMAT[detected] !== file.mimetype.toLowerCase()) {
+      throw new AppError(415, 'IMAGE_CONTENT_INVALID', 'Nội dung tệp không phải ảnh JPEG, PNG hoặc WebP hợp lệ.')
     }
 
     let finalAvatarUrl: string
@@ -346,7 +353,6 @@ export const accountService = {
         uploadStream.end(file.buffer)
       })
     } else {
-      // Fallback khi chạy Local Dev chưa cấu hình Cloudinary: lưu file vào public/uploads/avatars
       const uploadsDir = path.resolve(process.cwd(), 'public', 'uploads', 'avatars')
       await fs.mkdir(uploadsDir, { recursive: true })
 
@@ -369,7 +375,6 @@ export const accountService = {
       throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
     }
 
-    // 1. Kiểm tra mật khẩu cũ nếu tài khoản đã có mật khẩu
     if (user.passwordHash) {
       if (!input.currentPassword) {
         throw new AppError(422, 'VALIDATION_ERROR', 'Vui lòng nhập mật khẩu hiện tại.', {
@@ -392,11 +397,9 @@ export const accountService = {
       }
     }
 
-    // 2. Hash mật khẩu mới và lưu
     user.passwordHash = await bcrypt.hash(input.newPassword, 12)
     await user.save()
 
-    // 3. Đăng xuất các thiết bị khác nếu người dùng chọn
     if (input.logoutOtherDevices) {
       const currentHash = currentRefreshToken ? hashToken(currentRefreshToken) : undefined
       await accountRepository.revokeOtherSessions(userId, currentHash)
@@ -550,6 +553,12 @@ export const accountService = {
       throw new AppError(403, 'ADMIN_CANNOT_BE_DELETED', 'Không thể xóa tài khoản Quản trị viên hệ thống.')
     }
 
+    if (!isDeleteConfirmationValid(input.confirmText, user.username)) {
+      throw new AppError(422, 'VALIDATION_ERROR', 'Cụm từ xác nhận chưa khớp.', {
+        confirmText: 'Nhập tên đăng nhập hoặc DELETE/xóa/xóa tài khoản để xác nhận.',
+      })
+    }
+
     if (user.passwordHash) {
       if (!input.password) {
         throw new AppError(422, 'VALIDATION_ERROR', 'Vui lòng nhập mật khẩu hiện tại để xác nhận xóa tài khoản.', {
@@ -572,6 +581,7 @@ export const accountService = {
       await verifyOtp(input.otpId, otpCode, 'delete-account')
     }
 
+    await accountDeletionService.purge(userId)
     await accountRepository.deleteUserAndData(userId)
     return { message: 'Tài khoản của bạn đã được xóa vĩnh viễn thành công.' }
   },

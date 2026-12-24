@@ -6,11 +6,14 @@ import { AppError } from '@/shared/errors/app-error.js'
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { calendarService } from '@/modules/calendar/services/calendar.service.js'
 import { aiCalendarParserService } from '@/modules/calendar/services/ai-calendar-parser.service.js'
-import { googleCalendarOAuthService } from '@/modules/calendar/services/google-calendar-oauth.service.js'
+import { googleCalendarOAuthService, decodeCalendarOAuthState, resolveGoogleCalendarOAuthConfig } from '@/modules/calendar/services/google-calendar-oauth.service.js'
 import { googleCalendarSyncService } from '@/modules/calendar/services/google-calendar-sync.service.js'
+import { GoogleCalendarIntegrationModel } from '@/modules/calendar/models/google-calendar-integration.model.js'
+import { UserModel } from '@/modules/auth/models/user.model.js'
 import { googleSyncRealtimeHub } from '@/modules/calendar/services/google-sync-realtime.hub.js'
 import { lunarCalendarService } from '@/modules/calendar/services/lunar-calendar.service.js'
 import { vietnameseHolidaysService } from '@/modules/calendar/services/vietnamese-holidays.service.js'
+import { officialHolidayRefreshService } from '@/modules/calendar/services/official-holiday-refresh.service.js'
 import type { EventQueryFilters } from '@/modules/calendar/types/calendar.types.js'
 
 const GCAL_STATE_COOKIE = 'edutrack_gcal_state'
@@ -62,6 +65,7 @@ export const getVietnameseLunarDates: RequestHandler = async (request, response)
 
 export const getVietnameseHolidays: RequestHandler = async (request, response) => {
   const holidays = await vietnameseHolidaysService.getHolidays(request.query.from, request.query.to)
+  officialHolidayRefreshService.refreshRange(request.query.from, request.query.to)
   response.json({
     success: true,
     data: { holidays },
@@ -511,16 +515,34 @@ export const startGoogleCalendarConnect: RequestHandler = (request, response) =>
   }
 }
 
-export const createGoogleCalendarAuthorization: RequestHandler = (request, response) => {
+const findLinkedGoogleSub = async (userId: string): Promise<string | undefined> =>
+  (await UserModel.findById(userId).select('googleId').lean())?.googleId || undefined
+
+const isGoogleCalendarLinkOfferAvailable = async (userId: string): Promise<boolean> => {
+  if (!resolveGoogleCalendarOAuthConfig()) return false
+  const googleSub = await findLinkedGoogleSub(userId)
+  if (!googleSub) return false
+  return !(await GoogleCalendarIntegrationModel.exists({ userId, googleSub }))
+}
+
+export const getGoogleCalendarLinkOffer: RequestHandler = async (_request, response) => {
+  const available = await isGoogleCalendarLinkOfferAvailable(userIdFrom(response.locals))
+  response.json({ success: true, data: { available } })
+}
+
+export const createGoogleCalendarAuthorization: RequestHandler = async (request, response) => {
   const body = (request.body && typeof request.body === 'object' ? request.body : {}) as Record<string, unknown>
   const mode = body.mode === 'reconnect' ? 'reconnect' : 'add'
   const integrationId = typeof body.integrationId === 'string' ? body.integrationId : undefined
 
+  const expectedGoogleSub =
+    body.fromAccountLink === true ? await findLinkedGoogleSub(userIdFrom(response.locals)) : undefined
   const { authorizationUrl, nonce, codeVerifier } =
     googleCalendarOAuthService.createAuthorizationSession({
       userId: userIdFrom(response.locals),
       mode,
       integrationId,
+      expectedGoogleSub,
     })
 
   response.set('Cache-Control', 'no-store')
@@ -540,6 +562,9 @@ export const handleGoogleCalendarCallback: RequestHandler = async (request, resp
   response.clearCookie(GCAL_STATE_COOKIE, gcalCookieBase())
   response.clearCookie(GCAL_VERIFIER_COOKIE, gcalCookieBase())
 
+  const linkState = decodeCalendarOAuthState(typeof request.query.state === 'string' ? request.query.state : '')
+  const fromLink: Record<string, string> = linkState?.expectedGoogleSub ? { fromLink: '1' } : {}
+
   try {
     const { integrationId, isNewConnection } = await googleCalendarOAuthService.completeOAuthCallback({
       errorParam: typeof request.query.error === 'string' ? request.query.error : undefined,
@@ -553,6 +578,10 @@ export const handleGoogleCalendarCallback: RequestHandler = async (request, resp
       googleSyncSuccess: 'ACCOUNT_CONNECTED',
       integrationId,
       isNew: isNewConnection ? '1' : '0',
+      ...fromLink,
+      ...(linkState?.expectedGoogleSub && (await isGoogleCalendarLinkOfferAvailable(linkState.userId))
+        ? { otherAccount: '1' }
+        : {}),
     })
     response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
   } catch (error: unknown) {
@@ -591,7 +620,7 @@ const mappedSyncError =
     errorCode === 'GOOGLE_STATE_REPLAYED'
     ? errorCode
     : 'GOOGLE_CALENDAR_CONNECT_FAILED'
-const parameters = new URLSearchParams({ googleSyncError: mappedSyncError })
+const parameters = new URLSearchParams({ googleSyncError: mappedSyncError, ...fromLink })
 response.redirect(`${env.frontendUrl}/calendar?${parameters.toString()}`)
   }
 }
@@ -607,6 +636,7 @@ export const updateGoogleIntegrationSettings: RequestHandler = async (request, r
     paramString(request.params.integrationId),
     request.body,
   )
+  wakeUpGoogleSyncWorker()
   response.json({
     success: true,
     data,
@@ -649,7 +679,7 @@ export const syncGoogleIntegration: RequestHandler = async (request, response) =
   response.json({
     success: true,
     data,
-    message: 'Đã đưa yêu cầu đồng bộ vào hàng đợi xử lý.',
+    message: 'Đang đồng bộ. Lịch sẽ được cập nhật trong giây lát.',
   })
 }
 
@@ -687,7 +717,7 @@ export const syncSingleGoogleCalendar: RequestHandler = async (request, response
   response.json({
     success: true,
     data,
-    message: 'Đã đưa yêu cầu đồng bộ lịch Google vào hàng đợi xử lý.',
+    message: 'Đang đồng bộ lịch Google. Lịch sẽ được cập nhật trong giây lát.',
   })
 }
 
@@ -700,7 +730,7 @@ export const retryGoogleSyncJob: RequestHandler = async (request, response) => {
   response.json({
     success: true,
     data,
-    message: 'Đã đưa tác vụ vào hàng đợi thử lại.',
+    message: 'Đang thử đồng bộ lại.',
   })
 }
 

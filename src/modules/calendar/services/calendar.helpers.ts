@@ -311,31 +311,33 @@ export const mapEventResponse = (doc: RawEventDoc): CalendarEventResponse => {
     }
   }
 
+  const googleSource = doc.syncOrigin === 'local' ? undefined : doc.googleSource
+
   return {
     id: String(doc._id),
     userId: rawUserId,
-    creator: doc.googleSource ? undefined : creatorInfo,
-    creatorEmail: doc.googleSource ? doc.googleSource.creator?.email ?? '' : creatorInfo?.email ?? '',
-    googleSource: doc.googleSource ? {
-      integrationId: doc.googleSource.integrationId ? String(doc.googleSource.integrationId) : undefined,
-      calendarConnectionId: doc.googleSource.calendarConnectionId
-        ? String(doc.googleSource.calendarConnectionId)
+    creator: googleSource ? undefined : creatorInfo,
+    creatorEmail: googleSource ? googleSource.creator?.email ?? '' : creatorInfo?.email ?? '',
+    googleSource: googleSource ? {
+      integrationId: googleSource.integrationId ? String(googleSource.integrationId) : undefined,
+      calendarConnectionId: googleSource.calendarConnectionId
+        ? String(googleSource.calendarConnectionId)
         : undefined,
-      accountEmail: doc.googleSource.accountEmail,
-      calendarName: doc.googleSource.calendarName,
-      eventColorId: doc.googleSource.eventColorId,
-      eventLabelId: doc.googleSource.eventLabelId,
-      eventColor: doc.googleSource.eventColor,
-      calendarColor: doc.googleSource.calendarColor,
-      accessRole: doc.googleSource.accessRole,
-      creator: doc.googleSource.creator,
-      organizer: doc.googleSource.organizer,
+      accountEmail: googleSource.accountEmail,
+      calendarName: googleSource.calendarName,
+      eventColorId: googleSource.eventColorId,
+      eventLabelId: googleSource.eventLabelId,
+      eventColor: googleSource.eventColor,
+      calendarColor: googleSource.calendarColor,
+      accessRole: googleSource.accessRole,
+      creator: googleSource.creator,
+      organizer: googleSource.organizer,
     } : undefined,
-    isGoogleReadOnly: Boolean(doc.isGoogleReadOnly),
+    isGoogleReadOnly: doc.syncOrigin !== 'local' && Boolean(doc.isGoogleReadOnly),
     syncOrigin: doc.syncOrigin ?? 'local',
-    hasGoogleMappings: Boolean(doc.googleEventId || doc.googleSource),
-    calendarId: doc.googleSource ? null : rawCalendarId,
-    calendar: doc.googleSource ? null : calendarInfo,
+    hasGoogleMappings: Boolean(doc.googleEventId || googleSource),
+    calendarId: googleSource ? null : rawCalendarId,
+    calendar: googleSource ? null : calendarInfo,
     entryType: doc.entryType,
     title: doc.title,
     description: doc.description ?? '',
@@ -351,15 +353,15 @@ export const mapEventResponse = (doc: RawEventDoc): CalendarEventResponse => {
       doc.entryType === 'event' &&
       (!doc.color ||
         Boolean(
-          doc.googleSource &&
-          !doc.googleSource.eventColorId &&
-          !doc.googleSource.eventLabelId &&
-          !doc.googleSource.eventColor &&
-          doc.color.toLowerCase() === doc.googleSource.calendarColor.toLowerCase(),
+          googleSource &&
+          !googleSource.eventColorId &&
+          !googleSource.eventLabelId &&
+          !googleSource.eventColor &&
+          doc.color.toLowerCase() === googleSource.calendarColor.toLowerCase(),
         )),
     color:
       doc.color ||
-      (doc.googleSource && (doc.googleSource.eventColor || doc.googleSource.calendarColor)) ||
+      (googleSource && (googleSource.eventColor || googleSource.calendarColor)) ||
       (doc.entryType === 'task'
         ? doc.priority === 'urgent'
           ? '#EF4444'

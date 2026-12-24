@@ -10,8 +10,10 @@ import {
 } from '@/modules/calendar/services/google-calendar.adapter.js'
 import {
   localEventToGooglePayload,
+  computeThreeWaySyncDiff,
   toNormalizedSyncSnapshot,
 } from '@/modules/calendar/services/google-calendar-mapper.js'
+
 import {
   isReadOnlyForbiddenError,
   snapshotToDbRecord,
@@ -29,19 +31,38 @@ export class GoogleOutboundSyncProcessor {
   public async enqueueLocalEventPush(userId: string, eventId: string): Promise<void> {
     try {
       const event = await googleCalendarRepository.findEventById(userId, eventId)
-      if (!event || event.entryType !== 'event') return
+      if (!event || event.entryType !== 'event' || event.syncOrigin !== 'google') return
 
-      if (event.syncOrigin === 'google') {
-        await this.enqueueGoogleOriginEventPush(userId, eventId)
-        return
-      }
-
-      await this.enqueueLocalOriginEventPush(userId, eventId)
+      await this.enqueueGoogleOriginEventPush(userId, eventId)
     } catch (error: unknown) {
       console.error(
         '[GoogleCalendarSync] enqueueLocalEventPush error:',
         error instanceof Error ? error.message : 'Unknown error',
       )
+    }
+  }
+
+  public async enqueuePendingLocalEdits(userId: string, integrationId: string): Promise<void> {
+    const mappings = await googleCalendarRepository.findMappingsByIntegrationId(userId, integrationId)
+    for (const mapping of mappings) {
+      if (!mapping.canEdit || (mapping.status !== 'synced' && mapping.status !== 'pending_push')) continue
+      const event = await googleCalendarRepository.findEventById(userId, String(mapping.eduTrackEventId))
+      if (!event || event.syncOrigin !== 'google') continue
+
+      if (mapping.status === 'synced') {
+        if (!mapping.baseSnapshot) continue
+        const base = toNormalizedSyncSnapshot(mapping.baseSnapshot)
+        if (!computeThreeWaySyncDiff(base, toNormalizedSyncSnapshot(event), base).needsPushToRemote) continue
+        await googleCalendarRepository.updateMappingById(mapping._id, { status: 'pending_push' })
+      }
+      await googleCalendarRepository.enqueueJob({
+        userId,
+        integrationId,
+        calendarConnectionId: String(mapping.calendarConnectionId),
+        mappingId: String(mapping._id),
+        eventId: String(mapping.eduTrackEventId),
+        jobType: 'event_push',
+      })
     }
   }
 
@@ -124,7 +145,7 @@ export class GoogleOutboundSyncProcessor {
       googleCalendarRepository.findEventById(userId, String(mapping.eduTrackEventId)),
     ])
     if (!integration || integration.status !== 'connected' || !calendar || !event) return
-    if (!integration.syncToGoogleEnabled) return
+    if (!integration.syncToGoogleEnabled || event.syncOrigin !== 'google') return
 
     const isUntouchedInheritedGoogleColor = this.isInheritedGoogleCalendarColor(
       event,
@@ -250,6 +271,24 @@ export class GoogleOutboundSyncProcessor {
     if (!event || !calendar) return
 
     const integrationId = String(conflict.integrationId)
+    const integration = await googleCalendarRepository.findIntegrationById(userId, integrationId)
+    if (!integration?.syncToGoogleEnabled) {
+      await googleCalendarRepository.updateMappingById(conflict.mappingId, {
+        status: 'synced',
+        lastSyncedAt: new Date(),
+        ...(conflict.googleVersion
+          ? {
+              etag: conflict.googleVersion.etag ?? '',
+              baseSnapshot: snapshotToDbRecord(toNormalizedSyncSnapshot(conflict.googleVersion)),
+            }
+          : {}),
+      })
+      await googleCalendarRepository.updateConflictById(conflictId, {
+        status: 'resolved_merged',
+        resolvedAt: new Date(),
+      })
+      return
+    }
     const payload = localEventToGooglePayload({
       title: event.title,
       description: event.description,
@@ -293,7 +332,7 @@ export class GoogleOutboundSyncProcessor {
       throw new AppError(
         502,
         'GOOGLE_CALENDAR_SYNC_FAILED',
-        'Đã lưu lựa chọn trên EduTrack nhưng chưa đẩy được lên Google. Hệ thống đã đưa vào hàng đợi thử lại.',
+        'Đã lưu trên EduTrack nhưng chưa gửi được lên Google. Hệ thống sẽ tự thử lại.',
       )
     }
 
@@ -373,28 +412,6 @@ export class GoogleOutboundSyncProcessor {
         mappingId: String(mapping._id),
         eventId,
         jobType: 'event_push',
-      })
-    }
-  }
-
-  private async enqueueLocalOriginEventPush(userId: string, eventId: string): Promise<void> {
-    const pushTargets = await googleCalendarRepository.findPushTargetIntegrations(userId)
-    for (const integration of pushTargets) {
-      const integrationId = String(integration._id)
-      const primaryCal = await googleCalendarRepository.findPrimaryCalendarForIntegration(
-        userId,
-        integrationId,
-      )
-      if (!primaryCal) continue
-
-      await this.ensureMappingAndEnqueuePush({
-        userId,
-        integrationId,
-        calendarConnectionId: String(primaryCal._id),
-        googleCalendarId: primaryCal.googleCalendarId,
-        accessRole: primaryCal.accessRole as GoogleCalendarAccessRole,
-        canEdit: primaryCal.accessRole === 'writer' || primaryCal.accessRole === 'owner',
-        eventId,
       })
     }
   }

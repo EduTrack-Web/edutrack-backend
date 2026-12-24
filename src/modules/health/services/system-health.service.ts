@@ -90,7 +90,56 @@ const checkMongoHealth = async (): Promise<ServiceHealthItem> => {
   }
 }
 
-const checkEmailHealth = (): ServiceHealthItem => {
+const PROBE_TIMEOUT_MS = 3_000
+
+type ProbeResult = { reachable: boolean; status?: number; body?: string; latencyMs: number; error?: string }
+
+const probe = async (url: string, headers?: Record<string, string>): Promise<ProbeResult> => {
+  const startedAt = Date.now()
+  try {
+    const response = await globalThis.fetch(url, { headers, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) })
+    const body = response.status >= 400 ? (await response.text()).slice(0, 300) : ''
+    return { reachable: true, status: response.status, body, latencyMs: Date.now() - startedAt }
+  } catch (error) {
+    return { reachable: false, latencyMs: Date.now() - startedAt, error: error instanceof Error ? error.name : 'Error' }
+  }
+}
+
+const classifyProbe = (
+  base: Omit<ServiceHealthItem, 'status' | 'summary'>,
+  result: ProbeResult,
+  okSummary: string,
+  isAuthOk: (status: number, body: string) => boolean,
+): ServiceHealthItem => {
+  const details = { ...base.details, probeLatencyMs: result.latencyMs, ...(result.status ? { probeStatus: result.status } : {}) }
+  if (!result.reachable) {
+    return { ...base, status: 'down', summary: `Đã cấu hình nhưng dịch vụ không phản hồi (${result.error}).`, details }
+  }
+  const status = result.status ?? 0
+  if (status >= 500 || status === 429) {
+    return { ...base, status: 'degraded', summary: `Dịch vụ phản hồi lỗi HTTP ${status}.`, details }
+  }
+  if (status >= 400 && !isAuthOk(status, result.body ?? '')) {
+    return { ...base, status: 'down', summary: `Dịch vụ từ chối thông tin xác thực (HTTP ${status}).`, details }
+  }
+  return { ...base, status: 'healthy', summary: okSummary, details }
+}
+
+const checkEmailHealth = async (): Promise<ServiceHealthItem> => {
+  const configured = checkEmailConfig()
+  if (configured.status !== 'healthy') return configured
+  const result = await probe('https://api.resend.com/domains', { Authorization: `Bearer ${env.resendApiKey!.trim()}` })
+  return classifyProbe(configured, result, configured.summary, (_status, body) => body.includes('restricted_api_key'))
+}
+
+const checkGoogleOAuthHealth = async (): Promise<ServiceHealthItem> => {
+  const configured = checkGoogleOAuthConfig()
+  if (configured.status !== 'healthy') return configured
+  const result = await probe('https://accounts.google.com/.well-known/openid-configuration')
+  return classifyProbe(configured, result, configured.summary, () => false)
+}
+
+const checkEmailConfig = (): ServiceHealthItem => {
   const hasApiKey = Boolean(env.resendApiKey?.trim())
   const hasFromEmail = Boolean(env.resendFromEmail?.trim())
 
@@ -135,7 +184,7 @@ const checkEmailHealth = (): ServiceHealthItem => {
   }
 }
 
-const checkGoogleOAuthHealth = (): ServiceHealthItem => {
+const checkGoogleOAuthConfig = (): ServiceHealthItem => {
   const hasClientId = Boolean(env.googleClientId?.trim())
   const hasClientSecret = Boolean(env.googleClientSecret?.trim())
   const hasCallbackUrl = Boolean(env.googleCallbackUrl?.trim())
@@ -216,8 +265,8 @@ const checkSocketIoHealth = (app: Application): ServiceHealthItem => {
 export const getSystemHealthReport = async (app: Application): Promise<SystemHealthReport> => {
   const [mongoHealth, emailHealth, googleHealth, socketHealth] = await Promise.all([
     checkMongoHealth(),
-    Promise.resolve(checkEmailHealth()),
-    Promise.resolve(checkGoogleOAuthHealth()),
+    checkEmailHealth(),
+    checkGoogleOAuthHealth(),
     Promise.resolve(checkSocketIoHealth(app)),
   ])
 

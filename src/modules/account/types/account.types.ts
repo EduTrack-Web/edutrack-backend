@@ -65,4 +65,5 @@ export interface DeleteAccountDto {
   otpId?: string
   code?: string
   otp?: string
+  confirmText?: string
 }

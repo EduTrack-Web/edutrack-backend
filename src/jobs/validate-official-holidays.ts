@@ -4,10 +4,6 @@ import {
   validateOfficialHolidayDataset,
 } from '@/modules/calendar/validations/official-holiday-dataset.validation.js'
 
-/**
- * `npm run holidays:validate`: checks the official holiday JSON files only.
- * Needs no environment variables and never touches the database. Exits 1 on any issue.
- */
 const run = async (): Promise<void> => {
   const result = validateOfficialHolidayDataset(await loadOfficialHolidayDataFiles())
 

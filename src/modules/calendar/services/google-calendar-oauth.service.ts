@@ -28,6 +28,7 @@ interface CalendarOAuthStatePayload {
   purpose: 'calendar_sync'
   mode: 'add' | 'reconnect'
   integrationId?: string
+  expectedGoogleSub?: string
   nonce: string
   userId: string
   iat: number
@@ -87,6 +88,9 @@ export const decodeCalendarOAuthState = (rawState: string): CalendarOAuthStatePa
       mode: record.mode,
       ...(typeof record.integrationId === 'string' && record.integrationId
         ? { integrationId: record.integrationId }
+        : {}),
+      ...(typeof record.expectedGoogleSub === 'string' && record.expectedGoogleSub
+        ? { expectedGoogleSub: record.expectedGoogleSub }
         : {}),
       nonce: record.nonce,
       userId: record.userId,
@@ -169,6 +173,7 @@ export const googleCalendarOAuthService = {
     userId: string
     mode?: 'add' | 'reconnect'
     integrationId?: string
+    expectedGoogleSub?: string
   }) => {
     const config = requireGoogleCalendarOAuthConfig()
     const nonce = randomBytes(32).toString('base64url')
@@ -182,6 +187,7 @@ export const googleCalendarOAuthService = {
       ...(mode === 'reconnect' && params.integrationId
         ? { integrationId: params.integrationId }
         : {}),
+      ...(params.expectedGoogleSub ? { expectedGoogleSub: params.expectedGoogleSub } : {}),
       nonce,
       userId: params.userId,
       iat: Date.now(),
@@ -195,9 +201,10 @@ export const googleCalendarOAuthService = {
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
-      prompt: 'consent select_account',
+      prompt: params.expectedGoogleSub ? 'consent' : 'consent select_account',
       access_type: 'offline',
       include_granted_scopes: 'true',
+      ...(params.expectedGoogleSub ? { login_hint: params.expectedGoogleSub } : {}),
     })
 
     return {
@@ -403,7 +410,11 @@ export const googleCalendarOAuthService = {
           parsedState.integrationId,
           calendars,
         )
-      } catch {
+      } catch (error: unknown) {
+        console.warn(
+          '[GoogleCalendarOAuth] Could not refresh the calendar list after reconnect:',
+          error instanceof Error ? error.message : 'Unknown error',
+        )
       }
 
       return { integrationId: parsedState.integrationId, isNewConnection: false }
@@ -441,7 +452,7 @@ export const googleCalendarOAuthService = {
       },
       {
         isPrimarySyncAccount: isFirstAccount,
-        ...(hasCalendarEventsScope ? { syncToGoogleEnabled: isFirstAccount } : {}),
+        ...(hasCalendarEventsScope ? { syncToGoogleEnabled: true } : {}),
         syncFromGoogleEnabled: true,
       },
     )

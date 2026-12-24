@@ -82,6 +82,7 @@ function validateChecklistRules(items: SubtaskItem[]): string | undefined {
     items.some((item) => item.title.length > MAX_CHECKLIST_TITLE_LENGTH)
       ? `Mỗi bước tối đa ${MAX_CHECKLIST_TITLE_LENGTH} ký tự`
       : null,
+    new Set(items.map((item) => item.title.toLowerCase())).size !== items.length ? 'Các bước không được trùng tên' : null,
   )
 }
 

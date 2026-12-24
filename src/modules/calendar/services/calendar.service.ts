@@ -37,6 +37,14 @@ import { calendarCategoryService } from './calendar-category.service.js'
 import { calendarIcsService } from './calendar-ics.service.js'
 import { calendarShareService } from './calendar-share.service.js'
 
+const hasGoogleWriteBack = async (userId: string, mappings: Array<{ integrationId: unknown }>): Promise<boolean> => {
+  for (const mapping of mappings) {
+    const integration = await googleCalendarRepository.findIntegrationById(userId, String(mapping.integrationId))
+    if (integration?.syncToGoogleEnabled) return true
+  }
+  return false
+}
+
 export const calendarService = {
   ...calendarCategoryService,
   ...calendarIcsService,
@@ -252,7 +260,7 @@ export const calendarService = {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
     }
 
-    if (existing.isGoogleReadOnly) {
+    if (existing.isGoogleReadOnly && existing.syncOrigin !== 'local') {
       throw new AppError(
         403,
         'EVENT_READ_ONLY',
@@ -316,7 +324,7 @@ export const calendarService = {
     }
 
     if (existing.entryType === 'task' || data.entryType === 'task') {
-      const taskCategory = await calendarRepository.ensureTaskCategoryForUser(String(existing.userId))
+      const taskCategory = await calendarRepository.ensureTaskCategoryForUser(rawOwnerId)
       if (taskCategory) {
         data.calendarId = String(taskCategory._id)
       }
@@ -707,7 +715,7 @@ export const calendarService = {
     }
 
     let googleColorFields: Record<string, unknown> | undefined
-    if (existing.googleSource && 'color' in data) {
+    if (existing.googleSource && existing.syncOrigin !== 'local' && 'color' in data) {
       const nextColor = typeof data.color === 'string' ? data.color.trim() : ''
       const prevColor = typeof existing.color === 'string' ? existing.color.trim() : ''
       const colorChanged = nextColor.toLowerCase() !== prevColor.toLowerCase()
@@ -845,7 +853,7 @@ export const calendarService = {
     }
 
     const activeMappings = (await googleCalendarRepository.findMappingsByEventId(rawOwnerId, eventId))
-      .filter((m) => m.status !== 'suppressed_local_delete')
+      .filter((m) => m.status !== 'suppressed_local_delete' && m.status !== 'pending_delete')
     if (activeMappings.length > 0) {
       if (!googleDeleteScope) {
         throw new AppError(
@@ -861,6 +869,10 @@ export const calendarService = {
           'Sự kiện chỉ đọc từ Google Calendar không thể xóa trên Google.',
         )
       }
+    }
+
+    if (googleDeleteScope === 'both' && !(await hasGoogleWriteBack(rawOwnerId, activeMappings))) {
+      googleDeleteScope = 'local_only'
     }
 
     if (existing.recurrence && existing.recurrence.frequency !== 'none' && mode && mode !== 'all' && targetDateStr) {

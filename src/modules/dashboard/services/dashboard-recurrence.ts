@@ -47,10 +47,6 @@ export interface ExpandedEventOccurrence {
   endDate: Date
 }
 
-/**
- * Expands a CalendarEventResponse (non-recurring or recurring) into all occurrences
- * intersecting [windowStart, windowEnd].
- */
 export const expandEventOccurrencesInRange = (
   event: CalendarEventResponse,
   windowStart: Date,

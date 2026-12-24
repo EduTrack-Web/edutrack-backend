@@ -124,7 +124,7 @@ const run = async (): Promise<void> => {
             createdAt,
           },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       ).select('_id')
 
       if (doc?._id) {

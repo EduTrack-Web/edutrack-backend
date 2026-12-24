@@ -268,8 +268,20 @@ export class GoogleCalendarSyncService {
       fields.syncFromGoogleEnabled = data.syncFromGoogleEnabled
     }
 
+    const before = await googleCalendarRepository.findIntegrationById(userId, integrationId)
     if (Object.keys(fields).length > 0) {
       await googleCalendarRepository.updateIntegrationById(userId, integrationId, fields)
+    }
+    if (before && !before.syncFromGoogleEnabled && fields.syncFromGoogleEnabled === true) {
+      const calendars = await googleCalendarRepository.findCalendarsByIntegrationId(userId, integrationId)
+      await Promise.allSettled(
+        calendars
+          .filter((item) => item.isSelected)
+          .map((item) => this.runImmediateIncrementalCalendarSync(userId, integrationId, String(item._id))),
+      )
+    }
+    if (before && !before.syncToGoogleEnabled && fields.syncToGoogleEnabled === true) {
+      await this.outboundProcessor.enqueuePendingLocalEdits(userId, integrationId)
     }
 
     if (data.isPrimarySyncAccount === true) {

@@ -12,6 +12,7 @@ import {
   changePassword,
   checkUsername,
   deleteAccount,
+  getDeletionPreview,
   disable2fa,
   enable2fa,
   getProfile,
@@ -26,31 +27,8 @@ import {
   uploadAvatar,
 } from '@/modules/account/controllers/account.controller.js'
 
-const ALLOWED_AVATAR_MIMES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/heic',
-  'image/heif',
-  'image/heic-sequence',
-  'image/heif-sequence',
-  'image/avif',
-  'image/tiff',
-  'image/bmp',
-  'image/x-ms-bmp',
-  'image/vnd.adobe.photoshop',
-  'application/x-photoshop',
-  'image/x-adobe-dng',
-  'image/x-canon-cr2',
-  'image/x-nikon-nef',
-  'image/x-sony-arw',
-])
-
-const ALLOWED_AVATAR_EXTENSIONS = new Set([
-  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif', '.avif',
-  '.tif', '.tiff', '.bmp', '.psd', '.dng', '.cr2', '.cr3', '.nef', '.arw', '.raf', '.orf', '.rw2',
-])
+const ALLOWED_AVATAR_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+const ALLOWED_AVATAR_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp'])
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -60,10 +38,10 @@ const upload = multer({
   fileFilter: (_req, file, cb) => {
     const mime = file.mimetype.toLowerCase()
     const ext = path.extname(file.originalname).toLowerCase()
-    if (ALLOWED_AVATAR_MIMES.has(mime) || ALLOWED_AVATAR_EXTENSIONS.has(ext)) {
+    if (ALLOWED_AVATAR_MIMES.has(mime) && ALLOWED_AVATAR_EXTENSIONS.has(ext)) {
       cb(null, true)
     } else {
-      cb(new AppError(422, 'INVALID_FILE_TYPE', 'Định dạng ảnh không được hỗ trợ. Vui lòng chọn JPG, PNG, WebP, GIF, HEIC, AVIF, TIFF, BMP, PSD hoặc ảnh RAW.'))
+      cb(new AppError(422, 'INVALID_FILE_TYPE', 'Định dạng ảnh không được hỗ trợ. Vui lòng chọn JPG, PNG hoặc WebP.'))
     }
   },
 })
@@ -106,6 +84,7 @@ usersRouter.use(authenticate)
 usersRouter.get('/me', getProfile)
 usersRouter.patch('/me', requireCsrf, updateProfile)
 usersRouter.delete('/me', requireCsrf, deleteAccount)
+usersRouter.get('/me/deletion-preview', getDeletionPreview)
 usersRouter.put('/me/avatar', requireCsrf, uploadAvatarMiddleware, uploadAvatar)
 usersRouter.get('/username-availability', usernameAvailabilityLimiter, checkUsername)
 usersRouter.patch('/me/profile-completion', requireCsrf, setupProfile)

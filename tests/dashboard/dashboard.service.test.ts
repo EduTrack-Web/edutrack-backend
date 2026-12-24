@@ -446,7 +446,7 @@ test('dashboardService.getAnalytics groups shared and Google calendars distinctl
   assert.equal(analytics.categoryBreakdown.length, 4)
   assert.ok(analytics.categoryBreakdown.some((c) => c.name === 'Lịch của tôi' && c.hours === 3))
   assert.ok(analytics.categoryBreakdown.some((c) => c.name === 'Lịch chia sẻ' && c.hours === 2))
-  assert.ok(analytics.categoryBreakdown.some((c) => c.name === 'Lịch Tuyết Minh' && c.hours === 2))
+  assert.ok(analytics.categoryBreakdown.some((c) => c.name === 'Tuyết Minh' && c.hours === 2))
   assert.ok(analytics.categoryBreakdown.some((c) => c.id === 'tasks' && c.name === 'Nhiệm vụ' && c.hours === 2))
   const colors = analytics.categoryBreakdown.map((c) => c.color.toLowerCase())
   assert.equal(new Set(colors).size, 4)

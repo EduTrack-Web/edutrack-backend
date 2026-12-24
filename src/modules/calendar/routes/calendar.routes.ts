@@ -6,6 +6,7 @@ import {
   createCategory,
   createEvent,
   createGoogleCalendarAuthorization,
+  getGoogleCalendarLinkOffer,
   deleteCategory,
   deleteEvent,
   exportCategory,
@@ -130,6 +131,7 @@ calendarRouter.get('/preferences', getCalendarPreferences)
 calendarRouter.put('/preferences', requireCsrf, updateCalendarPreferences)
 
 calendarRouter.get('/google/stream', streamGoogleCalendarSyncEvents)
+calendarRouter.get('/google/link-offer', getGoogleCalendarLinkOffer)
 calendarRouter.get('/google/authorizations', startGoogleCalendarConnect)
 calendarRouter.post('/google/authorizations', requireCsrf, createGoogleCalendarAuthorization)
 calendarRouter.get('/google/integrations', listGoogleIntegrations)
