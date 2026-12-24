@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { apiAs, expect, findOne, insertDoc, seedUser, signIn, test } from '../fixtures.js'
+import { apiAs, expect, findDocs, findOne, insertDoc, seedUser, signIn, test, updateDocs } from '../fixtures.js'
 
 const settings = { timeZone: 'Asia/Ho_Chi_Minh', defaultDurationMinutes: 60, reminders: [], archived: false, privacy: 'private' }
 /** 09:00–10:00 giờ Việt Nam của ngày `day` trong tháng hiện tại. */
@@ -143,4 +143,37 @@ test.describe('Phân hệ Quản lý lịch trình', () => {
     expect(await status()).toBe(before)
     await expect(page.getByRole('button', { name: 'Rời khỏi sự kiện' })).toBeVisible()
   })
+})
+
+test('Sao chép sự kiện qua đêm giữ nguyên giờ và chuyển sang hôm nay', async ({ member: { page, seeded } }) => {
+  const api = await apiAs(seeded)
+  const now = new Date()
+  // 18:00 ngày 1 đến 05:00 ngày 2 (giờ Việt Nam) của tháng hiện tại.
+  const startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 11)).toISOString()
+  const endDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 22)).toISOString()
+  const created = await api.post('/calendar/events', { title: 'Ca đêm', entryType: 'event', startDate, endDate })
+  expect(created.status, JSON.stringify(created.body)).toBe(201)
+  await page.goto('/calendar/list')
+  await page.getByRole('button', { name: 'Sao chép', exact: true }).first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Lưu', exact: true }).click()
+  await expect.poll(async () => (await findDocs('Event', { title: 'Bản sao - Ca đêm' })).length).toBe(1)
+  const copy = await findOne<{ startDate: string; endDate: string }>('Event', { title: 'Bản sao - Ca đêm' })
+  const local = (value: string) => new Date(value).toLocaleString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' })
+  expect(local(copy.startDate)).toBe(`${day(0)} 18:00:00`)
+  expect(local(copy.endDate)).toBe(`${day(1)} 05:00:00`)
+})
+
+test('Xóa sự kiện lấy từ Google chỉ hỏi Xóa hay Hủy', async ({ member: { page, seeded } }) => {
+  const api = await apiAs(seeded)
+  const created = await api.post('/calendar/events', { title: 'Sự kiện Google', entryType: 'event', ...slot(15) })
+  const id = created.body.data.event.id as string
+  await updateDocs('Event', { _id: id }, { syncOrigin: 'google', googleEventId: 'g-e2e' })
+  await page.goto('/calendar/list')
+  await page.getByRole('button', { name: /^Xóa/ }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Bạn chắc chắn muốn xóa?')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Hủy' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Xóa', exact: true }).click()
+  await expect.poll(async () => (await findDocs('Event', { _id: id })).length).toBe(0)
 })
