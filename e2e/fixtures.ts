@@ -58,6 +58,11 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
+  // Test không phụ thuộc mạng ngoài và không gửi số liệu giả vào Google Analytics.
+  context: async ({ context }, use) => {
+    await context.route(/googletagmanager\.com|google-analytics\.com/, (route) => route.abort())
+    await use(context)
+  },
   member: async ({ context, page }, use) => {
     const seeded = await seedUser()
     await signIn(context, seeded)

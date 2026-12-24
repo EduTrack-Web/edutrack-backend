@@ -177,6 +177,8 @@ export const startBrowserApp = async (webPort: number, apiPort: number): Promise
         const page = new Page((method, params) => send(method, params, sessionId), webUrl)
         pages.set(sessionId, page)
         await Promise.all(['Page.enable', 'Runtime.enable', 'Network.enable'].map((method) => page.command(method)))
+        // Test không phụ thuộc mạng ngoài và không gửi số liệu giả vào Google Analytics.
+        await page.command('Network.setBlockedURLs', { urls: ['*googletagmanager.com*', '*google-analytics.com*'] })
         await page.setViewport(1440)
         // Giao diện mặc định theo hệ thống; cố định tiếng Việt cho lần mở đầu, không ghi đè lựa chọn về sau.
         await page.command('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.getItem('edutrack-language') ?? localStorage.setItem('edutrack-language', 'VI')` })

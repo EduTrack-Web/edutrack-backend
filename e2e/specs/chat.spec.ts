@@ -68,6 +68,32 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     await friendPage.context().close()
   })
 
+  test('tin nhắn đến khi đang ở ngoài Trò chuyện: thẻ báo ở góc dưới phải, bấm vào mở đúng cuộc trò chuyện', async ({ browser }) => {
+    const { friend, api, groupId } = await groupOfTwo()
+    const context = await browser.newContext({ locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' })
+    await signIn(context, friend)
+    const page = await context.newPage()
+    await page.goto('/dashboard')
+    const card = page.getByRole('button', { name: /Nhóm E2E.*Tài liệu tuần này/s })
+    // Gửi lại đến khi socket của người nhận đã kết nối.
+    await expect(async () => {
+      await api.post(`/chat/groups/${groupId}/messages`, message('Tài liệu tuần này'))
+      await expect(card).toBeVisible({ timeout: 1500 })
+    }).toPass()
+    await expect(page.getByText('Tin nhắn mới')).toHaveCount(1)
+    const box = (await card.boundingBox())!
+    const view = page.viewportSize()!
+    expect(box.x).toBeGreaterThan(view.width / 2)
+    expect(box.y).toBeGreaterThan(view.height / 2)
+    await page.screenshot({ path: 'reports/playwright/chat-popup.png' })
+    await card.click()
+    await expect(page).toHaveURL(new RegExp(`/chat/groups/${groupId}`))
+    await api.post(`/chat/groups/${groupId}/messages`, message('Đang ở trong Trò chuyện'))
+    await expect(page.getByText('Đang ở trong Trò chuyện').last()).toBeVisible()
+    await expect(page.getByText('Tin nhắn mới')).toHaveCount(0)
+    await context.close()
+  })
+
   test('[US-50.AC2] chọn tin trong danh sách ghim cuộn đến đúng tin đó', async ({ context, page }) => {
     const { owner, api, groupId } = await groupOfTwo()
     const first = await api.post(`/chat/groups/${groupId}/messages`, message('Tin quan trọng cần ghim'))
