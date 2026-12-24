@@ -1,0 +1,146 @@
+﻿Test Case ID,Tên test,Tầng,Tệp,Yêu cầu,Kết quả,Ngày chạy
+AT-API-001,"[US-02.AC3] tài khoản bật 2FA: mật khẩu đúng chưa cấp phiên, nhập đúng OTP mới cấp",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:60,US-02.AC3,Đạt,2026-12-24
+AT-API-002,"[US-02.AC7] tài khoản chờ xác minh đăng nhập đúng: gửi lại OTP đăng ký, không cấp phiên",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:74,US-02.AC7,Đạt,2026-12-24
+AT-API-003,[US-02.AC8] tài khoản bị khóa không đăng nhập được và không có phiên,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:86,US-02.AC8,Đạt,2026-12-24
+AT-API-004,"[US-02.AC4][US-02.AC5] đăng nhập Google: lần đầu tạo tài khoản hoạt động không cần OTP, lần sau vào tổng quan khi đã xong hồ sơ",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:96,US-02.AC4 US-02.AC5,Đạt,2026-12-24
+AT-API-005,[US-02.AC6] email Google trùng tài khoản chưa liên kết: từ chối tự liên kết,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:114,US-02.AC6,Đạt,2026-12-24
+AT-API-006,[US-10.AC1][US-10.AC2] liên kết Google thành công; Google đã thuộc người khác thì giữ nguyên,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:124,US-10.AC1 US-10.AC2,Đạt,2026-12-24
+AT-API-007,"[US-10.AC3] Google hết hạn hoặc gián đoạn khi liên kết: báo lỗi, liên kết không đổi",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:140,US-10.AC3,Đạt,2026-12-24
+AT-API-008,"[US-11.AC1] hủy liên kết: Google không đăng nhập được nữa, mật khẩu vẫn dùng được",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:152,US-11.AC1,Đạt,2026-12-24
+AT-API-009,[US-11.AC2] chưa có mật khẩu thì không hủy được liên kết,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:164,US-11.AC2,Đạt,2026-12-24
+AT-API-010,"[US-05.AC1] lưu đồng thời mọi trường hồ sơ, đúng biên 50 và 100 ký tự",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:172,US-05.AC1,Đạt,2026-12-24
+AT-API-011,[US-05.AC7] nhiều trường sai trả đủ lỗi cùng lúc và không lưu,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:185,US-05.AC7,Đạt,2026-12-24
+AT-API-012,[US-06.AC3] tài khoản Google đặt mật khẩu lần đầu không cần mật khẩu hiện tại,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:195,US-06.AC3,Đạt,2026-12-24
+AT-API-013,[US-09.AC3][US-09.AC4] tài khoản không mật khẩu tắt 2FA bằng OTP; OTP hết hạn giữ nguyên trạng thái,API + MongoDB thật,tests/api/acceptance-account.api.test.ts:205,US-09.AC3 US-09.AC4,Đạt,2026-12-24
+AT-API-014,"[US-12.AC1] xóa tài khoản có mật khẩu: mất tài khoản, phiên, OTP và cookie",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:224,US-12.AC1,Đạt,2026-12-24
+AT-API-015,"[US-12.AC2][US-12.AC4] tài khoản không mật khẩu: OTP sai, hết hạn hay cụm từ sai thì giữ lại; đúng thì xóa",API + MongoDB thật,tests/api/acceptance-account.api.test.ts:240,US-12.AC2 US-12.AC4,Đạt,2026-12-24
+AT-API-016,"[US-75.AC3][US-75.AC4] hạ quyền và thu hồi phiên vô hiệu mọi phiên trong CSDL, người dùng được báo",API + MongoDB thật,tests/api/acceptance-admin.api.test.ts:53,US-75.AC3 US-75.AC4,Đạt,2026-12-24
+AT-API-017,"[US-76.AC2] bỏ qua, cảnh cáo và khóa tài khoản từ báo cáo đều chuyển trạng thái đúng",API + MongoDB thật,tests/api/acceptance-admin.api.test.ts:70,US-76.AC2,Đạt,2026-12-24
+AT-API-018,"[US-76.AC3] xử lý hàng loạt đếm riêng mục đã xử lý, bị bỏ qua",API + MongoDB thật,tests/api/acceptance-admin.api.test.ts:90,US-76.AC3,Đạt,2026-12-24
+AT-API-019,[US-77.AC1] số liệu người dùng và tính năng khớp dữ liệu thật; chia theo ngày hoặc tháng,API + MongoDB thật,tests/api/acceptance-admin.api.test.ts:102,US-77.AC1,Đạt,2026-12-24
+AT-API-020,[US-79.AC1] đếm đúng bản ghi đủ điều kiện theo từng ngưỡng ngày,API + MongoDB thật,tests/api/acceptance-admin.api.test.ts:128,US-79.AC1,Đạt,2026-12-24
+AT-API-021,"[US-79.AC3] dọn riêng từng mục, mỗi lượt tối đa 50 ghi chú thùng rác",API + MongoDB thật,tests/api/acceptance-admin.api.test.ts:158,US-79.AC3,Đạt,2026-12-24
+AT-API-022,[US-16.AC2] khách có quyền chỉnh sửa lưu được nội dung nhưng không chuyển được nhóm lịch,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:64,US-16.AC2,Đạt,2026-12-24
+AT-API-023,[US-16.AC3] khách chỉ được mời người khác: chỉ lưu khách mới với quyền mặc định,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:74,US-16.AC3,Đạt,2026-12-24
+AT-API-024,[US-17.AC4] khách được chỉnh sửa và thành viên chỉ xem đều không xóa được sự kiện,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:89,US-17.AC4,Đạt,2026-12-24
+AT-API-025,[US-20.AC1] tạo lại mã chia sẻ làm liên kết cũ hết hiệu lực; nhiệm vụ không chia sẻ được,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:98,US-20.AC1,Đạt,2026-12-24
+AT-API-026,[US-20.AC2] trang chia sẻ không lộ khách mời; lời nhắn cắt ở 300 ký tự; hủy đăng ký được,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:109,US-20.AC2,Đạt,2026-12-24
+AT-API-027,[US-20.AC3] duyệt đăng ký thêm khách quyền xem và được mời; từ chối thì không thêm; đều có thông báo,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:122,US-20.AC3,Đạt,2026-12-24
+AT-API-028,[US-20.AC5] người đã tham gia hoặc đã được mời không đăng ký trùng được,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:141,US-20.AC5,Đạt,2026-12-24
+AT-API-029,"[US-22.AC1] mời bằng email hoặc tên đăng nhập, chờ phản hồi, phân được ba mức quyền",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:150,US-22.AC1,Đạt,2026-12-24
+AT-API-030,[US-22.AC2][US-22.AC3] luôn có thông báo trong ứng dụng; chỉ gửi email khi bật tùy chọn,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:164,US-22.AC2 US-22.AC3,Đạt,2026-12-24
+AT-API-031,[US-22.AC4][US-22.AC5] khách trùng chỉ lưu một lần; gỡ khách xóa thông báo lời mời,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:182,US-22.AC4 US-22.AC5,Đạt,2026-12-24
+AT-API-032,"[US-23.AC1][US-33.AC1] chấp nhận rồi rời: lời mời đã đọc, chủ sự kiện được báo riêng",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:191,US-23.AC1 US-33.AC1,Đạt,2026-12-24
+AT-API-033,[US-33.AC3] phản hồi lời mời của sự kiện không tồn tại bị từ chối,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:202,US-33.AC3,Đạt,2026-12-24
+AT-API-034,[US-24.AC3] đổi tài khoản đồng bộ chính và chiều đẩy/kéo được lưu ngay,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:208,US-24.AC3,Đạt,2026-12-24
+AT-API-035,[US-21.AC4] thử lại tác vụ lỗi xếp lại hàng đợi; chỉ tác vụ lỗi của chính mình,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:225,US-21.AC4,Đạt,2026-12-24
+AT-API-036,"[US-21.AC5] giải quyết xung đột: giữ EduTrack, giữ Google hoặc chọn từng trường",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:243,US-21.AC5,Đạt,2026-12-24
+AT-API-037,[US-26.AC1] nhiệm vụ luôn riêng tư và không tạo tác vụ đẩy sang Google,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:263,US-26.AC1,Đạt,2026-12-24
+AT-API-038,"[US-26.AC3] bỏ hoàn thành; hoàn thành ""các lần tiếp theo"" không đổi các lần trước",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:276,US-26.AC3,Đạt,2026-12-24
+AT-API-039,"[US-26.AC5] thành viên chỉ xem và người ngoài không sửa, không xóa được nhiệm vụ",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:290,US-26.AC5,Đạt,2026-12-24
+AT-API-040,"[US-27.AC1][US-27.AC2] nhận 1440 phút và 10 nhắc nhở; sửa, ẩn và lưu trữ được",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:299,US-27.AC1 US-27.AC2,Đạt,2026-12-24
+AT-API-041,"[US-27.AC5][US-28.AC5] nhóm nhiệm vụ đổi được màu, không chia sẻ; người chỉnh sửa không đổi danh sách chia sẻ",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:315,US-27.AC5 US-28.AC5,Đạt,2026-12-24
+AT-API-042,[US-28.AC1][US-34.AC1] thành viên mới nhận thông báo và thư mời; rời lịch thì chủ được báo,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:329,US-28.AC1 US-34.AC1,Đạt,2026-12-24
+AT-API-043,[US-28.AC2][US-29.AC1][US-29.AC2] tạo lại mã công khai; ẩn nhiệm vụ; theo dõi hiện trong danh sách,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:341,US-28.AC2 US-29.AC1 US-29.AC2,Đạt,2026-12-24
+AT-API-044,[US-30.AC1] nhập tệp .ics gần 1 MB và báo số lượng; tệp quá 1 MB bị từ chối rõ ràng,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:363,US-30.AC1,Đạt,2026-12-24
+AT-API-045,[US-39.AC5] xóa nhóm lịch gỡ luôn liên kết ghi chú của các sự kiện bị xóa theo,API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:386,US-39.AC5,Đạt,2026-12-24
+AT-API-046,"[NFR-03] thân yêu cầu hỏng hoặc quá lớn trả lỗi phía client, không phải 500",API + MongoDB thật,tests/api/acceptance-calendar.api.test.ts:399,NFR-03,Đạt,2026-12-24
+AT-API-047,[US-48.AC1][US-67.AC1] tùy chọn được lưu; chỉ báo đã xem khi cả hai cùng bật,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:61,US-48.AC1 US-67.AC1,Đạt,2026-12-24
+AT-API-048,[US-48.AC2][US-48.AC3] tự nhắn không tính chưa đọc; bị chặn thì không nhắn và không đọc được,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:77,US-48.AC2 US-48.AC3,Đạt,2026-12-24
+AT-API-049,[US-50.AC1] ghim trong chat trực tiếp; ghim trong nhóm báo cho thành viên khác,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:92,US-50.AC1,Đạt,2026-12-24
+AT-API-050,[US-53.AC3] người ngoài và người bị chặn không tải được tệp đính kèm,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:106,US-53.AC3,Đạt,2026-12-24
+AT-API-051,[US-54.AC1][US-54.AC2][US-54.AC3] thêm thành viên; từ chối yêu cầu tham gia; phó nhóm không xóa được phó nhóm,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:119,US-54.AC1 US-54.AC2 US-54.AC3,Đạt,2026-12-24
+AT-API-052,[US-57.AC1] tìm người với từ khóa 1 đến 254 ký tự; hồ sơ tuân theo quyền riêng tư từng trường,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:143,US-57.AC1,Đạt,2026-12-24
+AT-API-053,"[US-57.AC2][US-57.AC3][US-57.AC4] lời mời hiện ở Đã gửi và Đã nhận; thu hồi, từ chối; đã là bạn thì không mời lại",API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:161,US-57.AC2 US-57.AC3 US-57.AC4,Đạt,2026-12-24
+AT-API-054,"[US-58.AC1] chặn làm ẩn cuộc trò chuyện, ẩn khỏi tìm kiếm và không thêm được vào nhóm mới",API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:177,US-58.AC1,Đạt,2026-12-24
+AT-API-055,[US-59.AC2][US-59.AC3] không sửa được tin đã bị quản trị viên gỡ và tin bình chọn,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:189,US-59.AC2 US-59.AC3,Đạt,2026-12-24
+AT-API-056,[US-60.AC1][US-65.AC3] thu hồi thăm dò gỡ luôn bình chọn và không bỏ phiếu được nữa,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:202,US-60.AC1 US-65.AC3,Đạt,2026-12-24
+AT-API-057,"[US-61.AC1] xóa phía tôi ẩn khỏi lịch sử, tin ghim và số chưa đọc của riêng người xóa",API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:215,US-61.AC1,Đạt,2026-12-24
+AT-API-058,[US-64.AC3] người tạo thăm dò và phó nhóm đóng được thăm dò,API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:230,US-64.AC3,Đạt,2026-12-24
+AT-API-059,"[US-68.AC2] từ chối lời mời vào nhóm: lời mời biến khỏi danh sách, nhóm vẫn hoạt động",API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:242,US-68.AC2,Đạt,2026-12-24
+AT-API-060,"[US-69.AC3] tối đa 3 câu hỏi 200 ký tự, câu trả lời tối đa 500 ký tự",API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:255,US-69.AC3,Đạt,2026-12-24
+AT-API-061,"[US-62.AC1] tìm kiếm trả tối đa 30 tin, loại tin bị quản trị viên gỡ, giới hạn 60 lượt mỗi phút",API + MongoDB thật,tests/api/acceptance-chat.api.test.ts:273,US-62.AC1,Đạt,2026-12-24
+AT-API-062,"[US-39.AC2] tìm sự kiện theo từ khóa và khoảng ngày, liên kết hiện ở cả hai phía",API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:47,US-39.AC2,Đạt,2026-12-24
+AT-API-063,"[US-39.AC4] người tham gia sự kiện nhận đúng mức quyền kế thừa: xem, nhận xét, chỉnh sửa",API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:61,US-39.AC4,Đạt,2026-12-24
+AT-API-064,[US-40.AC2] lọc nhiều thẻ chỉ giữ ghi chú có đủ mọi thẻ; tối đa 10 thẻ lọc,API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:76,US-40.AC2,Đạt,2026-12-24
+AT-API-065,[US-41.AC1] tìm người để chia sẻ từ 2 ký tự và chỉ thấy tài khoản đang hoạt động,API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:88,US-41.AC1,Đạt,2026-12-24
+AT-API-066,[US-35.AC3] lưu thiếu nội dung trả 422 thay vì lỗi máy chủ,API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:99,US-35.AC3,Đạt,2026-12-24
+AT-API-067,[US-41.AC4] cộng tác viên không đổi hoặc gỡ được quyền của chủ sở hữu,API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:105,US-41.AC4,Đạt,2026-12-24
+AT-API-068,[US-44.AC1] sửa tên và màu thẻ; trùng tên với thẻ khác bị từ chối,API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:113,US-44.AC1,Đạt,2026-12-24
+AT-API-069,[US-45.AC3] tác giả không phải chủ sở hữu tự xóa được bình luận của mình,API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:123,US-45.AC3,Đạt,2026-12-24
+AT-API-070,"[US-46.AC1][US-46.AC2][US-46.AC3] xin nâng quyền: từ chối được lưu lại, duyệt được báo cho người xin",API + MongoDB thật,tests/api/acceptance-notes.api.test.ts:131,US-46.AC1 US-46.AC2 US-46.AC3,Đạt,2026-12-24
+AT-UI-001,[US-01.AC3] đăng ký trùng email và mật khẩu xác nhận sai: lỗi hiện đồng thời dưới từng ô,Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:4,US-01.AC3,Đạt,2026-12-24
+AT-UI-002,[US-02.AC6] Google trùng email chưa liên kết: hướng dẫn đăng nhập bằng mật khẩu rồi liên kết,Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:19,US-02.AC6,Đạt,2026-12-24
+AT-UI-003,[US-02.AC9] sai mật khẩu và tài khoản không tồn tại hiện cùng một thông báo,Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:24,US-02.AC9,Đạt,2026-12-24
+AT-UI-004,"[US-05.AC4][US-05.AC5][US-05.AC6] tên đăng nhập: còn chờ, trùng và sai định dạng báo lỗi dưới ô",Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:39,US-05.AC4 US-05.AC5 US-05.AC6,Đạt,2026-12-24
+AT-UI-005,"[US-06.AC4][US-06.AC5] đổi mật khẩu: lỗi hiện dưới đúng từng ô, nhiều ô cùng lúc",Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:62,US-06.AC4 US-06.AC5,Đạt,2026-12-24
+AT-UI-006,"[US-08.AC1] danh sách phiên gom theo thiết bị, hiện 3 nhóm và có nút xem tất cả",Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:78,US-08.AC1,Đạt,2026-12-24
+AT-UI-007,"[US-09.AC4] mã OTP sai khi bật 2FA: báo lỗi, 2FA vẫn chưa bật",Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:93,US-09.AC4,Đạt,2026-12-24
+AT-UI-008,[US-13.AC1] đổi sang tiếng Anh: nhãn và thông báo lỗi đổi theo ngay,Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:105,US-13.AC1,Đạt,2026-12-24
+AT-UI-009,"[US-14.AC1] chế độ tối đổi màu nền của trang, ô nhập và hộp thoại",Giao diện (Playwright),e2e/specs/acceptance-account.spec.ts:115,US-14.AC1,Đạt,2026-12-24
+AT-UI-010,[US-27.AC3] hộp thoại xóa lịch nói rõ sự kiện bên trong cũng bị xóa,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:37,US-27.AC3,Đạt,2026-12-24
+AT-UI-011,[US-27.AC4][US-34.AC3] tên lịch trùng báo lỗi dưới ô; chủ sở hữu không có lựa chọn rời lịch,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:49,US-27.AC4 US-34.AC3,Đạt,2026-12-24
+AT-UI-012,[US-15.AC5][US-26.AC4] biểu mẫu báo lỗi từng trường cùng lúc và không lưu,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:63,US-15.AC5 US-26.AC4,Đạt,2026-12-24
+AT-UI-013,[US-16.AC1] chủ sự kiện sửa tiêu đề qua giao diện và thấy trên lịch,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:72,US-16.AC1,Đạt,2026-12-24
+AT-UI-014,"[US-16.AC4] sửa lần đầu của chuỗi lặp: hỏi phạm vi, ẩn ""lần này và các lần tiếp theo""",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:81,US-16.AC4,Đạt,2026-12-24
+AT-UI-015,[US-16.AC5] sự kiện Google chỉ đọc mở ở chế độ chỉ xem,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:91,US-16.AC5,Đạt,2026-12-24
+AT-UI-016,[US-17.AC1] xóa sự kiện đơn rồi hoàn tác trong thời hạn,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:99,US-17.AC1,Đạt,2026-12-24
+AT-UI-017,"[US-17.AC2] xóa một lần của chuỗi: chọn phạm vi, các lần khác còn lại",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:111,US-17.AC2,Đạt,2026-12-24
+AT-UI-018,[US-18.AC1][US-18.AC2] đổi chế độ xem được ghi nhớ; nút Hôm nay quay về ngày hiện tại,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:121,US-18.AC1 US-18.AC2,Đạt,2026-12-24
+AT-UI-019,[US-24.AC1] đổi ngày bắt đầu tuần rồi Lưu: giữ sau khi tải lại,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:137,US-24.AC1,Đạt,2026-12-24
+AT-UI-020,[US-25.AC2][US-25.AC3][US-25.AC4] tắt từng nhóm ngày lễ ở thanh bên; chi tiết ngày lễ chỉ đọc,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:150,US-25.AC2 US-25.AC3 US-25.AC4,Đạt,2026-12-24
+AT-UI-021,"[US-29.AC3][US-29.AC4] lịch công khai: khách phải đăng nhập để theo dõi, chủ không có nút, riêng tư thì từ chối",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:176,US-29.AC3 US-29.AC4,Đạt,2026-12-24
+AT-UI-022,[US-30.AC2][US-30.AC3][US-31.AC2] nhập .ics sai định dạng báo lỗi; thành viên chỉ xem không nhập được,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:193,US-30.AC2 US-30.AC3 US-31.AC2,Đạt,2026-12-24
+AT-UI-023,[US-28.AC5] thành viên chỉnh sửa sự kiện không mở được phần cài đặt và chia sẻ lịch,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:219,US-28.AC5,Đạt,2026-12-24
+AT-UI-024,[US-33.AC2] khách đã từ chối mở lại sự kiện và tham gia lại,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:230,US-33.AC2,Đạt,2026-12-24
+AT-UI-025,"sao chép sự kiện ${label}: bắt đầu hôm nay đúng giờ gốc, không mang theo khách mời và liên kết",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:266,,Đạt,2026-12-24
+AT-UI-026,[US-15.AC4] sao chép từ lịch chỉ xem: tự chọn lịch mình được thêm sự kiện,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:279,US-15.AC4,Đạt,2026-12-24
+AT-UI-027,[US-15.AC5] nhiều trường sai cùng lúc hiện lỗi đồng thời và không lưu,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:290,US-15.AC5,Đạt,2026-12-24
+AT-UI-028,"[US-17.AC1] xóa sự kiện đơn: hoàn tác khôi phục, nút hoàn tác tự mất sau 8 giây",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:304,US-17.AC1,Đạt,2026-12-24
+AT-UI-029,"[US-17.AC2] chuỗi lặp: chỉ lần này thì có hoàn tác, toàn bộ chuỗi thì không",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:324,US-17.AC2,Đạt,2026-12-24
+AT-UI-030,"[US-19.AC2] chế độ Ngày: kéo cạnh dưới đổi thời lượng theo bước 15 phút, có hoàn tác",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:354,US-19.AC2,Đạt,2026-12-24
+AT-UI-031,"[US-19.AC4, US-19.AC5] ngày lễ không kéo được; kéo sự kiện lịch chỉ xem bị từ chối",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:373,US-19.AC4 US-19.AC5,Đạt,2026-12-24
+AT-UI-032,"[US-25.AC1, US-25.AC2, US-25.AC3, US-25.AC4] ngày lễ hiện ở 4 chế độ, chỉ đọc, bật tắt trên thanh bên",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:391,US-25.AC1 US-25.AC2 US-25.AC3 US-25.AC4,Đạt,2026-12-24
+AT-UI-033,"[US-32.AC1, US-32.AC2] điền nhanh: mô tả quá ngắn báo lỗi; gợi ý điền vào biểu mẫu mà không lưu",Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:413,US-32.AC1 US-32.AC2,Đạt,2026-12-24
+AT-UI-034,[NFR-09] tiêu đề tháng không bị cắt ở 1280 px,Giao diện (Playwright),e2e/specs/acceptance-calendar.spec.ts:435,NFR-09,Đạt,2026-12-24
+AT-UI-035,[US-47.AC3] tạo nhóm thiếu tên hoặc thành viên: lỗi hiện tại từng trường,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:54,US-47.AC3,Đạt,2026-12-24
+AT-UI-036,"[US-49.AC1] 24 biểu tượng, tin quá 5.000 ký tự tự tách, thành viên nhận tức thời",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:65,US-49.AC1,Đạt,2026-12-24
+AT-UI-037,[US-49.AC2] gõ @ chọn từ gợi ý: người được nhắc thấy dấu nhắc tên trên thanh bên,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:82,US-49.AC2,Đạt,2026-12-24
+AT-UI-038,[US-59.AC1] sửa tin nhắn: nội dung mới kèm nhãn Đã chỉnh sửa,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:95,US-59.AC1,Đạt,2026-12-24
+AT-UI-039,"[US-60.AC2] tin quá 12 giờ: không còn thao tác thu hồi, chỉ có gợi ý",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:109,US-60.AC2,Đạt,2026-12-24
+AT-UI-040,[US-62.AC2] bấm kết quả tìm kiếm: mở đúng chỗ và làm nổi bật tin nhắn,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:125,US-62.AC2,Đạt,2026-12-24
+AT-UI-041,[US-63.AC1] bảng bên phải tách hai mục Đã ghim và Liên kết,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:137,US-63.AC1,Đạt,2026-12-24
+AT-UI-042,"[US-55.AC1, US-55.AC3] thành viên xác nhận rời nhóm; trưởng nhóm không có nút rời",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:148,US-55.AC1 US-55.AC3,Đạt,2026-12-24
+AT-UI-043,[US-68.AC1] nhận lời mời vào nhóm: thành thành viên và được đưa vào nhóm,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:162,US-68.AC1,Đạt,2026-12-24
+AT-UI-044,"[US-64.AC1, US-64.AC2, US-65.AC1] lỗi tại trường, tạo bình chọn hiện ngay, phần trăm cập nhật tức thời",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:175,US-64.AC1 US-64.AC2 US-65.AC1,Đạt,2026-12-24
+AT-UI-045,[US-66.AC2] lý do Khác: mô tả trống hoặc dưới 5 ký tự bị báo lỗi tại ô mô tả,Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:209,US-66.AC2,Đạt,2026-12-24
+AT-UI-046,"[US-69.AC4] liên kết mời bị thu hồi, hết hạn hoặc thiếu câu trả lời: báo rõ lý do",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:228,US-69.AC4,Đạt,2026-12-24
+AT-UI-047,"[US-51.AC1, US-52.AC1] chia sẻ sự kiện từ nút dấu + rồi thẻ ghi Sự kiện của bạn",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:261,US-51.AC1 US-52.AC1,Đạt,2026-12-24
+AT-UI-048,"[US-52.AC2, US-52.AC3, US-52.AC4, US-52.AC5] nhãn thẻ sự kiện theo người xem",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:276,US-52.AC2 US-52.AC3 US-52.AC4 US-52.AC5,Đạt,2026-12-24
+AT-UI-049,"[US-51.AC2] chia sẻ ghi chú: người được cấp quyền mở xem được, người khác thì không",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:294,US-51.AC2,Đạt,2026-12-24
+AT-UI-050,"[US-70.AC1] lưu tin nhắn thành ghi chú: tiêu đề tối đa 80 ký tự, nội dung kèm người gửi",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:315,US-70.AC1,Đạt,2026-12-24
+AT-UI-051,"[US-70.AC2, US-70.AC3] biểu mẫu từ tin nhắn: giờ kết thúc sai báo lỗi, sửa đúng thì tạo",Giao diện (Playwright),e2e/specs/acceptance-chat.spec.ts:330,US-70.AC2 US-70.AC3,Đạt,2026-12-24
+AT-UI-052,[US-71.AC1] giới hạn số mục mỗi danh sách và thao tác lời mời kết bạn,Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:20,US-71.AC1,Đạt,2026-12-24
+AT-UI-053,[US-71.AC2] dữ liệu đổi ở nơi khác: tổng quan tự cập nhật theo thời gian thực,Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:39,US-71.AC2,Đạt,2026-12-24
+AT-UI-054,[US-71.AC3] khoảng tùy chỉnh sai bị từ chối kèm thông báo,Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:50,US-71.AC3,Đạt,2026-12-24
+AT-UI-055,"[US-71.AC4, US-72.AC3] chưa có dữ liệu hiện trạng thái trống; lỗi tải có nút Thử lại",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:57,US-71.AC4 US-72.AC3,Đạt,2026-12-24
+AT-UI-056,"[US-72.AC1, US-72.AC2] chuyển tab biểu đồ; nhật ký theo tháng và năm, bấm ô xem chi tiết",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:73,US-72.AC1 US-72.AC2,Đạt,2026-12-24
+AT-UI-057,"[US-74.AC1, US-74.AC2] tải PDF với lề tùy chỉnh, Excel và CSV từ trình duyệt",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:91,US-74.AC1 US-74.AC2,Đạt,2026-12-24
+AT-UI-058,"[US-73.AC1, US-73.AC2, US-73.AC3] mở chuông tải lại, bấm thông báo thì điều hướng, đọc tất cả",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:124,US-73.AC1 US-73.AC2 US-73.AC3,Đạt,2026-12-24
+AT-UI-059,[US-73.AC4] từ chối lời mời ngay trong menu thông báo,Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:140,US-73.AC4,Đạt,2026-12-24
+AT-UI-060,"[US-75.AC1, US-75.AC5] 4 thẻ tổng hợp, mặc định 15 dòng, lọc vai trò, ẩn thao tác với chính mình",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:177,US-75.AC1 US-75.AC5,Đạt,2026-12-24
+AT-UI-061,"[US-76.AC1, US-76.AC4] chi tiết báo cáo đủ ngữ cảnh; đã xử lý thì chỉ đọc",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:190,US-76.AC1 US-76.AC4,Đạt,2026-12-24
+AT-UI-062,"[US-77.AC2, US-77.AC3] bộ lọc ngày báo lỗi tại chỗ; xuất PDF, Excel, CSV",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:213,US-77.AC2 US-77.AC3,Đạt,2026-12-24
+AT-UI-063,"[US-79.AC2, US-79.AC3, US-79.AC4] xem trước, dọn từng mục và vô hiệu nút khi bằng 0",Giao diện (Playwright),e2e/specs/acceptance-dashboard-admin.spec.ts:253,US-79.AC2 US-79.AC3 US-79.AC4,Đạt,2026-12-24
+AT-UI-064,[US-35.AC3] xóa trắng tiêu đề rồi lưu: ô tiêu đề hiện lại tiêu đề mặc định,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:33,US-35.AC3,Đạt,2026-12-24
+AT-UI-065,"[US-36.AC1] đủ định dạng văn bản, 6 màu nền, tự lưu và lưu thủ công",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:46,US-36.AC1,Đạt,2026-12-24
+AT-UI-066,[US-36.AC2] mất mạng khi đang soạn: giữ bản nháp cục bộ và tự đồng bộ khi có mạng,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:100,US-36.AC2,Đạt,2026-12-24
+AT-UI-067,"[US-36.AC3] nhiều người cùng mở: tối đa 4 ảnh đại diện kèm +N, vai trò và con trỏ trực tiếp",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:116,US-36.AC3,Đạt,2026-12-24
+AT-UI-068,"[US-36.AC4, US-36.AC5] chèn ảnh hợp lệ; tệp sai định dạng, quá 10 MB hoặc không phải ảnh bị từ chối",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:137,US-36.AC4 US-36.AC5,Đạt,2026-12-24
+AT-UI-069,"[US-37.AC1, US-42.AC1] xác nhận xóa: rời danh sách, vào thùng rác kèm số ngày còn lại",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:171,US-37.AC1 US-42.AC1,Đạt,2026-12-24
+AT-UI-070,"[US-44.AC1, US-44.AC2, US-38.AC3] 23 màu gợi ý, lỗi tên thẻ ngay dưới ô nhập, thẻ mới được chọn sẵn",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:187,US-44.AC1 US-44.AC2 US-38.AC3,Đạt,2026-12-24
+AT-UI-071,[US-38.AC2] đã đủ 10 thẻ: chọn thẻ thứ 11 bị từ chối kèm cảnh báo,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:209,US-38.AC2,Đạt,2026-12-24
+AT-UI-072,"[US-45.AC1, US-45.AC2] bình luận trống báo lỗi dưới ô; bình luận của người khác hiện tức thời",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:225,US-45.AC1 US-45.AC2,Đạt,2026-12-24
+AT-UI-073,[US-45.AC4] người chỉ xem đọc được bình luận nhưng không có biểu mẫu,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:246,US-45.AC4,Đạt,2026-12-24
+AT-UI-074,"[US-39.AC2, US-39.AC3] tìm sự kiện theo từ khóa, lọc ngày sai báo lỗi, liên kết hiện ở ghi chú",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:269,US-39.AC2 US-39.AC3,Đạt,2026-12-24
+AT-UI-075,[US-39.AC1] tạo ghi chú mới từ chi tiết sự kiện mở trình soạn kèm nút Lưu và về sự kiện,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:291,US-39.AC1,Đạt,2026-12-24
