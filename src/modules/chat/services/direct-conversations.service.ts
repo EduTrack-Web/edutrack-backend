@@ -8,7 +8,7 @@ import {
 } from '@/modules/chat/config/chat.config.js'
 import { directConversationsRepository } from '@/modules/chat/repositories/direct-conversations.repository.js'
 import { chatAttachmentStorageService } from '@/modules/chat/services/chat-attachment-storage.service.js'
-import { chatAttachmentsService } from '@/modules/chat/services/chat-attachments.service.js'
+import { chatAttachmentsService, loadAttachmentsFor } from '@/modules/chat/services/chat-attachments.service.js'
 import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import {
   buildArchiveResponse,
@@ -21,6 +21,7 @@ import {
   parseCursor,
   toChatUserSummary,
   toPinnedMessageItem,
+  attachmentPreview,
   toReactionSummaries,
   type MessageCursor,
   type PersistedMessageReaction,
@@ -179,6 +180,8 @@ const readDatesForUser = (
   }
 }
 
+const deletedParticipant = (userId: string) => ({ ...fallbackChatUserSummary(userId), isDeleted: true })
+
 const toConversationSummary = (
   friendship: PersistedFriendship,
   participant: ChatUserSummary,
@@ -218,12 +221,14 @@ const toLastMessageSummary = (
   message: PersistedMessage,
   sender: ChatUserSummary | undefined,
   currentUserId: string,
+  attachments: ReadonlyMap<string, ChatMessageAttachment>,
 ): ChatConversationLastMessage | undefined => {
   if (!message.createdAt) return undefined
   const senderId = String(message.senderId)
   return {
     id: String(message._id),
-    content: formatMessageSidebarPreview(message.content || (message.attachmentId ? '[Tệp đính kèm]' : '')),
+    content: formatMessageSidebarPreview(message.content),
+    ...attachmentPreview(message, attachments),
     sender: sender ?? fallbackChatUserSummary(senderId),
     isOwn: senderId === currentUserId,
     createdAt: message.createdAt.toISOString(),
@@ -263,6 +268,7 @@ const toMessageItem = (
         id: replyId,
         sender: usersById.get(replySenderId) ?? fallbackChatUserSummary(replySenderId),
         contentPreview: formatMessageSidebarPreview(replyTarget.content),
+        ...attachmentPreview(replyTarget, attachmentsById),
         isUnavailable: false,
       }
     }
@@ -355,8 +361,8 @@ export const createDirectConversationsService = (
       }
     }
 
-    const attachmentIds = messages
-      .map((message) => message.attachmentId)
+    const attachmentIds = [...messages, ...repliesById.values()]
+      .map((message) => (message as PersistedMessage).attachmentId)
       .filter((id): id is NonNullable<typeof id> => Boolean(id))
       .map((id) => String(id))
     const [usersById, attachmentsById] = await Promise.all([
@@ -366,6 +372,12 @@ export const createDirectConversationsService = (
         : Promise.resolve(new Map<string, ChatMessageAttachment>()),
     ])
     return messages.map((message) => toMessageItem(message, usersById, repliesById, viewerUserId, attachmentsById))
+  }
+
+  const findDeletedUserIds = async (userIds: readonly string[]): Promise<Set<string>> => {
+    if (userIds.length === 0) return new Set()
+    const existing = new Set((await repository.findUsersByIds(userIds)).map((user) => String((user as PersistedUser)._id)))
+    return new Set(userIds.filter((id) => !existing.has(id)))
   }
 
   return {
@@ -402,25 +414,29 @@ export const createDirectConversationsService = (
         const summary = toChatUserSummary(user)
         return [summary.id, summary] as const
       }))
+      const latestAttachments = await loadAttachmentsFor(latestMessages)
       const latestMessageByConversationId = new Map(latestMessages.map((message) => [
         String(message.conversationId),
-        toLastMessageSummary(message, sendersById.get(String(message.senderId)), userId),
+        toLastMessageSummary(message, sendersById.get(String(message.senderId)), userId, latestAttachments),
       ] as const))
       const unreadByConversationId = new Map(
         unreadRows.map((row) => [row.conversationId, row.unreadCount] as const),
       )
       const rawUsersById = new Map(users.map((user) => [String((user as PersistedUser)._id), user] as const))
+      const deletedIds = await findDeletedUserIds(participantIds.filter((id) => !usersById.has(id)))
 
       return typedFriendships.flatMap((friendship) => {
         const participantId = otherUserId(friendship, userId)
-        const participant = usersById.get(participantId)
-        const rawParticipant = participant ? rawUsersById.get(participant.id) : undefined
+        const lastMessage = latestMessageByConversationId.get(String(friendship._id))
+        const isDeleted = deletedIds.has(participantId) && Boolean(lastMessage)
+        const participant = isDeleted ? deletedParticipant(participantId) : usersById.get(participantId)
+        const rawParticipant = isDeleted ? {} : participant ? rawUsersById.get(participant.id) : undefined
         if (!participant || !rawParticipant) return []
         const isSelf = participantId === userId
         const { participantReadAt } = readDatesForUser(friendship, userId)
         const visibility = visibilityByUserId.get(participantId)
         return [toConversationSummary(friendship, participant, rawParticipant, {
-          lastMessage: latestMessageByConversationId.get(String(friendship._id)),
+          lastMessage,
           unreadCount: isSelf ? 0 : (unreadByConversationId.get(String(friendship._id)) ?? 0),
           participantLastReadAt: isSelf ? null : participantReadAt,
           showActivityStatus: isSelf ? true : (viewerShowActivity && (visibility?.showActivityStatus ?? true)),
@@ -443,7 +459,9 @@ export const createDirectConversationsService = (
       const latest = (latestMessages as PersistedMessage[])[0]
       const selfSummary = toChatUserSummary(user)
       return toConversationSummary(friendship, selfSummary, user, {
-        lastMessage: latest ? toLastMessageSummary(latest, selfSummary, userId) : undefined,
+        lastMessage: latest
+          ? toLastMessageSummary(latest, selfSummary, userId, await loadAttachmentsFor([latest]))
+          : undefined,
         unreadCount: 0,
         showActivityStatus: true,
         showReadReceipts: false,
@@ -458,6 +476,9 @@ export const createDirectConversationsService = (
         getVisibilityByUserIds([userId, participantId]),
       ])
       if (!participant) {
+        if ((await findDeletedUserIds([participantId])).has(participantId)) {
+          return toConversationSummary(friendship, deletedParticipant(participantId), {}, { showReadReceipts: false, showActivityStatus: false })
+        }
         throw new AppError(404, 'DIRECT_CONVERSATION_NOT_FOUND', 'Không tìm thấy cuộc trò chuyện.')
       }
       const isSelf = participantId === userId
@@ -524,6 +545,10 @@ export const createDirectConversationsService = (
       const sender = await repository.findActiveUserById(userId)
       if (!sender) {
         throw new AppError(403, 'ACTIVE_ACCOUNT_REQUIRED', 'Tài khoản không thể sử dụng chức năng này.')
+      }
+      const recipientId = otherUserId(friendship, userId)
+      if (recipientId !== userId && !(await repository.findActiveUserById(recipientId)) && (await findDeletedUserIds([recipientId])).has(recipientId)) {
+        throw new AppError(403, 'RECIPIENT_DELETED', 'Tài khoản này đã bị xóa, không thể gửi tin nhắn.')
       }
 
       const existing = await repository.findByClientMessageId(conversationId, userId, input.clientMessageId)
@@ -697,7 +722,8 @@ export const createDirectConversationsService = (
         ...(item.pinnedById ? [String(item.pinnedById)] : []),
       ])
       const usersById = await resolveUsersByIds(userIds)
-      return rows.map((row) => toPinnedMessageItem(row, usersById))
+      const attachments = await loadAttachmentsFor(rows)
+      return rows.map((row) => toPinnedMessageItem(row, usersById, attachments))
     },
 
     async pinMessage(
@@ -723,7 +749,7 @@ export const createDirectConversationsService = (
       }
       const usersById = await resolveUsersByIds([String(updated.senderId), userId])
       const actor = usersById.get(userId) ?? fallbackChatUserSummary(userId)
-      return { pinnedMessage: toPinnedMessageItem(updated, usersById), actor }
+      return { pinnedMessage: toPinnedMessageItem(updated, usersById, await loadAttachmentsFor([updated])), actor }
     },
 
     async unpinMessage(

@@ -314,8 +314,6 @@ export const calendarRepository = {
     if (userEmail) {
       const cleanEmail = userEmail.trim().toLowerCase()
       const emailRegex = new RegExp(`^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
-      // Exclude events where the user is an invited guest who has not accepted yet (pending/declined),
-      // unless they already have access as the owner or via a shared parent category.
       const sharedCategories = await CalendarCategoryModel.find({
         $or: [
           { 'sharedWith.email': emailRegex },
@@ -426,6 +424,10 @@ export const calendarRepository = {
   findEventById: async (userId: string, eventId: string, userEmail?: string) => {
     if (!isValidObjectId(eventId)) return null
     const accessCriteria: Record<string, unknown>[] = [{ userId }]
+    const ownedCategories = await CalendarCategoryModel.find({ userId }).select('_id').lean()
+    if (ownedCategories.length > 0) {
+      accessCriteria.push({ calendarId: { $in: ownedCategories.map((c) => c._id) } })
+    }
     if (userEmail) {
       const cleanEmail = userEmail.trim().toLowerCase()
       const emailRegex = new RegExp(`^${cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')

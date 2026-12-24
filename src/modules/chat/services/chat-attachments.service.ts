@@ -40,6 +40,13 @@ export const toChatMessageAttachment = (raw: unknown): ChatMessageAttachment | u
   }
 }
 
+export const loadAttachmentsFor = (messages: ReadonlyArray<{ attachmentId?: unknown }>) => {
+  const ids = messages.flatMap((message) => (message.attachmentId ? [String(message.attachmentId)] : []))
+  return ids.length > 0
+    ? chatAttachmentsService.loadAttachmentMap(ids)
+    : Promise.resolve(new Map<string, ChatMessageAttachment>())
+}
+
 export const chatAttachmentsService = {
   async loadAttachmentMap(attachmentIds: readonly string[]): Promise<Map<string, ChatMessageAttachment>> {
     const validIds = [...new Set(attachmentIds.filter((id) => isValidObjectId(id)))]

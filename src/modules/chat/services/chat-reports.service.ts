@@ -11,8 +11,8 @@ import { AppError } from '@/shared/errors/app-error.js'
 
 export const chatReportsService = {
   reportMessage: async (reporterId: string, input: CreateMessageReportInput) => {
-    let message: PersistedMessageSnapshot | null = null
-    let conversationId: Types.ObjectId | null = null
+    let message: PersistedMessageSnapshot
+    let conversationId: Types.ObjectId
 
     if (input.targetType === 'group_message') {
       const groupMessage = await chatReportsRepository.findGroupMessageById(input.messageId)

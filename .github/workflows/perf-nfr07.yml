@@ -1,0 +1,68 @@
+name: Performance NFR-07 (k6)
+
+# Chỉ chạy thủ công, trên máy chủ và MongoDB cô lập dựng ngay trong runner. Không bao giờ trỏ tới production.
+on:
+  workflow_dispatch:
+    inputs:
+      instances:
+        description: Số tiến trình API chạy song song
+        required: false
+        default: '3'
+      vus:
+        description: Số người dùng ảo
+        required: false
+        default: '200'
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    name: k6 – 200 người dùng đồng thời
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      EDUTRACK_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      INSTANCES: ${{ inputs.instances }}
+      VUS: ${{ inputs.vus }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run NFR-07 scenario
+        run: npm run perf:nfr07 -- ci-${{ inputs.instances }}x
+
+      - name: Upload k6 report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-report
+          path: |
+            reports/k6/*.json
+            reports/k6/*.md
+          retention-days: 14

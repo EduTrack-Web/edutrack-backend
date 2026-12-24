@@ -174,12 +174,7 @@ const googleProviderErrorFrom = (value: unknown): string | undefined => {
 }
 
 export const startGoogleLogin: RequestHandler = (request, response) => {
-  let google: ReturnType<typeof requireGoogleConfig>
-  try {
-    google = requireGoogleConfig()
-  } catch (error: unknown) {
-    throw error
-  }
+  const google = requireGoogleConfig()
 
   const nonce = randomBytes(32).toString('base64url')
   const codeVerifier = randomBytes(64).toString('base64url')
@@ -294,7 +289,6 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     throw new AppError(401, 'GOOGLE_EMAIL_UNVERIFIED', 'Email Google chưa được xác minh.')
   }
 
-  // 1. Luồng Liên kết tài khoản Google
   if (actionData.startsWith('link:')) {
     const linkUserId = actionData.split(':')[1]
     if (!linkUserId) {
@@ -309,7 +303,6 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     return
   }
 
-  // 3. Luồng Đăng nhập Google thông thường
   const result = await authService.loginWithGoogle({
     googleId: data.sub,
     email: data.email,
@@ -317,7 +310,7 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     ...(typeof data.picture === 'string' ? { avatarUrl: data.picture } : {}),
   }, requestContext(request))
   setAuthCookies(response, result.tokens)
-  const targetPath = result.user.profileCompleted ? '/dashboard' : '/onboarding'
+  const targetPath = result.user.profileCompleted ? '/dashboard' : '/onboarding?offerGoogleCalendar=1'
   response.redirect(`${env.frontendUrl}${targetPath}`)
 }
 

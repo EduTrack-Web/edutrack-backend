@@ -144,3 +144,6 @@ vite.config.ts.timestamp-*
 
 # Uploaded files
 public/uploads/
+
+# Báo cáo kiểm thử sinh ra khi chạy (Playwright, k6, coverage)
+reports/

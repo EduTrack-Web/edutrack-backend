@@ -48,6 +48,7 @@ export const createChatGroupMessage: RequestHandler = async (request, response) 
         ...(result.groupName ? { conversationName: result.groupName } : {}),
         lastMessage: {
           id: result.message.id,
+          ...(result.message.attachment ? { attachment: result.message.attachment } : {}),
           content: formatMessageSidebarPreview(
             result.message.content,
             result.message.poll,

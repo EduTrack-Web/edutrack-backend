@@ -112,7 +112,7 @@ export const toGoogleRecurrence = (
   if (!recurrence || recurrence.frequency === 'none') return undefined
 
   const interval = Math.max(1, recurrence.interval || 1)
-  let rrule = ''
+  let rrule: string
 
   switch (recurrence.frequency) {
     case 'daily':

@@ -37,7 +37,8 @@ pattern="\"commitSha\"[[:space:]]*:[[:space:]]*\"${EXPECTED_COMMIT_SHA}\""
 for attempt in $(seq 1 "$max_attempts"); do
   body=""
   if body=$(curl -fs --max-time 10 "$HEALTHCHECK_URL"); then
-    if echo "$body" | grep -Eq "$pattern"; then
+    # Health trả 200 cả khi mất kết nối database nên phải kiểm tra thêm chuỗi "connected".
+    if echo "$body" | grep -Eq "$pattern" && echo "$body" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"connected"'; then
       echo "Verified live commit ${EXPECTED_COMMIT_SHA} on attempt ${attempt}/${max_attempts}."
       exit 0
     fi

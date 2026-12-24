@@ -211,7 +211,6 @@ export interface DashboardServiceDependencies {
 }
 
 const toVietnamDateKey = (date: Date): string => {
-  // Shift UTC timestamp by +7 hours to format YYYY-MM-DD in Asia/Ho_Chi_Minh
   const shifted = new Date(date.getTime() + 7 * 60 * 60 * 1000)
   return shifted.toISOString().slice(0, 10)
 }
@@ -241,8 +240,6 @@ const fetchHolidaysInRange = async (
 
 const defaultDeps: DashboardServiceDependencies = {
   findUserStatusById: dashboardRepository.findUserStatusById,
-  // ponytail: reusing calendarService.getEvents preserves all category/guest/privacy rules;
-  // upgrade path is adding recurrence-aware overlap query directly in calendarRepository.findEvents.
   getCalendarEvents: (userId: string) => calendarService.getEvents(userId, {}),
   getHolidays: (from: string, to: string) => vietnameseHolidaysService.getHolidays(from, to),
   findOverdueTasks: dashboardRepository.findOverdueTasks,
@@ -285,18 +282,13 @@ const resolveCategoryInfo = (
   userId: string,
 ): { id: string; name: string | null; color: string } => {
   if (ev.googleSource) {
-    let rawName = ev.googleSource.calendarName?.trim() || ''
-    if (!rawName || rawName.includes('@')) {
-      rawName =
-        ev.googleSource.organizer?.displayName?.trim() ||
-        ev.googleSource.creator?.displayName?.trim() ||
-        rawName ||
-        'Google'
-    }
-    const formattedName = /^(lịch|calendar)\b/i.test(rawName) ? rawName : `Lịch ${rawName}`
+    const { calendarName, accountEmail, calendarConnectionId } = ev.googleSource
+    const rawName = calendarName?.trim() || ''
+    const name =
+      !rawName || rawName.toLowerCase() === accountEmail?.toLowerCase() ? `Lịch của tôi (${accountEmail})` : rawName
     return {
-      id: `google:${formattedName.toLowerCase()}`,
-      name: formattedName,
+      id: `google:${calendarConnectionId ?? name.toLowerCase()}`,
+      name,
       color: ev.googleSource.calendarColor || ev.googleSource.eventColor || ev.color || '#052659',
     }
   }
@@ -363,6 +355,11 @@ const toSettledMetric = (
   return { value: null, error: fallbackError }
 }
 
+interface SharedLoad {
+  events?: Promise<CalendarEventResponse[]>
+  userChecked?: boolean
+}
+
 export const createDashboardService = (deps: DashboardServiceDependencies = defaultDeps) => {
   const requireActiveUser = async (userId: string): Promise<void> => {
     const user = await deps.findUserStatusById(userId)
@@ -375,10 +372,11 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
     async getUpcomingEvents(
       userId: string,
       range: DashboardDateRange,
+      shared: SharedLoad = {},
     ): Promise<DashboardEventItem[]> {
-      await requireActiveUser(userId)
+      if (!shared.userChecked) await requireActiveUser(userId)
       const [events, holidays] = await Promise.all([
-        deps.getCalendarEvents(userId),
+        shared.events ?? deps.getCalendarEvents(userId),
         fetchHolidaysInRange(deps.getHolidays, range.startDate, range.endDate),
       ])
 
@@ -415,9 +413,9 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
       )
     },
 
-    async getDeadlines(userId: string, range: DashboardDateRange): Promise<DashboardEventItem[]> {
-      await requireActiveUser(userId)
-      const events = await deps.getCalendarEvents(userId)
+    async getDeadlines(userId: string, range: DashboardDateRange, shared: SharedLoad = {}): Promise<DashboardEventItem[]> {
+      if (!shared.userChecked) await requireActiveUser(userId)
+      const events = await (shared.events ?? deps.getCalendarEvents(userId))
 
       const deadlineItems: DashboardEventItem[] = []
       for (const ev of events) {
@@ -458,8 +456,8 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
       }))
     },
 
-    async getRecentNotes(userId: string): Promise<DashboardNoteItem[]> {
-      await requireActiveUser(userId)
+    async getRecentNotes(userId: string, shared: SharedLoad = {}): Promise<DashboardNoteItem[]> {
+      if (!shared.userChecked) await requireActiveUser(userId)
       const notes = await deps.findRecentNotes(userId, 5)
       return notes.map((note) => ({
         id: String(note._id),
@@ -476,8 +474,8 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
       return deps.findUnreadMessagesSummary(userId)
     },
 
-    async getConnectionsSummary(userId: string): Promise<DashboardConnectionsSummaryResult> {
-      await requireActiveUser(userId)
+    async getConnectionsSummary(userId: string, shared: SharedLoad = {}): Promise<DashboardConnectionsSummaryResult> {
+      if (!shared.userChecked) await requireActiveUser(userId)
       const loader = deps.getConnectionsData ?? defaultDeps.getConnectionsData
       if (!loader) {
         return {
@@ -498,12 +496,15 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
       now = new Date(),
     ): Promise<DashboardStatsResult> {
       await requireActiveUser(userId)
+      const events = deps.getCalendarEvents(userId)
+      events.catch(() => undefined) // lỗi được báo qua từng chỉ số bên dưới
+      const shared: SharedLoad = { events, userChecked: true }
       const results = await Promise.allSettled([
-        this.getUpcomingEvents(userId, range).then((items) => items.length),
-        this.getDeadlines(userId, range).then((items) => items.length),
+        this.getUpcomingEvents(userId, range, shared).then((items) => items.length),
+        this.getDeadlines(userId, range, shared).then((items) => items.length),
         Promise.resolve(deps.countOverdueTasks(userId, now)),
-        this.getRecentNotes(userId).then((items) => items.length),
-        this.getConnectionsSummary(userId).then((res) => res.friendsCount),
+        this.getRecentNotes(userId, shared).then((items) => items.length),
+        this.getConnectionsSummary(userId, shared).then((res) => res.friendsCount),
       ])
 
       if (results.every((r) => r.status === 'rejected')) {

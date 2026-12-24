@@ -126,9 +126,9 @@ const loadContextMessages = async (report: RawReportDoc): Promise<ReportContextM
   const anchorTime = report.messageCreatedAt
   const targetIdStr = String(report.targetId)
 
-  let beforeDocs: RawChatMessageContextDoc[] = []
-  let afterDocs: RawChatMessageContextDoc[] = []
-  let targetDoc: RawChatMessageContextDoc | null = null
+  let beforeDocs: RawChatMessageContextDoc[]
+  let afterDocs: RawChatMessageContextDoc[]
+  let targetDoc: RawChatMessageContextDoc | null
 
   if (report.targetType === 'group_message') {
     const [before, target, after] = await Promise.all([
@@ -344,7 +344,7 @@ export const adminReportsRepository = {
           ...(input.resolutionNote ? { resolutionNote: input.resolutionNote } : {}),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
   },
 

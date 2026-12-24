@@ -20,11 +20,50 @@ jobs:
   ci:
     name: Typecheck, Build & Test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+
+    # MongoDB chỉ dành cho kiểm thử; mỗi file test tự tạo database edutrack_test_* riêng và xóa khi xong.
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      EDUTRACK_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      EDUTRACK_TEST_FRONTEND_DIR: ${{ github.workspace }}/frontend/edutrack
+      EDUTRACK_TEST_CHROME: /usr/bin/google-chrome
+      EDUTRACK_REQUIRE_FULL_SUITE: '1'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # Dùng nhánh frontend cùng tên nếu có (thay đổi đi theo cặp), nếu không thì nhánh mặc định.
+      - name: Choose frontend ref
+        id: frontend
+        env:
+          BRANCH: ${{ github.head_ref }}
+          FALLBACK: ${{ vars.FRONTEND_TEST_REF || 'main' }}
+        run: |
+          if [ -n "$BRANCH" ] && git ls-remote --exit-code --heads https://github.com/EduTrack-Web/edutrack-frontend "$BRANCH" > /dev/null 2>&1; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$FALLBACK" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Kiểm thử E2E và responsive build frontend thật; repository frontend công khai nên không cần token.
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          repository: EduTrack-Web/edutrack-frontend
+          ref: ${{ steps.frontend.outputs.ref }}
+          path: frontend
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -34,6 +73,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend/edutrack
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck
@@ -47,12 +93,149 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Run tests
-        run: npm test
+      - name: Run all tests with coverage (Unit, Integration, API, E2E, Non-functional)
+        run: npm run test:ci
+
+      # Thất bại nếu có test bị bỏ qua hoặc còn todo; riêng đo tải NFR-07 được báo cáo riêng.
+      - name: Verify no required test was skipped
+        run: npm run test:check-report
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            reports/node
+            reports/coverage
+          retention-days: 14
+
+  e2e:
+    name: Playwright E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      EDUTRACK_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      EDUTRACK_TEST_FRONTEND_DIR: ${{ github.workspace }}/frontend/edutrack
+      EDUTRACK_REQUIRE_FULL_SUITE: '1'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Dùng nhánh frontend cùng tên nếu có (thay đổi đi theo cặp), nếu không thì nhánh mặc định.
+      - name: Choose frontend ref
+        id: frontend
+        env:
+          BRANCH: ${{ github.head_ref }}
+          FALLBACK: ${{ vars.FRONTEND_TEST_REF || 'main' }}
+        run: |
+          if [ -n "$BRANCH" ] && git ls-remote --exit-code --heads https://github.com/EduTrack-Web/edutrack-frontend "$BRANCH" > /dev/null 2>&1; then
+            echo "ref=$BRANCH" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$FALLBACK" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          repository: EduTrack-Web/edutrack-frontend
+          ref: ${{ steps.frontend.outputs.ref }}
+          path: frontend
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install frontend dependencies
+        working-directory: frontend/edutrack
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: reports/playwright
+          retention-days: 14
+
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan history for secrets (gitleaks)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --config /repo/.gitleaks.toml --redact --no-banner
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Chặn ở mức Critical; cảnh báo mức thấp hơn được theo dõi riêng.
+      - name: Audit dependencies
+        run: npm audit --audit-level=critical
+
+  package:
+    name: Docker Image
+    needs: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/edutrack-web/edutrack-backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build image tagged with version and commit
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          docker build -t "$IMAGE:$VERSION" -t "$IMAGE:sha-${GITHUB_SHA::7}" .
+
+      - name: Push image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:sha-${GITHUB_SHA::7}"
 
   deploy:
     name: Deploy to Render
-    needs: ci
+    needs: [ci, e2e, security, package]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 12

@@ -100,7 +100,7 @@ const toCommentItem = (raw: PersistedComment, viewerId: string, isNoteOwner: boo
     createdAt: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : new Date(raw.createdAt).toISOString(),
     author: {
       id: authorId,
-      fullName: populated?.fullName ?? 'Người dùng EduTrack',
+      fullName: populated?.fullName ?? 'Tài khoản đã xóa',
       username: populated?.username ?? 'user',
       ...(populated?.avatarUrl ? { avatarUrl: populated.avatarUrl } : {}),
     },

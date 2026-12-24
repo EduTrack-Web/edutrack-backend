@@ -347,7 +347,6 @@ test('enforces group pin permissions, duplicate pin error, and edit/recall owner
   assert.equal(notifications[0]?.userId, secondUserId)
   assert.equal(notifications[0]?.metadata?.isPinned, true)
 
-  // Unpin fails for ordinary member and succeeds for manager even if notification dispatch fails
   await assert.rejects(
     serviceAsMember.unpinMessage(userId, groupId, String(otherMsg._id)),
     (error: unknown) => error instanceof AppError && error.code === 'GROUP_PERMISSION_DENIED',
@@ -357,7 +356,6 @@ test('enforces group pin permissions, duplicate pin error, and edit/recall owner
   const unpinned = await serviceAsManager.unpinMessage(userId, groupId, String(ownMsg._id))
   assert.equal(unpinned.messageId, String(ownMsg._id))
 
-  // Unpinning an already unpinned message throws CHAT_MESSAGE_NOT_PINNED
   await assert.rejects(
     serviceAsManager.unpinMessage(userId, groupId, String(ownMsg._id)),
     (error: unknown) => error instanceof AppError && error.code === 'CHAT_MESSAGE_NOT_PINNED',
@@ -435,13 +433,21 @@ test('creates polls, validates single/multi voting, enforces close permissions, 
     },
   }))
 
+  await assert.rejects(
+    service.createMessage(userId, groupId, {
+      content: '',
+      clientMessageId: 'poll_create_dup1',
+      poll: { question: 'Họp nhóm lúc mấy giờ?', allowsMultiple: false, options: ['19:00 tối nay', '20:00 tối nay', '19:00 TỐI NAY'] },
+    }),
+    (err: unknown) => err instanceof AppError && err.statusCode === 422 && Boolean(err.fieldErrors?.poll),
+  )
   const created = await service.createMessage(userId, groupId, {
     content: '',
     clientMessageId: 'poll_create_0001',
     poll: {
       question: 'Họp nhóm lúc mấy giờ?',
       allowsMultiple: false,
-      options: ['19:00 tối nay', '20:00 tối nay', '19:00 tối nay'],
+      options: ['19:00 tối nay', '20:00 tối nay'],
     },
   })
   assert.equal(created.message.content, 'Họp nhóm lúc mấy giờ?')
@@ -461,7 +467,6 @@ test('creates polls, validates single/multi voting, enforces close permissions, 
   assert.deepEqual(switched.poll.options[0]?.voterIds, [])
   assert.deepEqual(switched.poll.options[1]?.voterIds, [secondUserId])
 
-  // Ordinary non-creator member cannot close another member's poll
   await assert.rejects(
     service.closePoll(secondUserId, groupId, String(pollMsgId)),
     (error: unknown) => error instanceof AppError && error.code === 'GROUP_PERMISSION_DENIED',

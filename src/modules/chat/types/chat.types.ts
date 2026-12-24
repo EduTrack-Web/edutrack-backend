@@ -45,9 +45,12 @@ export interface BlockedUserItem extends ChatUserSummary {
   blockedAt: string
 }
 
+export type ChatAttachmentPreview = Pick<ChatMessageAttachment, 'kind' | 'originalName'>
+
 export interface ChatConversationLastMessage {
   id: string
   content: string
+  attachment?: ChatAttachmentPreview
   sender: ChatUserSummary
   isOwn: boolean
   createdAt: string
@@ -56,6 +59,7 @@ export interface ChatConversationLastMessage {
 export interface DirectConversationSummary {
   id: string
   participant: ChatUserSummary & {
+    isDeleted?: boolean
     isOnline: boolean
     lastActiveAt?: string
   }
@@ -186,6 +190,7 @@ export interface ChatMessageReplyPreview {
   id: string
   sender?: ChatUserSummary
   contentPreview?: string
+  attachment?: ChatAttachmentPreview
   isUnavailable: boolean
 }
 
@@ -286,6 +291,7 @@ export interface ChatMessageItem {
 export interface ChatPinnedMessageItem {
   id: string
   content: string
+  attachment?: ChatAttachmentPreview
   sender: ChatUserSummary
   createdAt: string
   pinnedAt: string

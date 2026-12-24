@@ -1,3 +1,4 @@
+import { accountDeletionService } from '@/modules/account/services/account-deletion.service.js'
 import type { RequestHandler } from 'express'
 
 import { AppError } from '@/shared/errors/app-error.js'
@@ -247,6 +248,14 @@ export const sendDeleteAccountOtp: RequestHandler = async (_req, res) => {
   })
 }
 
+export const getDeletionPreview: RequestHandler = async (_req, res) => {
+  const auth = res.locals.auth as { userId: string } | undefined
+  if (!auth?.userId) {
+    throw new AppError(401, 'AUTHENTICATION_REQUIRED', 'Vui lòng đăng nhập để tiếp tục.')
+  }
+  res.json({ success: true, data: await accountDeletionService.preview(auth.userId) })
+}
+
 export const deleteAccount: RequestHandler = async (req, res) => {
   const auth = res.locals.auth as { userId: string } | undefined
   if (!auth?.userId) {
@@ -255,6 +264,7 @@ export const deleteAccount: RequestHandler = async (req, res) => {
 
   const body = req.body as DeleteAccountDto & { otp?: string }
   const input: DeleteAccountDto = {
+    confirmText: typeof body?.confirmText === 'string' ? body.confirmText : undefined,
     password: body?.password,
     otpId: body?.otpId?.trim(),
     code: (body?.code || body?.otp)?.trim(),

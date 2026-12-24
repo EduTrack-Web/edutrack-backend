@@ -12,16 +12,6 @@ import {
   LUNAR_SUPPORTED_MIN_YEAR,
 } from '@/modules/calendar/validations/lunar-calendar.validation.js'
 
-/**
- * `npm run holidays:check-updates [-- --year <YYYY>] [-- --dry-run] [-- --force]`
- *
- * For each target year that is not confirmed locally, fetches the upstream reference data and writes
- * `official-holidays/<year>.json` as a `status: "draft"` proposal for human review.
- * Existing draft files are preserved unless `--force` is passed so manual review edits are not lost.
- * Target years: `--year`, else the `TARGET_YEAR` env variable, else the current and next UTC year.
- * Writes `changed=true|false` to `$GITHUB_OUTPUT` when that variable is set; runs the same way locally.
- * Exits 1 on invalid input, network or HTTP errors, and upstream payloads it cannot parse.
- */
 
 interface CliOptions {
   years: number[]
@@ -72,7 +62,6 @@ const readStatus = (rawText: string): unknown => {
   return typeof parsed === 'object' && parsed !== null ? (parsed as { status?: unknown }).status : undefined
 }
 
-/** Returns true when the year's draft file was (or, with --dry-run, would be) created or changed. */
 const checkYear = async (year: number, dryRun: boolean, force: boolean): Promise<boolean> => {
   const filePath = officialHolidayDataFilePath(year)
   const existingText = await readExistingFile(filePath)
@@ -120,7 +109,6 @@ const run = async (): Promise<void> => {
 
   let changed = false
   for (const year of years) {
-    // Sequential on purpose: one request at a time keeps the log in year order.
     changed = (await checkYear(year, dryRun, force)) || changed
   }
 

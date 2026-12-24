@@ -10,9 +10,11 @@ import { cloudinary, isCloudinaryConfigured } from '@/shared/config/cloudinary.c
 import { AppError } from '@/shared/errors/app-error.js'
 import { CHAT_GROUP_INVITE_LIFETIME_MS, CHAT_GROUP_PERMISSIONS, type ChatGroupRole } from '@/modules/chat/config/chat.config.js'
 import { chatGroupsRepository } from '@/modules/chat/repositories/chat-groups.repository.js'
-import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
+import { loadAttachmentsFor } from '@/modules/chat/services/chat-attachments.service.js'
+import { attachmentPreview, formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
 import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
+  ChatMessageAttachment,
   ChatConversationLastMessage,
   ChatGroupDetail,
   ChatGroupInvitePreview,
@@ -82,6 +84,8 @@ interface PersistedMessage {
   groupId: unknown
   senderId: unknown
   content: string
+  attachmentId?: unknown
+  isRecalled?: boolean
   poll?: { question: string } | null
   createdAt?: Date
 }
@@ -289,12 +293,14 @@ export const createChatGroupsService = (
     message: PersistedMessage,
     sender: ChatUserSummary | undefined,
     currentUserId: string,
+    attachments: ReadonlyMap<string, ChatMessageAttachment>,
   ): ChatConversationLastMessage | undefined => {
     if (!message.createdAt) return undefined
     const senderId = String(message.senderId)
     return {
       id: String(message._id),
       content: formatMessageSidebarPreview(message.content, message.poll),
+      ...attachmentPreview(message, attachments),
       sender: sender ?? {
         id: senderId,
         fullName: 'Tài khoản không còn tồn tại',
@@ -469,6 +475,8 @@ export const createChatGroupsService = (
         unreadRows.map((row) => [row.groupId, { unreadCount: row.unreadCount, unreadMentionCount: row.unreadMentionCount }] as const),
       )
 
+      const latestAttachments = await loadAttachmentsFor(latestMessages)
+
       return groups.map((rawGroup) => {
         const group = rawGroup as PersistedGroup
         const groupId = String(group._id)
@@ -488,6 +496,7 @@ export const createChatGroupsService = (
               latestMessage,
               sendersById.get(String(latestMessage.senderId)),
               userId,
+              latestAttachments,
             )
             : undefined,
           unreadByGroupId.get(groupId),
