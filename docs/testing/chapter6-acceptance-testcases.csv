@@ -144,3 +144,12 @@ AT-UI-072,"[US-45.AC1, US-45.AC2] bình luận trống báo lỗi dưới ô; b�
 AT-UI-073,[US-45.AC4] người chỉ xem đọc được bình luận nhưng không có biểu mẫu,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:246,US-45.AC4,Đạt,2026-12-24
 AT-UI-074,"[US-39.AC2, US-39.AC3] tìm sự kiện theo từ khóa, lọc ngày sai báo lỗi, liên kết hiện ở ghi chú",Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:269,US-39.AC2 US-39.AC3,Đạt,2026-12-24
 AT-UI-075,[US-39.AC1] tạo ghi chú mới từ chi tiết sự kiện mở trình soạn kèm nút Lưu và về sự kiện,Giao diện (Playwright),e2e/specs/acceptance-notes.spec.ts:291,US-39.AC1,Đạt,2026-12-24
+AT-UI-076,"[US-36.AC1] dán văn bản thuần, tiếng Việt và Unicode: lưu được và còn nguyên sau khi tải lại",Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:62,US-36.AC1,Đạt,2026-12-25
+AT-UI-077,[US-36.AC1] dán văn bản có định dạng từ Word: lưu được và còn nguyên sau khi tải lại,Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:62,US-36.AC1,Đạt,2026-12-25
+AT-UI-078,"[US-36.AC1] dán báo cáo Claude: mã, liên kết, trích dẫn, đường kẻ: lưu được và còn nguyên sau khi tải lại",Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:62,US-36.AC1,Đạt,2026-12-25
+AT-UI-079,"[US-36.AC1] dán danh sách có và không có thứ tự, lồng nhau: lưu được và còn nguyên sau khi tải lại",Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:62,US-36.AC1,Đạt,2026-12-25
+AT-UI-080,[US-36.AC1] dán bảng HTML: lưu được và còn nguyên sau khi tải lại,Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:62,US-36.AC1,Đạt,2026-12-25
+AT-UI-081,[US-36.AC1] dán bảng Markdown dạng chữ: lưu được và còn nguyên sau khi tải lại,Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:62,US-36.AC1,Đạt,2026-12-25
+AT-UI-082,"[US-36.AC1] gõ `mã`, ""0."" và ngắt dòng trong chữ đậm vẫn lưu được",Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:74,US-36.AC1,Đạt,2026-12-25
+AT-UI-083,"[US-36.AC4] dán ảnh ngoài thì báo và bỏ ảnh, phần chữ vẫn lưu",Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:92,US-36.AC4,Đạt,2026-12-25
+AT-UI-084,[US-36.AC2] máy chủ từ chối lưu: nội dung còn sau khi tải lại và tự lưu khi hết lỗi,Giao diện (Playwright),e2e/specs/notes-paste.spec.ts:102,US-36.AC2,Đạt,2026-12-25
