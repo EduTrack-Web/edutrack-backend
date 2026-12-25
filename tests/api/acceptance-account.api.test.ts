@@ -14,7 +14,6 @@ const { OtpModel } = await import('@/modules/auth/models/otp.model.js')
 const { SessionModel } = await import('@/modules/auth/models/session.model.js')
 const { UserModel } = await import('@/modules/auth/models/user.model.js')
 
-// Máy chủ Google giả lập ở tầng fetch; phần còn lại đi qua HTTP và MongoDB thật.
 let googleProfile: Record<string, unknown> = {}
 let googleTokenFailure: 'invalid_grant' | 'network' | null = null
 const blockedFetch = globalThis.fetch

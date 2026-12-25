@@ -26,7 +26,6 @@ test.describe('Tổng quan', () => {
     await page.goto('/dashboard')
     await page.getByRole('button', { name: 'Tháng này' }).click()
     const items = (heading: string) => page.getByRole('heading', { name: heading, exact: true }).locator('xpath=../..').locator('a[href*="linkedEventId"]')
-    // Ngày lễ cũng là một mục của danh sách nhưng không có liên kết sự kiện.
     await expect(page.getByRole('heading', { name: 'Sự kiện sắp tới', exact: true }).locator('xpath=../../div[2]/*')).toHaveCount(6)
     await expect(items('Thời hạn hoàn thành')).toHaveCount(4)
     await expect(items('Nhiệm vụ quá hạn')).toHaveCount(4)
@@ -52,7 +51,6 @@ test.describe('Tổng quan', () => {
     await page.goto('/dashboard')
     await expect(page.getByRole('heading', { name: 'Sự kiện sắp tới', exact: true })).toBeVisible()
     await expect(page.getByText('Vừa được tạo từ thiết bị khác')).toHaveCount(0)
-    // Sự kiện phát ra trước khi socket nối xong sẽ không tới, nên tạo thêm nếu chưa thấy. Trang không tải lại.
     await expect(async () => {
       await createItem(seeded, 'Vừa được tạo từ thiết bị khác', 0)
       await expect(page.getByText('Vừa được tạo từ thiết bị khác').first()).toBeVisible({ timeout: 3_000 })
@@ -227,7 +225,6 @@ test.describe('Quản trị', () => {
     const from = page.locator('#stats-from-date')
     const to = page.locator('#stats-to-date')
     const apply = page.getByRole('button', { name: 'Áp dụng khoảng ngày' })
-    // Ngày mặc định được điền sau khi số liệu tải xong.
     await expect(from).toHaveValue(/\d{4}-\d{2}-\d{2}/)
     await expect(page.getByRole('button', { name: 'Xuất báo cáo' })).toBeEnabled()
     await from.fill('')

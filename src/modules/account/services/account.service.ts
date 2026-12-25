@@ -326,7 +326,6 @@ export const accountService = {
 
     let finalAvatarUrl: string
 
-    // Nếu Cloudinary đã được cấu hình -> tải lên Cloudinary
     if (isCloudinaryConfigured) {
       finalAvatarUrl = await new Promise<string>((resolve, reject) => {
         const uploadStream = cloudinary.uploader.upload_stream(
@@ -388,7 +387,6 @@ export const accountService = {
         })
       }
 
-      // Mật khẩu mới không được trùng mật khẩu cũ
       const isSameAsOld = await bcrypt.compare(input.newPassword, user.passwordHash)
       if (isSameAsOld) {
         throw new AppError(422, 'PASSWORD_REUSED', 'Mật khẩu mới phải khác mật khẩu hiện tại.', {

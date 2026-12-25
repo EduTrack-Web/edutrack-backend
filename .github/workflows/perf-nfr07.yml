@@ -1,6 +1,5 @@
 name: Performance NFR-07 (k6)
 
-# Chỉ chạy thủ công, trên máy chủ và MongoDB cô lập dựng ngay trong runner. Không bao giờ trỏ tới production.
 on:
   workflow_dispatch:
     inputs:

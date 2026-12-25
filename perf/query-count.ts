@@ -1,4 +1,3 @@
-/** Đếm truy vấn MongoDB, kích thước phản hồi và độ trễ trung vị của ba API trong NFR-07 (1 người dùng, database cô lập). */
 import '../tests/support/isolated-env.js'
 import mongoose from 'mongoose'
 import { EventModel } from '@/modules/calendar/models/event.model.js'

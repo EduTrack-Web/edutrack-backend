@@ -20,7 +20,6 @@ const buildIsolatedUri = (value: string): string => {
 export const isolatedMongoUri = rawUri ? buildIsolatedUri(rawUri) : undefined
 export const isTestDatabaseName = (name: string | undefined): boolean => Boolean(name?.startsWith(TEST_DB_PREFIX))
 
-/** Truyền vào tùy chọn `skip` của node:test. */
 export const skipWithoutMongo: string | false = isolatedMongoUri
   ? false
   : 'Thiếu EDUTRACK_TEST_MONGO_URI (MongoDB cục bộ) nên chưa thực thi'

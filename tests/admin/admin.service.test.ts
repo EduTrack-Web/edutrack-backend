@@ -61,7 +61,6 @@ test('adminService enforces actor permissions, protects self/admins/last-admin, 
   const adminId = new Types.ObjectId().toString()
   const targetId = new Types.ObjectId().toString()
 
-  // Non-admin actor rejected with 403.
   t.mock.method(adminRepository, 'findActorById', async () => ({ role: 'user', status: 'active' }))
   await assert.rejects(
     adminService.lockUser(adminId, targetId, 'Spam'),
@@ -87,7 +86,6 @@ test('adminService enforces actor permissions, protects self/admins/last-admin, 
     (err: unknown) => err instanceof AppError && err.statusCode === 409 && err.code === 'INVALID_USER_STATUS_TRANSITION',
   )
 
-  // Valid lock succeeds.
   t.mock.method(adminRepository, 'findUserByIdForAdmin', async () => makeAdminUserItem({ id: targetId, status: 'active' }))
   t.mock.method(adminRepository, 'lockUserAndRevokeSessions', async () =>
     makeAdminUserItem({ id: targetId, status: 'locked', lockReason: 'Vi phạm', activeSessionsCount: 0 }),
@@ -96,7 +94,6 @@ test('adminService enforces actor permissions, protects self/admins/last-admin, 
   const locked = await adminService.lockUser(adminId, targetId, 'Vi phạm')
   assert.equal(locked.status, 'locked')
 
-  // Last active admin demotion is blocked.
   t.mock.method(adminRepository, 'findUserByIdForAdmin', async () => makeAdminUserItem({ id: targetId, role: 'admin' }))
   t.mock.method(adminRepository, 'countActiveAdmins', async () => 1)
   await assert.rejects(
@@ -115,7 +112,6 @@ test('adminService enforces actor permissions, protects self/admins/last-admin, 
   assert.equal(promoted.role, 'admin')
   assert.ok(createdNotifTitle.includes('Quản trị viên'))
 
-  // Revoking own sessions is forbidden.
   await assert.rejects(
     adminService.revokeUserSessions(adminId, adminId),
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN_USER_ACTION',
@@ -135,14 +131,12 @@ test('adminReportsService resolves reports, rolls back on downstream errors, and
     (err: unknown) => err instanceof AppError && err.statusCode === 404 && err.code === 'REPORT_NOT_FOUND',
   )
 
-  // Already resolved report throws 409.
   t.mock.method(adminReportsRepository, 'findRawReportById', async () => makeRawReport({ _id: new Types.ObjectId(report1), status: 'resolved' } as Partial<RawViolationReportDoc>))
   await assert.rejects(
     adminReportsService.resolveReport(actorId, report1, { action: 'dismiss', deleteContent: false }),
     (err: unknown) => err instanceof AppError && err.statusCode === 409 && err.code === 'REPORT_ALREADY_HANDLED',
   )
 
-  // Rollback claim when downstream lockUser throws.
   let revertedId = ''
   t.mock.method(adminReportsRepository, 'findRawReportById', async () => makeRawReport({ _id: new Types.ObjectId(report1), reportedUserId: new Types.ObjectId(reportedUserId) } as Partial<RawViolationReportDoc>))
   t.mock.method(adminReportsRepository, 'claimPendingReport', async () => makeRawReport({ _id: new Types.ObjectId(report1), reportedUserId: new Types.ObjectId(reportedUserId) } as Partial<RawViolationReportDoc>))
@@ -158,7 +152,6 @@ test('adminReportsService resolves reports, rolls back on downstream errors, and
   )
   assert.equal(revertedId, report1)
 
-  // Bulk resolve summarizes resolved & skipped cleanly.
   t.mock.method(adminReportsRepository, 'findRawReportById', async (id: string) =>
     id === report1
       ? makeRawReport({ _id: new Types.ObjectId(report1), status: 'pending', reportedUserId: new Types.ObjectId(reportedUserId) } as Partial<RawViolationReportDoc>)

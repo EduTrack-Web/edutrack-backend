@@ -65,7 +65,6 @@ describe('Nghiệm thu Trò chuyện (HTTP thật + MongoDB thật)', { skip: sk
     for (const [aShows, bShows, shared] of [[true, true, true], [true, false, false], [false, true, false]] as const) {
       await a.api.patch('/chat/preferences', { showReadReceipts: aShows })
       await b.api.patch('/chat/preferences', { showReadReceipts: bShows })
-      // Phản hồi HTTP không trả cờ này; máy chủ dùng nó để quyết định phát sự kiện "đã xem".
       assert.equal((await directConversationsService.markAsRead(b.id, chat.id)).shareReadReceipt, shared)
     }
     const off = { showActivityStatus: false, soundEnabled: false, messageBannerEnabled: false }

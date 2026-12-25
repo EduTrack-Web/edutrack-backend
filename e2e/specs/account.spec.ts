@@ -2,7 +2,6 @@ import { unlink } from 'node:fs/promises'
 
 import { apiAs, expect, findDocs, findOne, insertDoc, seedUser, signIn, test, VALID_PASSWORD } from '../fixtures.js'
 
-// 1×1 PNG hợp lệ.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
 
 test.describe('Phân hệ Tài khoản & xác thực', () => {

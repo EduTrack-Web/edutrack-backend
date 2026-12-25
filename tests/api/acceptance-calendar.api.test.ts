@@ -253,7 +253,6 @@ describe('Nghiệm thu Lịch (HTTP thật + MongoDB thật)', { skip: skipWitho
         userId: owner.id, eventId: id, googleEventId: `g-${id}`, conflictedFields: ['title', 'location'],
         localVersion: version('Bản EduTrack', 'Phòng EduTrack'), googleVersion: version('Bản Google', 'Phòng Google'),
       })
-      // Xung đột thiếu mapping: dữ liệu đã hợp nhất nhưng không có gì để đẩy sang Google.
       await as.owner.post(`/calendar/google/conflicts/${conflict._id}/resolution`, body)
       const event = await stored(id)
       assert.deepEqual([event?.title, event?.location], [...expected], JSON.stringify(body))
