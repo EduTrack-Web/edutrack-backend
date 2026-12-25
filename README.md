@@ -35,7 +35,6 @@ src/
 tests/        kiểm thử unit, integration, API, E2E, phi chức năng
 e2e/          kiểm thử Playwright
 perf/         kiểm thử hiệu năng k6
-docs/testing/ tài liệu kiểm thử
 ```
 
 ## Chạy local

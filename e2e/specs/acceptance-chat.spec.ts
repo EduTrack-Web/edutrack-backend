@@ -72,6 +72,8 @@ test.describe('Trò chuyện: nhóm và tin nhắn', () => {
     await expect(picker.getByRole('button')).toHaveCount(24)
     await picker.getByRole('button', { name: '🔥' }).click()
     await expect(composer(page)).toHaveValue('🔥')
+    // Con trỏ được đặt lại ở khung hình sau khi chèn, chờ xong mới điền.
+    await expect(composer(page)).toBeFocused()
     await composer(page).fill(`${'a'.repeat(4_900)} ${'b'.repeat(2_000)}`)
     await composer(page).press('Enter')
     await expect.poll(async () => (await findDocs<{ content: string }>('ChatMessage', { groupId, senderId: owner.user.id })).map((m) => m.content.length).sort()).toEqual([2_000, 4_900])
