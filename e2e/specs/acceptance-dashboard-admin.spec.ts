@@ -36,6 +36,18 @@ test.describe('Tổng quan', () => {
     await expect.poll(async () => (await findDocs<{ status: string }>('Friendship', { $or: [{ userAId: asker.user.id }, { userBId: asker.user.id }] }))[0]?.status).toBe('accepted')
   })
 
+  test('[US-71.AC1] sự kiện sắp tới không gồm mục đã kết thúc', async ({ member: { page, seeded } }) => {
+    for (let index = 1; index <= 6; index += 1) await createItem(seeded, `Đã kết thúc ${index}`, -(120 + index) * MINUTE)
+    await createItem(seeded, 'Đang diễn ra', -5 * MINUTE)
+    await createItem(seeded, 'Chưa bắt đầu', 5 * MINUTE)
+    await page.goto('/dashboard')
+    await page.getByRole('button', { name: 'Tháng này' }).click()
+    const section = page.getByRole('heading', { name: 'Sự kiện sắp tới', exact: true }).locator('xpath=../..')
+    await expect(section.getByText('Đang diễn ra')).toBeVisible()
+    await expect(section.getByText('Chưa bắt đầu')).toBeVisible()
+    await expect(section.getByText(/Đã kết thúc/)).toHaveCount(0)
+  })
+
   test('[US-71.AC2] dữ liệu đổi ở nơi khác: tổng quan tự cập nhật theo thời gian thực', async ({ member: { page, seeded } }) => {
     await page.goto('/dashboard')
     await expect(page.getByRole('heading', { name: 'Sự kiện sắp tới', exact: true })).toBeVisible()
