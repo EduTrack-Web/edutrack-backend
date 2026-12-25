@@ -1,9 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
 
-/**
- * E2E trên trình duyệt thật: frontend build thật → API thật → MongoDB cục bộ cô lập (xem e2e/stack.ts).
- * Không thử lại test thất bại, để kết quả phản ánh đúng lần chạy.
- */
 export default defineConfig({
   testDir: 'e2e/specs',
   timeout: 60_000,

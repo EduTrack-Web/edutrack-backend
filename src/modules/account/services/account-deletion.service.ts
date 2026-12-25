@@ -57,7 +57,6 @@ const buildPlan = async (userId: string) => {
     return share ? [{ id: String(note._id), name: note.title, heir: editors.get(String(share.userId))! }] : []
   })
 
-  // Lịch: chuyển cho quản trị viên lịch, rồi đến người sửa.
   const categories = await CalendarCategoryModel.find({ userId }).lean()
   const membersOf = (category: (typeof categories)[number]) =>
     [...(category.sharedWith ?? []), ...(category.settings?.sharedWith ?? [])]

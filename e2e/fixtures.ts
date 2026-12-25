@@ -13,11 +13,9 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
   return response.json() as Promise<T>
 }
 
-/** Tạo người dùng thử nghiệm trực tiếp trong database cô lập. */
 export const seedUser = (overrides: Record<string, unknown> = {}): Promise<Seeded> => post('/users', { overrides })
 export const befriend = (a: SeededUser, b: SeededUser): Promise<{ id: string }> => post('/friends', { a, b })
 export const findDocs = <T = Record<string, unknown>>(model: string, filter: Record<string, unknown>): Promise<T[]> => post(`/db/${model}`, { filter })
-/** Một tài liệu duy nhất khớp bộ lọc; báo lỗi rõ nếu không có. */
 export const findOne = async <T = Record<string, unknown>>(model: string, filter: Record<string, unknown>): Promise<T> => {
   const [doc] = await findDocs<T>(model, filter)
   if (!doc) throw new Error(`Không tìm thấy ${model} ${JSON.stringify(filter)}`)

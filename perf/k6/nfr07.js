@@ -1,7 +1,3 @@
-/**
- * NFR-07: 200 người dùng đồng thời, p95 thời gian phản hồi của tra cứu lịch, ghi chú và tổng quan ≤ 500 ms.
- * Chỉ chạy với máy chủ và database kiểm thử cô lập do perf/run-k6.ts dựng; KHÔNG trỏ tới production.
- */
 import http from 'k6/http'
 import { check, sleep } from 'k6'
 

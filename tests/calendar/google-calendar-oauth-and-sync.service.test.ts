@@ -318,7 +318,6 @@ test('GoogleOutboundSyncProcessor enqueues pushes/deletes, handles 404 recreate 
     return {} as never
   })
 
-  // Sự kiện tạo trên EduTrack không được đẩy lên Google.
   await processor.enqueueLocalEventPush(userId, eventId.toString())
   assert.equal(enqueuedJobs.length, 0)
 

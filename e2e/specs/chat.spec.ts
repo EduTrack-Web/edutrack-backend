@@ -100,7 +100,6 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     const page = await context.newPage()
     await page.goto('/dashboard')
     const card = page.getByRole('button', { name: /Nhóm E2E.*Tài liệu tuần này/s })
-    // Gửi lại đến khi socket của người nhận đã kết nối.
     await expect(async () => {
       await api.post(`/chat/groups/${groupId}/messages`, message('Tài liệu tuần này'))
       await expect(card).toBeVisible({ timeout: 1500 })

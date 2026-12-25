@@ -497,7 +497,7 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
     ): Promise<DashboardStatsResult> {
       await requireActiveUser(userId)
       const events = deps.getCalendarEvents(userId)
-      events.catch(() => undefined) // lỗi được báo qua từng chỉ số bên dưới
+      events.catch(() => undefined)
       const shared: SharedLoad = { events, userChecked: true }
       const results = await Promise.allSettled([
         this.getUpcomingEvents(userId, range, shared).then((items) => items.length),

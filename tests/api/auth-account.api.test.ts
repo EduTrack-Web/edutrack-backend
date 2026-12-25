@@ -223,7 +223,6 @@ describe('API xác thực và tài khoản (HTTP thật + MongoDB thật)', { sk
       assert.ok(result.body.fieldErrors.confirmText)
     }
     assert.ok(await UserModel.exists({ _id: user.id }))
-    // Tên đăng nhập, không phân biệt hoa thường, là cụm từ hợp lệ.
     assert.equal((await clientFor(baseUrl, user).delete('/users/me', { password: VALID_PASSWORD, confirmText: user.username.toUpperCase() })).status, 200)
   })
 })

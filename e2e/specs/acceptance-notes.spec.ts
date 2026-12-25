@@ -53,7 +53,6 @@ test.describe('Ghi chú: soạn thảo', () => {
     for (const [style, text] of [['Tiêu đề H1', 'mot'], ['Tiêu đề H2', 'hai'], ['Tiêu đề H3', 'ba']] as const) {
       await toolbar.getByRole('button', { name: 'Kiểu văn bản' }).click()
       await page.getByRole('option', { name: style }).click()
-      // Con trỏ trở lại vùng soạn ở khung hình sau khi bấm thanh công cụ.
       await expect(editor(page)).toBeFocused()
       await page.keyboard.type(text)
       await page.keyboard.press('Enter')
@@ -76,7 +75,6 @@ test.describe('Ghi chú: soạn thảo', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
     await page.keyboard.type('con')
-    // Không bấm Lưu: phải tự lưu trong chu kỳ 5 giây.
     await expect.poll(async () => JSON.stringify((await findOne<StoredNote>('Note', { _id: id })).content), { timeout: 12_000 }).toContain('"con"')
     const stored = JSON.stringify((await findOne<StoredNote>('Note', { _id: id })).content)
     for (const marker of ['"level":1', '"level":2', '"level":3', '"bold"', '"italic"', '"underline"', '#ff0000', 'bulletList', 'orderedList', 'taskList']) {
@@ -114,7 +112,7 @@ test.describe('Ghi chú: soạn thảo', () => {
   })
 
   test('[US-36.AC3] nhiều người cùng mở: tối đa 4 ảnh đại diện kèm +N, vai trò và con trỏ trực tiếp', async ({ member: { page, seeded }, browser }) => {
-    test.slow() // Mở 6 trình duyệt cùng lúc.
+    test.slow()
     const id = await newNote(seeded, 'Cộng tác', 'dòng chung')
     const others = await Promise.all(['An', 'Bình', 'Chi', 'Dũng', 'Em'].map((fullName) => seedUser({ fullName })))
     for (const other of others) await share(seeded, id, other.user.id, 'edit')
@@ -144,11 +142,9 @@ test.describe('Ghi chú: soạn thảo', () => {
     await expect(page.getByText('Ảnh phải có định dạng JPEG, PNG hoặc WebP.')).toBeVisible()
     await input.setInputFiles({ name: 'to.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })
     await expect(page.getByText('Dung lượng ảnh không được vượt quá 10 MB.')).toBeVisible()
-    // Tệp đổi đuôi: máy chủ thật kiểm tra nội dung và từ chối.
     await input.setInputFiles({ name: 'gia.png', mimeType: 'image/png', buffer: Buffer.from('khong phai anh') })
     await expect(page.locator('.note-editor img')).toHaveCount(0)
     await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: /ảnh/i }).last()).toBeVisible()
-    // Không có Cloudinary trong môi trường thử: giả lập phản hồi tải lên.
     await page.route('**/api/v1/note-images', (route) => {
       uploads += 1
       return route.fulfill({ json: { success: true, data: { image: { src: 'https://res.cloudinary.com/demo/image/upload/sample.png', publicId: `edutrack/notes/${seeded.user.id}/sample`, width: 1, height: 1, format: 'png' } } } })
@@ -157,7 +153,6 @@ test.describe('Ghi chú: soạn thảo', () => {
     await input.setInputFiles({ name: 'that.png', mimeType: 'image/png', buffer: png })
     await expect(editor(page).locator('img')).toHaveAttribute('src', /res\.cloudinary\.com/)
     expect(uploads).toBe(1)
-    // Sao chép ảnh ngay trong ghi chú: ảnh đã tải lên thì được giữ.
     await editor(page).evaluate((element) => {
       const clipboardData = new DataTransfer()
       clipboardData.setData('text/html', element.querySelector('img')!.outerHTML)

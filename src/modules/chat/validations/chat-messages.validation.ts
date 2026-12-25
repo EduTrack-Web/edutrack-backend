@@ -78,7 +78,6 @@ export const validateCreateChatMessage = (
       ) {
         fieldErrors.poll = `Cần từ ${CHAT_POLL_MIN_OPTIONS} đến ${CHAT_POLL_MAX_OPTIONS} lựa chọn hợp lệ (tối đa ${CHAT_POLL_OPTION_MAX_LENGTH} ký tự).`
       } else if (hasDuplicateOption) {
-        // US-64.AC2: phương án trùng bị từ chối, không loại âm thầm.
         fieldErrors.poll = 'Các lựa chọn bình chọn không được trùng nhau.'
       } else {
         poll = {

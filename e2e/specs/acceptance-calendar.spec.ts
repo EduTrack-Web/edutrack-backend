@@ -4,7 +4,6 @@ import { apiAs, expect, findDocs, findOne, insertDoc, seedUser, signIn, test, ty
 
 const settings = { timeZone: 'Asia/Ho_Chi_Minh', defaultDurationMinutes: 60, reminders: [], archived: false, privacy: 'private' }
 const slot = (offsetDays = 0) => {
-  // Tháng hiện tại theo giờ Việt Nam, cùng múi giờ với trình duyệt kiểm thử.
   const now = new Date(Date.now() + 7 * 3_600_000)
   const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15 + offsetDays, 2))
   return { startDate: start.toISOString(), endDate: new Date(start.getTime() + 3_600_000).toISOString() }
@@ -28,7 +27,6 @@ const openEvent = async (page: Page, title: string) => {
   await expect(page.getByText(title, { exact: true }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Sửa', exact: true }).first().click()
   const dialog = page.getByRole('dialog').first()
-  // Biểu mẫu nạp dữ liệu ở tick sau khi mở, phải chờ rồi mới gõ.
   await expect(dialog.getByRole('heading', { name: title }).or(dialog.locator(`input[value="${title}"]`)).first()).toBeVisible()
   return dialog
 }
@@ -245,7 +243,6 @@ test.describe('Nghiệm thu giao diện: Lịch', () => {
 test.describe('Nghiệm thu giao diện: Lịch - sao chép, hoàn tác, kéo thả, ngày lễ, AI', () => {
   type Stored = { _id: string; title: string; startDate: string; endDate: string; calendarId?: string; guests?: unknown[]; shareToken?: string | null }
   const HOUR = 3_600_000
-  // Cố định đồng hồ trình duyệt giữa tháng để kết quả không phụ thuộc ngày chạy.
   const NOW = new Date('2027-01-15T03:00:00Z')
   test.beforeEach(({ member: { page } }) => page.clock.setFixedTime(NOW))
   const at = (offset: number) => {
@@ -261,7 +258,6 @@ test.describe('Nghiệm thu giao diện: Lịch - sao chép, hoàn tác, kéo th
     return findOne<Stored>('Event', { title: `Bản sao - ${title}` })
   }
 
-  // SRS US-15.AC2/AC3 chưa cập nhật theo quyết định này nên không gắn mã tiêu chí.
   for (const [label, offset] of [['tương lai', 48 * HOUR], ['quá khứ', -72 * HOUR]] as const) {
     test(`sao chép sự kiện ${label}: bắt đầu hôm nay đúng giờ gốc, không mang theo khách mời và liên kết`, async ({ member: { page, seeded } }) => {
       const guest = await seedUser()
@@ -290,7 +286,6 @@ test.describe('Nghiệm thu giao diện: Lịch - sao chép, hoàn tác, kéo th
   test('[US-15.AC5] nhiều trường sai cùng lúc hiện lỗi đồng thời và không lưu', async ({ member: { page, seeded } }) => {
     await newEvent(seeded, 'Sắp bị sửa sai', at(48 * HOUR))
     const dialog = await openEvent(page, 'Sắp bị sửa sai')
-    // Chờ biểu mẫu nạp xong dữ liệu rồi mới gõ.
     await expect(dialog.locator('input[type="text"]').first()).toHaveValue('Sắp bị sửa sai')
     await page.waitForLoadState('networkidle')
     await dialog.getByPlaceholder('Thêm hội nghị truyền hình trên Google Meet, Zoom...').fill('khong-phai-url')
@@ -328,7 +323,6 @@ test.describe('Nghiệm thu giao diện: Lịch - sao chép, hoàn tác, kéo th
     await expect(rows).toHaveCount(3)
     const dialog = page.getByRole('dialog')
     const open = (row: number) => page.getByRole('button', { name: /^Xóa/ }).nth(row).click()
-    // Lần đầu của chuỗi không có lựa chọn "các lần tiếp theo".
     await open(0)
     await expect(dialog.getByText('Chỉ lần này')).toBeVisible()
     await expect(dialog.getByText('Lần này và các lần tiếp theo')).toHaveCount(0)
@@ -420,7 +414,6 @@ test.describe('Nghiệm thu giao diện: Lịch - sao chép, hoàn tác, kéo th
     await prompt.fill('ab')
     await dialog.getByRole('button', { name: 'Điền bằng AI' }).click()
     await expect(dialog.getByText('Vui lòng nhập mô tả ít nhất 3 ký tự để AI phân tích.')).toBeVisible()
-    // Không gọi dịch vụ AI thật: giả lập bản nháp máy chủ trả về.
     await page.route('**/api/v1/calendar/events/parse-natural-language', (route) => route.fulfill({ json: { success: true, data: { draft: {
       entryType: 'event', title: 'Họp nhóm đồ án', description: 'Bàn kiểm thử', startDate: '2027-03-02T02:00:00.000Z', endDate: '2027-03-02T03:00:00.000Z', deadline: null,
       isAllDay: false, location: 'Phòng A101', onlineMeetingUrl: '', priority: 'medium', recurrence: { frequency: 'none' }, reminders: [], checklist: [],

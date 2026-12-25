@@ -172,7 +172,6 @@ test('calendarService.deleteEvent and toggleTaskComplete handle recurring modes 
   await calendarService.deleteEvent(ownerId, eventId, 'this', '2026-12-22T02:00:00.000Z', 'local_only')
   assert.ok(updateSet && '$addToSet' in updateSet)
 
-  // Delete 'all' deletes child docs and linked notes.
   let unlinkedIds: string[] = []
   t.mock.method(EventModel, 'find', () => selectLeanStub([{ _id: new Types.ObjectId() }]) as never)
   t.mock.method(EventModel, 'deleteMany', async () => ({ acknowledged: true, deletedCount: 1 }))
@@ -183,7 +182,6 @@ test('calendarService.deleteEvent and toggleTaskComplete handle recurring modes 
   await calendarService.deleteEvent(ownerId, eventId, 'all', undefined, 'local_only')
   assert.equal(unlinkedIds.length, 2)
 
-  // toggleTaskComplete supports 'this' occurrence split.
   t.mock.method(EventModel, 'create', async (doc: Record<string, unknown>) => ({ _id: new Types.ObjectId(), ...doc }) as never)
   const completedOcc = await calendarService.toggleTaskComplete(
     ownerId,

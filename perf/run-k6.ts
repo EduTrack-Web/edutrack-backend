@@ -1,8 +1,3 @@
-/**
- * Dựng API + MongoDB cô lập (200 người dùng, 50 sự kiện và 30 ghi chú mỗi người) rồi chạy k6 NFR-07.
- * Cách dùng: EDUTRACK_TEST_MONGO_URI=mongodb://127.0.0.1:27017 npx tsx perf/run-k6.ts [nhãn]
- * Database kiểm thử bị xóa khi kết thúc; tệp token tạm cũng bị xóa.
- */
 import { type ChildProcess, fork, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
@@ -16,10 +11,8 @@ const k6 = process.env.K6_BIN ?? 'k6'
 const outDir = 'reports/k6'
 await mkdir(outDir, { recursive: true })
 
-/** INSTANCES > 1: thêm các tiến trình API dùng chung database đã tạo, để đo hiệu quả mở rộng theo chiều ngang. */
 const instances = Math.max(1, Number(process.env.INSTANCES ?? 1))
 const serverScript = fileURLToPath(new URL('../tests/support/perf-server.ts', import.meta.url))
-// PROFILE=1 ghi CPU profile của tiến trình API để phân tích nguyên nhân chậm.
 const execArgv = ['--import', 'tsx', ...(process.env.PROFILE === '1' ? ['--cpu-prof', `--cpu-prof-dir=${outDir}/profile`] : [])]
 type Ready = { baseUrl: string; tokens: string[]; dbName: string }
 const start = (args: string[], env: NodeJS.ProcessEnv = process.env) => {
@@ -45,7 +38,6 @@ try {
   ;[code] = await once(run, 'exit') as [number]
 } finally {
   await rm(targetFile, { force: true })
-  // Dừng tiến trình phụ trước; tiến trình tạo dữ liệu dừng sau cùng và xóa database kiểm thử.
   for (const item of [...extra, seeder]) {
     const exited = once(item.child, 'exit')
     item.child.disconnect()

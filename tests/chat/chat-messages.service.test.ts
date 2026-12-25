@@ -361,7 +361,6 @@ test('enforces group pin permissions, duplicate pin error, and edit/recall owner
     (error: unknown) => error instanceof AppError && error.code === 'CHAT_MESSAGE_NOT_PINNED',
   )
 
-  // Pinning a recalled/removed message is rejected
   const removedService = createChatMessagesService(createRepository({
     findMembership: async () => ({ groupId, userId, role: 'owner', joinedAt }),
     findMessageById: async () => ({ ...ownMsg, isRecalled: true }),
@@ -453,13 +452,11 @@ test('creates polls, validates single/multi voting, enforces close permissions, 
   assert.equal(created.message.content, 'Họp nhóm lúc mấy giờ?')
   assert.equal(created.message.poll?.options.length, 2)
 
-  // Single-choice poll rejects multiple selected options
   await assert.rejects(
     service.votePoll(secondUserId, groupId, String(pollMsgId), { optionIds: ['opt_1', 'opt_2'] }),
     (error: unknown) => error instanceof AppError && error.code === 'VALIDATION_ERROR',
   )
 
-  // Voting switches cleanly
   const votedFirst = await service.votePoll(secondUserId, groupId, String(pollMsgId), { optionIds: ['opt_1'] })
   assert.deepEqual(votedFirst.poll.options[0]?.voterIds, [secondUserId])
 
@@ -475,7 +472,6 @@ test('creates polls, validates single/multi voting, enforces close permissions, 
   const closed = await service.closePoll(userId, groupId, String(pollMsgId))
   assert.equal(closed.poll.isClosed, true)
 
-  // Rejects votes once closed
   await assert.rejects(
     service.votePoll(secondUserId, groupId, String(pollMsgId), { optionIds: ['opt_1'] }),
     (error: unknown) => error instanceof AppError && error.code === 'CHAT_POLL_CLOSED',

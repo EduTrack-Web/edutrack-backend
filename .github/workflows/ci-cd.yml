@@ -22,7 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
-    # MongoDB chỉ dành cho kiểm thử; mỗi file test tự tạo database edutrack_test_* riêng và xóa khi xong.
     services:
       mongodb:
         image: mongo:8.0
@@ -44,7 +43,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Dùng nhánh frontend cùng tên nếu có (thay đổi đi theo cặp), nếu không thì nhánh mặc định.
       - name: Choose frontend ref
         id: frontend
         env:
@@ -57,7 +55,6 @@ jobs:
             echo "ref=$FALLBACK" >> "$GITHUB_OUTPUT"
           fi
 
-      # Kiểm thử E2E và responsive build frontend thật; repository frontend công khai nên không cần token.
       - name: Checkout frontend
         uses: actions/checkout@v4
         with:
@@ -96,7 +93,6 @@ jobs:
       - name: Run all tests with coverage (Unit, Integration, API, E2E, Non-functional)
         run: npm run test:ci
 
-      # Thất bại nếu có test bị bỏ qua hoặc còn todo; riêng đo tải NFR-07 được báo cáo riêng.
       - name: Verify no required test was skipped
         run: npm run test:check-report
 
@@ -135,7 +131,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Dùng nhánh frontend cùng tên nếu có (thay đổi đi theo cặp), nếu không thì nhánh mặc định.
       - name: Choose frontend ref
         id: frontend
         env:
@@ -200,7 +195,6 @@ jobs:
         with:
           node-version: '22'
 
-      # Chặn ở mức Critical; cảnh báo mức thấp hơn được theo dõi riêng.
       - name: Audit dependencies
         run: npm audit --audit-level=critical
 

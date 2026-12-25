@@ -5,7 +5,6 @@ import { googleCalendarRepository } from '@/modules/calendar/repositories/google
 
 export interface GoogleLocalCopyCleanupReport {
   copies: number
-  /** Ánh xạ chưa từng đẩy lên Google, chỉ cần bỏ trong database. */
   neverPushed: number
   skippedNoAccess: number
   skippedDeletedEvents: number
