@@ -104,7 +104,6 @@ test('aiCalendarParserService.parseNaturalLanguageEvent validates prompt, matche
   assert.equal(draft.calendarId, catId)
   assert.equal(draft.checklist.length, 2)
 
-  // Malformed JSON from Gemini triggers 502 AI_PARSE_FAILED.
   t.mock.method(globalThis, 'fetch', async () =>
     new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{bad json' }] } }] }), { status: 200 }),
   )
@@ -140,7 +139,6 @@ test('calendarShareService handles guest resolution, invitation response/leave, 
   t.mock.method(NotificationModel, 'updateMany', async () => ({ acknowledged: true, matchedCount: 1, modifiedCount: 1, upsertedCount: 0, upsertedId: null }))
   t.mock.method(notificationService, 'createNotification', async () => null)
 
-  // respondEventInvitation & leaveEvent succeed cleanly.
   t.mock.method(calendarRepository, 'respondEventInvitation', async () =>
     ({
       _id: eventId,
@@ -237,7 +235,6 @@ test('calendarCategoryService updates, deletes, toggles visibility, and calendar
   const toggled = await calendarCategoryService.toggleCategoryVisibility(ownerId, catId, false)
   assert.equal(toggled.isVisible, false)
 
-  // Task category cannot be deleted.
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
     ({ _id: catId, userId: new Types.ObjectId(ownerId), name: TASK_DEFAULT_CATEGORY_NAME, sharedWith: [] }) as unknown as CategoryDoc,
   )
@@ -246,7 +243,6 @@ test('calendarCategoryService updates, deletes, toggles visibility, and calendar
     (err: unknown) => err instanceof AppError && err.code === 'CANNOT_DELETE_TASK_CATEGORY',
   )
 
-  // Helper pure & notification checks.
   assert.equal(toDateKey('2026-12-23T18:00:00.000Z', 'Asia/Ho_Chi_Minh'), '2026-12-24')
   const rawCat: RawCategoryDoc = {
     _id: catId,

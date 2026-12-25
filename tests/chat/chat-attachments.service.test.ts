@@ -41,7 +41,6 @@ test('toChatMessageAttachment and uploadAndPersistAttachment handle persistence 
     deletedPublicId = pubId
   })
 
-  // DB failure rolls back Cloudinary upload immediately.
   t.mock.method(ChatAttachmentModel, 'create', async () => {
     throw new Error('Mongo duplicate')
   })
@@ -57,7 +56,6 @@ test('toChatMessageAttachment and uploadAndPersistAttachment handle persistence 
   )
   assert.equal(deletedPublicId, 'edutrack/chat-attachments/att-1')
 
-  // Success returns rollback callback cleaning DB + Cloudinary.
   deletedPublicId = ''
   let deletedFromDb = false
   t.mock.method(ChatAttachmentModel, 'create', async () => ({
@@ -103,7 +101,6 @@ test('fetchAuthorizedAttachment enforces group/direct/block permissions and prox
     (err: unknown) => err instanceof AppError && err.code === 'ATTACHMENT_NOT_FOUND',
   )
 
-  // Group non-member blocked.
   t.mock.method(ChatAttachmentModel, 'findById', () =>
     leanResult({
       _id: attId,
@@ -123,7 +120,6 @@ test('fetchAuthorizedAttachment enforces group/direct/block permissions and prox
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'ATTACHMENT_ACCESS_DENIED',
   )
 
-  // Direct blocked pair denied.
   t.mock.method(ChatAttachmentModel, 'findById', () =>
     leanResult({
       _id: attId,
@@ -143,14 +139,12 @@ test('fetchAuthorizedAttachment enforces group/direct/block permissions and prox
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'ATTACHMENT_ACCESS_DENIED',
   )
 
-  // Valid unblocked direct access proxies upstream 200.
   t.mock.method(UserBlockModel, 'findOne', () => leanResult(null) as never)
   t.mock.method(globalThis, 'fetch', async () => new Response('pdf-bytes', { status: 200 }))
   const proxied = await chatAttachmentsService.fetchAuthorizedAttachment(userId, attId)
   assert.equal(proxied.originalName, 'doc.pdf')
   assert.equal(await proxied.streamResponse.text(), 'pdf-bytes')
 
-  // Upstream 404 maps to ATTACHMENT_NOT_FOUND.
   t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 404 }))
   await assert.rejects(
     chatAttachmentsService.fetchAuthorizedAttachment(userId, attId),

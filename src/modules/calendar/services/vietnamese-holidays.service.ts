@@ -282,9 +282,6 @@ export class VietnameseHolidaysService {
     return entries
   }
 
-  /**
-   * Khi MongoDB gặp sự cố, ghi log cảnh báo và trả rỗng.
-   */
   private async loadConfirmedOfficialYears(
     years: readonly number[],
   ): Promise<Map<number, OfficialHolidayYearRecord | null>> {

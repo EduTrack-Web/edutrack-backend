@@ -327,11 +327,9 @@ test('supports version updates, cache invalidation, rollback, and multi-instance
     (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === 'HOLIDAY_VERSION_CONFLICT',
   )
 
-  // Advance clock past TTL -> both instances see v2
   now += 1_000
   assert.ok((await serviceInstanceB.getHolidays('2028-01-30', '2028-01-30')).some((h) => h.name === 'Tết Nguyên Đán (Mùng 5)'))
 
-  // Rollback v2 -> v1 creates v3 with v1 holidays
   const rolledBack = await repo.rollbackYearToVersion(2028, 1, 2)
   assert.equal(rolledBack.version, 3)
 

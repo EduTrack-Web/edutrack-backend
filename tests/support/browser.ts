@@ -18,7 +18,6 @@ if (process.env.EDUTRACK_REQUIRE_FULL_SUITE === '1' && skipWithoutBrowser) {
   throw new Error(`EDUTRACK_REQUIRE_FULL_SUITE=1 nhưng E2E không chạy được: ${skipWithoutBrowser}`)
 }
 
-// Máy CI khởi động Chrome lần đầu có thể mất hàng chục giây.
 const STARTUP_TIMEOUT_MS = 60_000
 
 const until = async <T>(read: () => Promise<T> | T, what: string, timeoutMs = 10_000): Promise<NonNullable<T>> => {
@@ -54,7 +53,6 @@ export class Page {
     return reply.result.value
   }
 
-  /** Đợi biểu thức đúng; trang đang chuyển hướng thì thử lại. */
   waitFor = (expression: string, timeoutMs?: number) => until(async () => {
     try { return await this.evaluate<boolean>(`Boolean(${expression})`) } catch { return false }
   }, expression, timeoutMs)

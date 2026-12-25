@@ -1,4 +1,3 @@
-# Bộ quy tắc mặc định của gitleaks; chỉ bỏ qua các dòng đã kiểm tra là không phải bí mật.
 [extend]
 useDefault = true
 

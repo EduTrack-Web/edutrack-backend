@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Triggers a Render deploy through the service's deploy hook, and optionally polls HEALTHCHECK_URL
-# until the response reports EXPECTED_COMMIT_SHA.
-# Usage:
-#   RENDER_DEPLOY_HOOK_URL=<hook url> [HEALTHCHECK_URL=<url> EXPECTED_COMMIT_SHA=<sha>] bash scripts/trigger-render-deploy.sh
 # The hook URL is a secret: never echo it. Never retries the POST blindly to avoid duplicate deploys.
 set -euo pipefail
 
@@ -37,7 +33,6 @@ pattern="\"commitSha\"[[:space:]]*:[[:space:]]*\"${EXPECTED_COMMIT_SHA}\""
 for attempt in $(seq 1 "$max_attempts"); do
   body=""
   if body=$(curl -fs --max-time 10 "$HEALTHCHECK_URL"); then
-    # Health trả 200 cả khi mất kết nối database nên phải kiểm tra thêm chuỗi "connected".
     if echo "$body" | grep -Eq "$pattern" && echo "$body" | grep -Eq '"database"[[:space:]]*:[[:space:]]*"connected"'; then
       echo "Verified live commit ${EXPECTED_COMMIT_SHA} on attempt ${attempt}/${max_attempts}."
       exit 0

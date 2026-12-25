@@ -72,7 +72,6 @@ test('HTTP integration enforces CSRF token on authenticated state-changing reque
   await withServer(async (baseUrl) => {
     const csrf = await getCsrfSession(baseUrl)
 
-    // Missing CSRF header -> 403 CSRF_TOKEN_MISSING.
     const noCsrfRes = await fetch(`${baseUrl}/api/v1/notes`, {
       method: 'POST',
       headers: { Cookie: `edutrack_access=${accessToken}` },
@@ -80,7 +79,6 @@ test('HTTP integration enforces CSRF token on authenticated state-changing reque
     assert.equal(noCsrfRes.status, 403)
     assert.equal(((await noCsrfRes.json()) as { code: string }).code, 'CSRF_TOKEN_MISSING')
 
-    // Valid JWT cookie + CSRF cookie/header -> 201 Created.
     const createdRes = await fetch(`${baseUrl}/api/v1/notes`, {
       method: 'POST',
       headers: {
@@ -117,13 +115,11 @@ test('HTTP integration enforces role authorization on admin routes and propagate
   await withServer(async (baseUrl) => {
     const csrf = await getCsrfSession(baseUrl)
 
-    // Standard user blocked from /admin/users with 403.
     const userOnAdmin = await fetch(`${baseUrl}/api/v1/admin/users`, {
       headers: { Cookie: `edutrack_access=${userToken}` },
     })
     assert.equal(userOnAdmin.status, 403)
 
-    // Admin allowed on /admin/stats/overview -> 200.
     currentRole = 'admin'
     const adminStats = await fetch(`${baseUrl}/api/v1/admin/stats/overview?preset=30days`, {
       headers: { Cookie: `edutrack_access=${adminToken}` },
@@ -150,7 +146,6 @@ test('HTTP integration enforces role authorization on admin routes and propagate
     assert.equal(errBody.code, 'EVENT_VALIDATION_ERROR')
     assert.ok(errBody.fieldErrors && Object.keys(errBody.fieldErrors).length > 0)
 
-    // Notifications route + health route return 200.
     const notifRes = await fetch(`${baseUrl}/api/v1/notifications`, {
       headers: { Cookie: `edutrack_access=${userToken}` },
     })

@@ -38,7 +38,6 @@ test('calendarService validates inputs, enforces category permissions on create/
 
   t.mock.method(UserModel, 'findById', () => stubSelectLean({ email: 'owner@example.com', fullName: 'Chủ lịch' }) as never)
 
-  // Missing event returns 404.
   t.mock.method(calendarRepository, 'findEventById', async () => null)
   await assert.rejects(
     calendarService.getEventById(userId, eventId),
@@ -158,13 +157,11 @@ test('calendarCategoryService enforces uniqueness, locks task category metadata,
     (err: unknown) => err instanceof AppError && err.statusCode === 400 && err.code === 'TASK_CATEGORY_LOCKED',
   )
 
-  // Owner cannot leave own category.
   await assert.rejects(
     calendarCategoryService.leaveCategory(userId, catId),
     (err: unknown) => err instanceof AppError && err.statusCode === 400 && err.code === 'CANNOT_LEAVE_OWN_CATEGORY',
   )
 
-  // Public category token regeneration updates document.
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
     ({
       _id: catId,
@@ -177,7 +174,6 @@ test('calendarCategoryService enforces uniqueness, locks task category metadata,
   const tokenRes = await calendarCategoryService.regeneratePublicToken(userId, catId)
   assert.ok(tokenRes.publicToken.length >= 16)
 
-  // Valid category creation without shared members succeeds.
   t.mock.method(calendarRepository, 'findCategoryByName', async () => null)
   t.mock.method(calendarRepository, 'createCategory', async (_uid: string, data: Parameters<typeof calendarRepository.createCategory>[1]) =>
     ({
@@ -284,7 +280,6 @@ test('calendarIcsService guards task categories and viewer permissions and parse
     (err: unknown) => err instanceof AppError && err.statusCode === 400 && err.code === 'TASK_CATEGORY_ICS_NOT_SUPPORTED',
   )
 
-  // Viewer cannot import .ics.
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
     ({
       _id: catId,
@@ -298,7 +293,6 @@ test('calendarIcsService guards task categories and viewer permissions and parse
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'FORBIDDEN',
   )
 
-  // Owner importing empty string throws 400 INVALID_ICS_CONTENT.
   t.mock.method(calendarRepository, 'findCategoryDocById', async () =>
     ({
       _id: catId,

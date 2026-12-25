@@ -88,7 +88,6 @@ const validateNode = (
       }
     }
     case 'hardBreak':
-      // Shift+Enter trong chữ đậm, nghiêng, có màu: editor gắn mark cho cả ngắt dòng.
       if (!hasOnlyKeys(value, ['type', 'marks'])) throw contentError()
       return { type: 'hardBreak', ...(value.marks === undefined ? {} : { marks: validateMarks(value.marks) }) }
     case 'paragraph':

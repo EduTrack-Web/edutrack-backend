@@ -196,7 +196,6 @@ test('login handles lockouts, 5-attempt threshold, pending verification, 2FA cha
   assert.equal(almostLockedUser.failedLoginAttempts, 0)
   assert.ok(almostLockedUser.lockUntil instanceof Date && almostLockedUser.lockUntil.getTime() > Date.now())
 
-  // Pending user triggers registration OTP.
   t.mock.method(authRepository, 'findUserByIdentifier', async () => makeFakeUser({ _id: userId, passwordHash, status: 'pending' }))
   t.mock.method(authRepository, 'latestOtp', async () => null)
   t.mock.method(authRepository, 'countRecentOtps', async () => 0)
@@ -206,7 +205,6 @@ test('login handles lockouts, 5-attempt threshold, pending verification, 2FA cha
   const pendingResult = await authService.login('an@example.com', 'ValidPass@1', {})
   assert.equal('requiresVerification' in pendingResult && pendingResult.requiresVerification, true)
 
-  // 2FA enabled triggers login-2fa OTP.
   t.mock.method(authRepository, 'findUserByIdentifier', async () => makeFakeUser({ _id: userId, passwordHash, twoFactorEnabled: true }))
   t.mock.method(authRepository, 'createOtp', async () => makeOtpRecord(userId, 'login-2fa', 'hash'))
   const twoFaResult = await authService.login('an@example.com', 'ValidPass@1', {})
@@ -246,7 +244,6 @@ test('verifyTwoFactor, forgotPassword, resendOtp, and resetPassword enforce secu
     (err: unknown) => err instanceof AppError && err.statusCode === 403 && err.code === 'ACCOUNT_NOT_ACTIVE',
   )
 
-  // Resend cooldown within 10s returns 429.
   t.mock.method(authRepository, 'findOtpById', async () => makeOtpRecord(userId, 'password-reset', codeHash))
   t.mock.method(authRepository, 'findUserById', async () => makeFakeUser({ _id: userId, status: 'active' }))
   t.mock.method(authRepository, 'latestOtp', async () => makeOtpRecord(userId, 'password-reset', codeHash, { createdAt: new Date() }))

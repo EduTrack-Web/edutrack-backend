@@ -95,7 +95,6 @@ export const fallbackChatUserSummary = (userId: string): ChatUserSummary => ({
   username: 'tai-khoan-da-xoa',
 })
 
-// Loại và tên tệp đính kèm cho dòng xem trước.
 export const attachmentPreview = (
   message: { attachmentId?: unknown; isRecalled?: boolean; isDeletedByAdmin?: boolean },
   attachments: ReadonlyMap<string, ChatMessageAttachment>,

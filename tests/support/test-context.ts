@@ -66,7 +66,6 @@ export interface ApiResult {
   status: number
   headers: Headers
   setCookies: string[]
-  /** Body JSON; để kiểu lỏng vì test khẳng định trực tiếp trên hợp đồng API. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   body: any
   text: string

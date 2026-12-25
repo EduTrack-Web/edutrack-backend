@@ -77,7 +77,6 @@ test('getProfile returns security summary flags and updateProfile updates fields
   assert.equal(updated.fullName, 'Bình Mới')
   assert.deepEqual(capturedUnsets, { gender: 1, dateOfBirth: 1 })
 
-  // Cooldown enforcement within 14 days.
   t.mock.method(accountRepository, 'findById', async () =>
     makeUser({ _id: userId, username: 'binh_2026', lastUsernameChangedAt: new Date() }),
   )
@@ -198,7 +197,6 @@ test('2FA send/enable/disable and Google unlink & account deletion enforce secur
   await accountService.enable2fa(userId, 'otp-id', '112233')
   assert.equal(twoFaUser.twoFactorEnabled, true)
 
-  // disable2fa validates password for password accounts.
   const secretUser = makeUser({ _id: userId, twoFactorEnabled: true, passwordHash, googleId: 'g-1' })
   t.mock.method(accountRepository, 'findUserWithSecrets', async () => secretUser)
   await assert.rejects(
@@ -208,7 +206,6 @@ test('2FA send/enable/disable and Google unlink & account deletion enforce secur
   await accountService.disable2fa(userId, { password: 'Pass@123' })
   assert.equal(secretUser.twoFactorEnabled, false)
 
-  // unlinkGoogle blocks when account has no password.
   t.mock.method(accountRepository, 'findUserWithSecrets', async () => makeUser({ _id: userId, googleId: 'g-1', passwordHash: undefined }))
   await assert.rejects(
     accountService.unlinkGoogle(userId),

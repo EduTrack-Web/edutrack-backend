@@ -72,7 +72,6 @@ test.describe('Trò chuyện: nhóm và tin nhắn', () => {
     await expect(picker.getByRole('button')).toHaveCount(24)
     await picker.getByRole('button', { name: '🔥' }).click()
     await expect(composer(page)).toHaveValue('🔥')
-    // Con trỏ được đặt lại ở khung hình sau khi chèn, chờ xong mới điền.
     await expect(composer(page)).toBeFocused()
     await composer(page).fill(`${'a'.repeat(4_900)} ${'b'.repeat(2_000)}`)
     await composer(page).press('Enter')
@@ -320,10 +319,8 @@ test.describe('Trò chuyện: chia sẻ và tích hợp', () => {
     const id = await send(owner, groupId, `${line}\nchi tiết phía dưới`)
     await open(page, friend, `/chat/groups/${groupId}`)
     await messageMenu(page, id)
-    // Hồi quy: chuỗi dài từng làm khung chat tràn ngang, cuộn và đóng menu ngay.
     expect(await page.locator(`#chat-message-${id}`).evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBe(0)
     await page.getByText('Lưu vào Ghi chú').click()
-    // Ghi chú được tạo trước rồi mới lưu tiêu đề và nội dung.
     await expect.poll(async () => (await findDocs<{ title: string }>('Note', { ownerId: friend.user.id })).map((n) => n.title)).toEqual([Array.from(line).slice(0, 80).join('')])
     const note = await findOne<{ content: unknown }>('Note', { ownerId: friend.user.id })
     expect(JSON.stringify(note.content)).toContain('Trưởng Nhóm')

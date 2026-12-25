@@ -30,7 +30,6 @@ const WORD = `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><sty
 <p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt "Times New Roman"'>&nbsp;&nbsp;</span></span></span><![endif]><span>Ý thứ nhất</span></p>
 <!--EndFragment--></body></html>`
 
-// Mỗi ca nêu dấu hiệu phải còn trong JSON đã lưu và chữ phải còn sau khi tải lại.
 const CASES: Array<{ name: string; html?: string; text: string; json: RegExp[]; shown: string[] }> = [
   { name: 'văn bản thuần, tiếng Việt và Unicode', text: 'Đặng Thị Ngọc Ưu – học kỳ Ⅰ 📘\nDòng hai: ∑ ≤ 日本語', json: [/📘/], shown: ['Đặng Thị Ngọc Ưu – học kỳ Ⅰ 📘', 'Dòng hai: ∑ ≤ 日本語'] },
   {
