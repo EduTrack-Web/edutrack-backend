@@ -631,6 +631,9 @@ export const createChatMessagesService = (
       if (existing.isDeletedByAdmin || existing.isRecalled) {
         throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Không thể chỉnh sửa tin nhắn đã bị gỡ hoặc thu hồi.')
       }
+      if (normalizePoll(existing.poll)) {
+        throw new AppError(409, 'CHAT_POLL_NOT_EDITABLE', 'Không thể chỉnh sửa tin nhắn bình chọn.')
+      }
       const updated = await repository.updateMessageContent?.(groupId, messageId, content, new Date())
       if (!updated) {
         throw new AppError(404, 'CHAT_MESSAGE_NOT_FOUND', 'Không tìm thấy tin nhắn.')

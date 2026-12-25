@@ -16,7 +16,7 @@
     "type": "git",
     "url": "git+https://github.com/EduTrack-Web/edutrack-backend.git"
   },
-  "license": "ISC",
+  "license": "MIT",
   "author": "Phạm Thị Tuyết Minh, Cáp Thanh Nhàn",
   "type": "module",
   "main": "dist/server.js",

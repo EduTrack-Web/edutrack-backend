@@ -65,6 +65,34 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     await friendPage.context().close()
   })
 
+  for (const kind of ['nhóm', 'riêng'] as const) {
+    test(`tin nhắn ${kind} đến lúc trang vừa mở và chưa kết nối xong vẫn hiện ra`, async ({ browser }) => {
+      const group = kind === 'nhóm' ? await groupOfTwo() : null
+      const [owner, friend] = group ? [group.owner, group.friend] : [await seedUser(), await seedUser()]
+      const api = group?.api ?? await apiAs(owner)
+      const id = group?.groupId ?? (await befriend(owner.user, friend.user)).id
+      const base = `/chat/${group ? 'groups' : 'direct-conversations'}/${id}`
+      const send = async (content: string) => {
+        const sent = await api.post(`${base}/messages`, message(content))
+        expect(sent.status, JSON.stringify(sent.body)).toBe(201)
+        return sent.body.data.message.id as string
+      }
+      const first = await send('Tin có sẵn')
+      const context = await browser.newContext({ locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' })
+      await signIn(context, friend)
+      const page = await context.newPage()
+      let connect = () => {}
+      const held = new Promise<void>((resolve) => { connect = resolve })
+      await page.route(/\/socket\.io\//, async (route) => { await held; await route.continue() })
+      await page.goto(`/chat/${group ? 'groups' : 'conversations'}/${id}`)
+      await expect(page.locator(`#chat-message-${first}`)).toBeVisible()
+      const missed = await send('Tin gửi lúc đang kết nối')
+      connect()
+      await expect(page.locator(`#chat-message-${missed}`)).toBeVisible()
+      await context.close()
+    })
+  }
+
   test('tin nhắn đến khi đang ở ngoài Trò chuyện: thẻ báo ở góc dưới phải, bấm vào mở đúng cuộc trò chuyện', async ({ browser }) => {
     const { friend, api, groupId } = await groupOfTwo()
     const context = await browser.newContext({ locale: 'vi-VN', timezoneId: 'Asia/Ho_Chi_Minh' })
