@@ -8,6 +8,7 @@ import type {
   BulkResolveViolationReportsResult,
   ResolveViolationReportInput,
 } from '@/modules/admin/types/admin-reports.types.js'
+import { isMessageReport } from '@/modules/chat/validations/chat-reports.validation.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
@@ -55,7 +56,11 @@ export const adminReportsService = {
       )
     }
 
-    const shouldDeleteContent = input.action !== 'dismiss' && Boolean(input.deleteContent)
+    const reportsMessage = isMessageReport(existing.targetType)
+    if (input.action === 'delete_content' && !reportsMessage) {
+      throw new AppError(422, 'REPORT_HAS_NO_CONTENT', 'Báo cáo này không gắn với tin nhắn nào để gỡ bỏ.')
+    }
+    const shouldDeleteContent = reportsMessage && input.action !== 'dismiss' && Boolean(input.deleteContent)
     const claimed = await adminReportsRepository.claimPendingReport(reportId, actorId, {
       status: input.action === 'dismiss' ? 'dismissed' : 'resolved',
       actionTaken: input.action,
@@ -82,7 +87,7 @@ export const adminReportsService = {
         )
       }
 
-      if (shouldDeleteContent) {
+      if (shouldDeleteContent && isMessageReport(claimed.targetType)) {
         await adminReportsRepository.markTargetMessageDeleted(
           claimed.targetType,
           String(claimed.targetId),

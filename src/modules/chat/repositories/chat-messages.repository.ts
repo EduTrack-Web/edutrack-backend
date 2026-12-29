@@ -212,6 +212,19 @@ export const chatMessagesRepository = {
       .limit(200)
       .lean(),
 
+  findArchiveAttachmentMessages: (groupId: string, visibleAfter?: Date, viewerUserId?: string) =>
+    ChatMessageModel.find({
+      groupId,
+      isDeletedByAdmin: { $ne: true },
+      isRecalled: { $ne: true },
+      ...(viewerUserId ? { deletedForUserIds: { $ne: new Types.ObjectId(viewerUserId) } } : {}),
+      ...(visibleAfter ? { createdAt: { $gte: visibleAfter } } : {}),
+      attachmentId: { $ne: null },
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(200)
+      .lean(),
+
   removeReaction: (groupId: string, messageId: string, userId: string) =>
     ChatMessageModel.findOneAndUpdate(
       { _id: messageId, groupId, isDeletedByAdmin: { $ne: true }, isRecalled: { $ne: true } },

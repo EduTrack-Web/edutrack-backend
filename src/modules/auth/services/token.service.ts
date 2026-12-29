@@ -7,6 +7,8 @@ import { AppError } from '@/shared/errors/app-error.js'
 
 const ACCESS_MAX_AGE_MS = 15 * 60 * 1000
 const REFRESH_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+const IDLE_LIMIT_MS = 30 * 60 * 1000
+const POLL_GRACE_MS = 5 * 60 * 1000
 
 const getAccessSecret = (): string => {
   if (!env.jwtAccessSecret) {
@@ -30,3 +32,5 @@ export const createRefreshToken = (): string => randomBytes(48).toString('base64
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 export const accessMaxAge = ACCESS_MAX_AGE_MS
 export const refreshMaxAge = REFRESH_MAX_AGE_MS
+// Phiên đang dùng làm mới ít nhất mỗi 15 phút, nên quá mốc này là đã nghỉ trên 30 phút.
+export const sessionIdleMaxAge = ACCESS_MAX_AGE_MS + IDLE_LIMIT_MS + POLL_GRACE_MS

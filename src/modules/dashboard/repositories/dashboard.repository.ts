@@ -61,8 +61,10 @@ export const dashboardRepository = {
 
     const [friendships, memberships] = await Promise.all([
       FriendshipModel.find({
-        status: 'accepted',
-        $or: [{ userAId: userObjectId }, { userBId: userObjectId }],
+        $and: [
+          { $or: [{ status: 'accepted' }, { strangerChatAt: { $ne: null } }] },
+          { $or: [{ userAId: userObjectId }, { userBId: userObjectId }] },
+        ],
       }).lean(),
       ChatGroupMemberModel.find({ userId: userObjectId }).lean(),
     ])

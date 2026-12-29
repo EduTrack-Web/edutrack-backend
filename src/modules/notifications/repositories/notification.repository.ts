@@ -1,6 +1,6 @@
 import { Types } from 'mongoose'
 import { NotificationModel } from '../models/notification.model.js'
-import type { CreateNotificationInput } from '../types/notification.types.js'
+import type { CreateNotificationInput, NotificationType } from '../types/notification.types.js'
 
 const isValidObjectId = (id: string): boolean => Types.ObjectId.isValid(id)
 
@@ -47,6 +47,30 @@ export const notificationRepository = {
       $or: [{ userId: userObjectId }, { userId }],
     }).lean()
   },
+
+  markTypesAsRead: (userId: string, types: readonly NotificationType[]) =>
+    NotificationModel.updateMany(
+      { userId, type: { $in: types }, isRead: false },
+      { $set: { isRead: true } },
+    ),
+
+  markRequestAsRead: (userId: string, type: NotificationType, requestId: string) =>
+    NotificationModel.updateMany(
+      { userId, type, 'metadata.requestId': requestId, isRead: false },
+      { $set: { isRead: true } },
+    ),
+
+  markSenderAsRead: (userId: string, type: NotificationType, senderId: string) =>
+    NotificationModel.updateMany(
+      { userId, type, 'metadata.senderId': senderId, isRead: false },
+      { $set: { isRead: true } },
+    ),
+
+  deleteBySender: (userId: string, type: NotificationType, senderId: string) =>
+    NotificationModel.deleteMany({ userId, type, 'metadata.senderId': senderId }),
+
+  deleteByRequest: (userId: string, type: NotificationType, requestId: string) =>
+    NotificationModel.deleteMany({ userId, type, 'metadata.requestId': requestId }),
 
   create: (data: CreateNotificationInput) => {
     let rawUserId: unknown = data.userId

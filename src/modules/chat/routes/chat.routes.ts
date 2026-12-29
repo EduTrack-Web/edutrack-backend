@@ -13,6 +13,8 @@ import {
   getChannels,
   getChatUserProfile,
   getFriendRequests,
+  getUnseenChatRequestCount,
+  markChatRequestsSeen,
   getFriends,
   revokeFriendRequest,
   searchFriendUsers,
@@ -75,7 +77,7 @@ import {
   unpinDirectConversationMessage,
 } from '@/modules/chat/controllers/direct-conversations.controller.js'
 import { searchChatMessages } from '@/modules/chat/controllers/chat-search.controller.js'
-import { reportChatMessage } from '@/modules/chat/controllers/chat-reports.controller.js'
+import { reportChatMessage, reportChatSubject } from '@/modules/chat/controllers/chat-reports.controller.js'
 import { getChatAttachment } from '@/modules/chat/controllers/chat-attachments.controller.js'
 import { parseOptionalChatAttachment } from '@/modules/chat/services/chat-attachment-storage.service.js'
 
@@ -129,6 +131,7 @@ const chatSearchLimiter = rateLimit({
 chatRouter.use(authenticate)
 chatRouter.get('/messages', chatSearchLimiter, searchChatMessages)
 chatRouter.post('/messages/report', requireCsrf, reportChatMessage)
+chatRouter.post('/reports', requireCsrf, reportChatSubject)
 chatRouter.get('/groups', getChatGroups)
 chatRouter.post('/groups', requireCsrf, createChatGroup)
 chatRouter.get('/groups/:groupId', getChatGroup)
@@ -186,6 +189,8 @@ chatRouter.post('/friend-requests', requireCsrf, sendFriendRequest)
 chatRouter.post('/friend-requests/:requestId/acceptance', requireCsrf, acceptFriendRequest)
 chatRouter.delete('/received-friend-requests/:requestId', requireCsrf, declineFriendRequest)
 chatRouter.delete('/sent-friend-requests/:requestId', requireCsrf, revokeFriendRequest)
+chatRouter.get('/requests/unseen-count', getUnseenChatRequestCount)
+chatRouter.post('/requests/seen', requireCsrf, markChatRequestsSeen)
 chatRouter.get('/blocked-users', getBlockedUsers)
 chatRouter.post('/blocked-users', requireCsrf, blockUser)
 chatRouter.delete('/blocked-users/:userId', requireCsrf, unblockUser)

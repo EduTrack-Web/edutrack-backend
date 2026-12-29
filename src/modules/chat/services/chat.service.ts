@@ -38,7 +38,8 @@ interface PersistedFriendship {
   userAId: unknown
   userBId: unknown
   requestedById: unknown
-  status: 'pending' | 'accepted'
+  status: 'stranger' | 'pending' | 'accepted'
+  requestedAt?: Date | null
   createdAt?: Date
 }
 
@@ -57,6 +58,7 @@ export interface ChatFriendsRepositoryContract {
   findUsersByIds: (userIds: string[]) => PromiseLike<unknown[]>
   findFriendshipByPair: (userAId: string, userBId: string) => PromiseLike<unknown | null>
   createFriendRequest: (userAId: string, userBId: string, requestedById: string) => PromiseLike<unknown>
+  requestFriendshipFromStranger?: (friendshipId: string, requestedById: string) => PromiseLike<unknown | null>
   findPendingRequestsForUser: (userId: string) => PromiseLike<unknown[]>
   findAcceptedFriendshipsForUser: (userId: string) => PromiseLike<unknown[]>
   acceptFriendRequest: (requestId: string, userId: string) => PromiseLike<unknown | null>
@@ -266,7 +268,7 @@ export const createChatService = (
           if (friendship.status === 'accepted') {
             relation = 'friend'
             conversationId = String(friendship._id)
-          } else {
+          } else if (friendship.status === 'pending') {
             relation = String(friendship.requestedById) === viewerUserId ? 'outgoing' : 'incoming'
           }
         }
@@ -318,15 +320,20 @@ export const createChatService = (
       }
       const [userAId, userBId] = canonicalPair(userId, target.id)
       const existing = await repository.findFriendshipByPair(userAId, userBId)
-      if (existing) {
-        const relation = existing as PersistedFriendship
-        if (relation.status === 'accepted') {
-          throw new AppError(409, 'ALREADY_FRIENDS', 'Hai tài khoản đã là bạn bè.')
-        }
+      const relation = existing as PersistedFriendship | null
+      if (relation?.status === 'accepted') {
+        throw new AppError(409, 'ALREADY_FRIENDS', 'Hai tài khoản đã là bạn bè.')
+      }
+      if (relation && relation.status !== 'stranger') {
         throw new AppError(409, 'FRIEND_REQUEST_ALREADY_EXISTS', 'Lời mời kết bạn đã tồn tại.')
       }
       try {
-        const created = await repository.createFriendRequest(userAId, userBId, userId) as PersistedFriendship
+        const created = (relation
+          ? await repository.requestFriendshipFromStranger?.(String(relation._id), userId)
+          : await repository.createFriendRequest(userAId, userBId, userId)) as PersistedFriendship | null | undefined
+        if (!created) {
+          throw new AppError(409, 'FRIEND_REQUEST_ALREADY_EXISTS', 'Lời mời kết bạn đã tồn tại.')
+        }
         dashboardRealtimeHub.emitToUsers([userId, target.id], 'dashboard:message-changed', {
           action: 'created',
           conversationType: 'direct',
@@ -336,7 +343,7 @@ export const createChatService = (
           id: String(created._id),
           direction: 'outgoing',
           user: target,
-          createdAt: created.createdAt?.toISOString() ?? new Date().toISOString(),
+          createdAt: (created.requestedAt ?? created.createdAt ?? new Date()).toISOString(),
         }
       } catch (error) {
         if (isDuplicateKeyError(error)) {
@@ -369,7 +376,7 @@ export const createChatService = (
           id: String(request._id),
           direction: String(request.requestedById) === userId ? 'outgoing' as const : 'incoming' as const,
           user,
-          createdAt: request.createdAt?.toISOString() ?? new Date(0).toISOString(),
+          createdAt: (request.requestedAt ?? request.createdAt ?? new Date(0)).toISOString(),
         }]
       })
     },
@@ -401,7 +408,7 @@ export const createChatService = (
       return targetSummary
     },
 
-    async declineFriendRequest(userId: string, requestId: string): Promise<void> {
+    async declineFriendRequest(userId: string, requestId: string): Promise<{ requesterId: string }> {
       await requireActiveUser(userId)
       requireRequestId(requestId)
       const deleted = await repository.declineFriendRequest(requestId, userId)
@@ -411,9 +418,10 @@ export const createChatService = (
         conversationType: 'direct',
         conversationId: requestId,
       })
+      return { requesterId: otherUserId(deleted as PersistedFriendship, userId) }
     },
 
-    async revokeFriendRequest(userId: string, requestId: string): Promise<void> {
+    async revokeFriendRequest(userId: string, requestId: string): Promise<{ recipientId: string }> {
       await requireActiveUser(userId)
       requireRequestId(requestId)
       const deleted = await repository.revokeFriendRequest(requestId, userId)
@@ -423,6 +431,7 @@ export const createChatService = (
         conversationType: 'direct',
         conversationId: requestId,
       })
+      return { recipientId: otherUserId(deleted as PersistedFriendship, userId) }
     },
 
     async getBlockedUsers(userId: string): Promise<BlockedUserItem[]> {

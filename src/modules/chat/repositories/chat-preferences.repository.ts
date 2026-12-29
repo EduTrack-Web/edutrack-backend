@@ -20,6 +20,13 @@ export const chatPreferencesRepository = {
       ? ChatPreferenceModel.find({ userId: { $in: userIds } }).lean()
       : Promise.resolve([]),
 
+  markRequestsSeen: (userId: string, seenAt: Date) =>
+    ChatPreferenceModel.updateOne(
+      { userId },
+      { $max: { requestsSeenAt: seenAt }, $setOnInsert: { userId } },
+      { upsert: true, setDefaultsOnInsert: true },
+    ),
+
   upsertByUserId: (userId: string, update: ChatPreferencesUpdate) =>
     ChatPreferenceModel.findOneAndUpdate(
       { userId },

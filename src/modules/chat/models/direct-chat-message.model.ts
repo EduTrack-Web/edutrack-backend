@@ -15,6 +15,15 @@ const directChatMessageReactionSchema = new Schema(
   { _id: false },
 )
 
+const groupInvitationReferenceSchema = new Schema(
+  {
+    invitationId: { type: Schema.Types.ObjectId, ref: 'ChatGroupInvitation', required: true },
+    groupId: { type: Schema.Types.ObjectId, ref: 'ChatGroup', required: true },
+    groupName: { type: String, required: true },
+  },
+  { _id: false },
+)
+
 const directChatMessageSchema = new Schema(
   {
     conversationId: { type: Schema.Types.ObjectId, ref: 'Friendship', required: true },
@@ -35,6 +44,7 @@ const directChatMessageSchema = new Schema(
     },
     attachmentId: { type: Schema.Types.ObjectId, ref: 'ChatAttachment', default: null },
     replyToMessageId: { type: Schema.Types.ObjectId, ref: 'DirectChatMessage', default: null },
+    groupInvitation: { type: groupInvitationReferenceSchema },
     reactions: { type: [directChatMessageReactionSchema], default: [] },
     isPinned: { type: Boolean, default: false },
     pinnedById: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -51,6 +61,7 @@ const directChatMessageSchema = new Schema(
 )
 
 directChatMessageSchema.index({ conversationId: 1, createdAt: -1, _id: -1 })
+directChatMessageSchema.index({ 'groupInvitation.invitationId': 1 }, { sparse: true })
 directChatMessageSchema.index({ conversationId: 1, isPinned: 1, pinnedAt: -1 })
 directChatMessageSchema.index(
   { conversationId: 1, senderId: 1, clientMessageId: 1 },

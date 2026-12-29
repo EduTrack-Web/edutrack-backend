@@ -1,13 +1,40 @@
-import type { RequestHandler } from 'express'
+import type { RequestHandler, Response } from 'express'
 
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
+import {
+  CHAT_SOCKET_SERVER_KEY,
+  publishChatRequestsChanged,
+  type ChatSocketServer,
+} from '@/modules/chat/realtime/chat.realtime.js'
+import { chatRequestsService } from '@/modules/chat/services/chat-requests.service.js'
 import { chatService } from '@/modules/chat/services/chat.service.js'
+import type { ChatRequestsChangedEvent } from '@/modules/chat/types/chat.types.js'
 
 const userIdFrom = (locals: Record<string, unknown>): string =>
   (locals.auth as AuthenticatedRequestLocals).userId
 
 const pathValue = (value: string | string[] | undefined): string =>
   typeof value === 'string' ? value : ''
+
+const publishFriendRequestChange = (
+  response: Response,
+  userIds: readonly string[],
+  action: ChatRequestsChangedEvent['action'],
+): void => publishChatRequestsChanged(
+  response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+  userIds,
+  { kind: 'friend', action },
+)
+
+export const getUnseenChatRequestCount: RequestHandler = async (_request, response) => {
+  const unseenCount = await chatRequestsService.countUnseen(userIdFrom(response.locals))
+  response.json({ success: true, data: { unseenCount } })
+}
+
+export const markChatRequestsSeen: RequestHandler = async (_request, response) => {
+  await chatRequestsService.markSeen(userIdFrom(response.locals))
+  response.json({ success: true, data: { unseenCount: 0 } })
+}
 
 export const getChannels: RequestHandler = async (_request, response) => {
   const channels = await chatService.getUserChannels(userIdFrom(response.locals))
@@ -38,7 +65,10 @@ export const getFriendRequests: RequestHandler = async (_request, response) => {
 }
 
 export const sendFriendRequest: RequestHandler = async (request, response) => {
-  const friendRequest = await chatService.sendFriendRequest(userIdFrom(response.locals), request.body)
+  const userId = userIdFrom(response.locals)
+  const friendRequest = await chatService.sendFriendRequest(userId, request.body)
+  await chatRequestsService.notifyFriendRequest(userId, friendRequest.user.id, friendRequest.id)
+  publishFriendRequestChange(response, [userId, friendRequest.user.id], 'sent')
   response.status(201).json({
     success: true,
     data: { request: friendRequest },
@@ -47,26 +77,29 @@ export const sendFriendRequest: RequestHandler = async (request, response) => {
 }
 
 export const acceptFriendRequest: RequestHandler = async (request, response) => {
-  const friend = await chatService.acceptFriendRequest(
-    userIdFrom(response.locals),
-    pathValue(request.params.requestId),
-  )
+  const userId = userIdFrom(response.locals)
+  const requestId = pathValue(request.params.requestId)
+  const friend = await chatService.acceptFriendRequest(userId, requestId)
+  await chatRequestsService.markHandled(userId, 'friend_request', requestId)
+  publishFriendRequestChange(response, [userId, friend.id], 'accepted')
   response.json({ success: true, data: { friend }, message: 'Đã chấp nhận lời mời kết bạn.' })
 }
 
 export const declineFriendRequest: RequestHandler = async (request, response) => {
-  await chatService.declineFriendRequest(
-    userIdFrom(response.locals),
-    pathValue(request.params.requestId),
-  )
+  const userId = userIdFrom(response.locals)
+  const requestId = pathValue(request.params.requestId)
+  const { requesterId } = await chatService.declineFriendRequest(userId, requestId)
+  await chatRequestsService.markHandled(userId, 'friend_request', requestId)
+  publishFriendRequestChange(response, [userId, requesterId], 'declined')
   response.json({ success: true, data: {}, message: 'Đã từ chối lời mời kết bạn.' })
 }
 
 export const revokeFriendRequest: RequestHandler = async (request, response) => {
-  await chatService.revokeFriendRequest(
-    userIdFrom(response.locals),
-    pathValue(request.params.requestId),
-  )
+  const userId = userIdFrom(response.locals)
+  const requestId = pathValue(request.params.requestId)
+  const { recipientId } = await chatService.revokeFriendRequest(userId, requestId)
+  await chatRequestsService.removeNotification(recipientId, 'friend_request', requestId)
+  publishFriendRequestChange(response, [userId, recipientId], 'revoked')
   response.json({ success: true, data: {}, message: 'Đã thu hồi lời mời kết bạn.' })
 }
 
@@ -76,7 +109,10 @@ export const getBlockedUsers: RequestHandler = async (_request, response) => {
 }
 
 export const blockUser: RequestHandler = async (request, response) => {
-  const user = await chatService.blockUser(userIdFrom(response.locals), request.body)
+  const userId = userIdFrom(response.locals)
+  const user = await chatService.blockUser(userId, request.body)
+  await chatRequestsService.removeFriendRequestsBetween(userId, user.id)
+  publishFriendRequestChange(response, [userId, user.id], 'revoked')
   response.status(201).json({
     success: true,
     data: { user },
