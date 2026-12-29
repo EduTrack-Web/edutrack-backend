@@ -691,7 +691,7 @@ export const unlinkGoogleIntegration: RequestHandler = async (request, response)
   response.json({
     success: true,
     data,
-    message: 'Đã ngắt kết nối tài khoản Google. Các sự kiện đã đồng bộ vẫn được giữ nguyên.',
+    message: 'Đã ngắt kết nối tài khoản Google. Các sự kiện đồng bộ từ tài khoản này đã được xóa khỏi EduTrack.',
   })
 }
 

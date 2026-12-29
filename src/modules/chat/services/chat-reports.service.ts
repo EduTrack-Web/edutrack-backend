@@ -6,8 +6,38 @@ import {
   type PersistedMessageSnapshot,
 } from '@/modules/chat/repositories/chat-reports.repository.js'
 import { directConversationsRepository } from '@/modules/chat/repositories/direct-conversations.repository.js'
-import type { CreateMessageReportInput } from '@/modules/chat/validations/chat-reports.validation.js'
+import { loadAttachmentsFor } from '@/modules/chat/services/chat-attachments.service.js'
+import type {
+  CreateMessageReportInput,
+  CreateSubjectReportInput,
+} from '@/modules/chat/validations/chat-reports.validation.js'
 import { AppError } from '@/shared/errors/app-error.js'
+
+type NewReport = Omit<Parameters<typeof chatReportsRepository.createPendingReport>[0], 'reporterId'>
+
+const attachmentSnapshot = async (message: PersistedMessageSnapshot): Promise<string> => {
+  const attachment = [...(await loadAttachmentsFor([message])).values()][0]
+  return attachment
+    ? `[${attachment.kind === 'image' ? 'Ảnh' : 'Tệp'}] ${attachment.originalName}`
+    : '[Tin nhắn không có nội dung chữ]'
+}
+
+const submitReport = async (reporterId: string, report: NewReport, duplicateMessage: string) => {
+  const pending = await chatReportsRepository.findPendingReport(report.targetType, report.targetId)
+  if (!pending) {
+    const created = await chatReportsRepository.createPendingReport({ ...report, reporterId })
+    return { reportId: String(created._id), reportCount: 1 }
+  }
+  if (pending.reporters.some((entry) => String(entry.userId) === reporterId)) {
+    throw new AppError(409, 'ALREADY_REPORTED', duplicateMessage)
+  }
+  const reportCount = await chatReportsRepository.appendReporterToPendingReport(pending._id, {
+    userId: reporterId,
+    reasonCategory: report.reasonCategory,
+    description: report.description,
+  })
+  return { reportId: String(pending._id), reportCount }
+}
 
 export const chatReportsService = {
   reportMessage: async (reporterId: string, input: CreateMessageReportInput) => {
@@ -62,53 +92,60 @@ export const chatReportsService = {
       )
     }
 
-    const existingPending = await chatReportsRepository.findPendingReport(
-      input.targetType,
-      input.messageId,
-    )
-
-    if (existingPending) {
-      const alreadyReported = existingPending.reporters.some(
-        (entry) => String(entry.userId) === reporterId,
-      )
-      if (alreadyReported) {
-        throw new AppError(
-          409,
-          'ALREADY_REPORTED',
-          'Bạn đã gửi báo cáo cho tin nhắn này và đang chờ quản trị viên xử lý.',
-        )
-      }
-
-      const reportCount = await chatReportsRepository.appendReporterToPendingReport(
-        existingPending._id,
-        {
-          userId: reporterId,
-          reasonCategory: input.reasonCategory,
-          description: input.description,
-        },
-      )
-
-      return {
-        reportId: String(existingPending._id),
-        reportCount,
-      }
-    }
-
-    const created = await chatReportsRepository.createPendingReport({
+    return submitReport(reporterId, {
       targetType: input.targetType,
       targetId: input.messageId,
       conversationId,
       reportedUserId: message.senderId,
-      contentSnapshot: message.content,
+      contentSnapshot: message.content.trim() || await attachmentSnapshot(message),
       messageCreatedAt: message.createdAt ?? new Date(),
-      reporterId,
       reasonCategory: input.reasonCategory,
       description: input.description,
-    })
+    }, 'Bạn đã gửi báo cáo cho tin nhắn này và đang chờ quản trị viên xử lý.')
+  },
 
-    return {
-      reportId: String(created._id),
-      reportCount: 1,
+  reportSubject: async (reporterId: string, input: CreateSubjectReportInput) => {
+    const { targetType, targetId, reasonCategory, description } = input
+    const duplicateMessage = targetType === 'user'
+      ? 'Bạn đã báo cáo tài khoản này và đang chờ quản trị viên xử lý.'
+      : 'Bạn đã báo cáo nhóm này và đang chờ quản trị viên xử lý.'
+
+    if (targetType === 'user') {
+      if (targetId === reporterId) {
+        throw new AppError(400, 'CANNOT_REPORT_SELF', 'Bạn không thể tự báo cáo chính mình.')
+      }
+      const target = await chatReportsRepository.findActiveUserById(targetId)
+      if (!target) throw new AppError(404, 'USER_NOT_FOUND', 'Không tìm thấy thông tin tài khoản.')
+      return submitReport(reporterId, {
+        targetType,
+        targetId,
+        reportedUserId: target._id,
+        contentSnapshot: `${target.fullName} (@${target.username})`,
+        messageCreatedAt: new Date(),
+        reasonCategory,
+        description,
+      }, duplicateMessage)
     }
+
+    const [group, membership] = await Promise.all([
+      chatReportsRepository.findActiveGroupById(targetId),
+      chatMessagesRepository.findMembership(targetId, reporterId),
+    ])
+    if (!group || !membership) {
+      throw new AppError(404, 'CHAT_GROUP_NOT_FOUND', 'Không tìm thấy nhóm trò chuyện.')
+    }
+    if (String(group.ownerId) === reporterId) {
+      throw new AppError(400, 'CANNOT_REPORT_SELF', 'Bạn không thể tự báo cáo nhóm của mình.')
+    }
+    return submitReport(reporterId, {
+      targetType,
+      targetId,
+      conversationId: group._id,
+      reportedUserId: group.ownerId,
+      contentSnapshot: [group.name, group.description].filter(Boolean).join('\n'),
+      messageCreatedAt: new Date(),
+      reasonCategory,
+      description,
+    }, duplicateMessage)
   },
 }

@@ -1,4 +1,4 @@
-import type { ChatMessageReactionEmoji } from '@/modules/chat/config/chat.config.js'
+import type { ChatGroupMemberPermissions, ChatMessageReactionEmoji } from '@/modules/chat/config/chat.config.js'
 
 export interface ChatChannelItem {
   id: string
@@ -50,6 +50,7 @@ export type ChatAttachmentPreview = Pick<ChatMessageAttachment, 'kind' | 'origin
 export interface ChatConversationLastMessage {
   id: string
   content: string
+  invitedGroupName?: string
   attachment?: ChatAttachmentPreview
   sender: ChatUserSummary
   isOwn: boolean
@@ -63,6 +64,8 @@ export interface DirectConversationSummary {
     isOnline: boolean
     lastActiveAt?: string
   }
+  isStranger?: boolean
+  friendRequest?: { id: string; direction: 'incoming' | 'outgoing' }
   unreadCount: number
   participantLastReadAt?: string
   lastMessage?: ChatConversationLastMessage
@@ -84,6 +87,19 @@ export interface ChatMessageAttachment {
   kind: 'image' | 'file'
 }
 
+export interface ChatGroupInvitationCard {
+  id: string
+  groupId: string
+  groupName: string
+  groupAvatarUrl?: string
+  status: 'pending' | 'accepted' | 'unavailable'
+}
+
+export interface ChatRequestsChangedEvent {
+  kind: 'friend' | 'group'
+  action: 'sent' | 'accepted' | 'declined' | 'revoked'
+}
+
 export interface DirectChatMessageItem {
   id: string
   conversationId: string
@@ -100,6 +116,7 @@ export interface DirectChatMessageItem {
   pinnedBy?: ChatUserSummary
   replyTo?: ChatMessageReplyPreview
   reactions?: ChatMessageReactionItem[]
+  groupInvitation?: ChatGroupInvitationCard
   sender: ChatUserSummary
   createdAt: string
 }
@@ -170,6 +187,11 @@ export interface ChatGroupDetail extends ChatGroupSummary {
   canManagePins: boolean
   canManageMembers: boolean
   canManageSettings: boolean
+  canEditName: boolean
+  canEditAvatar: boolean
+  canShareLink: boolean
+  canManagePermissions: boolean
+  memberPermissions: ChatGroupMemberPermissions
 }
 
 export interface ChatGroupInviteResult {
@@ -306,8 +328,17 @@ export interface ChatArchiveLinkItem {
   createdAt: string
 }
 
+export interface ChatArchiveAttachmentItem {
+  messageId: string
+  attachment: ChatMessageAttachment
+  sender: ChatUserSummary
+  createdAt: string
+}
+
 export interface ChatArchiveResponse {
   links: ChatArchiveLinkItem[]
+  images: ChatArchiveAttachmentItem[]
+  files: ChatArchiveAttachmentItem[]
 }
 
 export interface ChatMessageUpdatedEvent {
@@ -328,6 +359,14 @@ export interface ChatMessagePinUpdatedEvent {
 export interface ChatGroupMembershipRemovedEvent {
   groupId: string
   userId: string
+}
+
+export interface ChatGroupUpdatedEvent {
+  groupId: string
+  name?: string
+  description?: string
+  avatarUrl?: string
+  memberCount?: number
 }
 
 export interface ChatGroupMembershipAddedEvent {

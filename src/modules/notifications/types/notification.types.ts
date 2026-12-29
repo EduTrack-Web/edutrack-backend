@@ -7,6 +7,8 @@ export type NotificationType =
   | 'event_join_request'
   | 'event_join_response'
   | 'chat_mention'
+  | 'friend_request'
+  | 'group_invitation'
   | 'system'
 
 export interface NotificationResponse {

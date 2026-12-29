@@ -145,6 +145,7 @@ export interface ChatMessagesRepositoryContract {
   ) => PromiseLike<unknown | null>
   unpinMessage?: (groupId: string, messageId: string) => PromiseLike<unknown | null>
   findArchiveSourceMessages?: (groupId: string, visibleAfter?: Date, viewerUserId?: string) => PromiseLike<unknown[]>
+  findArchiveAttachmentMessages?: (groupId: string, visibleAfter?: Date, viewerUserId?: string) => PromiseLike<unknown[]>
   removeReaction: (groupId: string, messageId: string, userId: string) => PromiseLike<unknown | null>
   setReaction: (
     groupId: string,
@@ -779,9 +780,15 @@ export const createChatMessagesService = (
     async getArchive(userId: string, groupId: string): Promise<ChatArchiveResponse> {
       const { group, membership } = await requireMembership(groupId, userId)
       const visibleAfter = group.historyVisibility === 'from_join' ? membership.joinedAt : undefined
-      const rows = (await repository.findArchiveSourceMessages?.(groupId, visibleAfter, userId) ?? []) as PersistedMessage[]
-      const usersById = await resolveUsersByIds(rows.map((item) => String(item.senderId)))
-      return buildArchiveResponse(rows, usersById)
+      const [rows, attachmentRows] = await Promise.all([
+        repository.findArchiveSourceMessages?.(groupId, visibleAfter, userId) ?? [],
+        repository.findArchiveAttachmentMessages?.(groupId, visibleAfter, userId) ?? [],
+      ]) as [PersistedMessage[], PersistedMessage[]]
+      const [attachments, usersById] = await Promise.all([
+        loadAttachmentsFor(attachmentRows),
+        resolveUsersByIds([...rows, ...attachmentRows].map((item) => String(item.senderId))),
+      ])
+      return buildArchiveResponse(rows, attachmentRows, attachments, usersById)
     },
 
     async toggleReaction(

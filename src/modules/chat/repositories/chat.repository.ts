@@ -7,6 +7,13 @@ import type { ChatChannelItem } from '@/modules/chat/types/chat.types.js'
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+const removePendingRequest = async (filter: Record<string, unknown>) =>
+  (await FriendshipModel.findOneAndUpdate(
+    { ...filter, strangerChatAt: { $ne: null } },
+    { $set: { status: 'stranger' }, $unset: { requestedAt: '' } },
+    { timestamps: false },
+  ).lean()) ?? FriendshipModel.findOneAndDelete({ ...filter, strangerChatAt: null }).lean()
+
 export const chatRepository = {
   findChannelsByUserId: async (_userId: string): Promise<ChatChannelItem[]> => [],
 
@@ -54,7 +61,14 @@ export const chatRepository = {
     FriendshipModel.findOne({ userAId, userBId }).lean(),
 
   createFriendRequest: (userAId: string, userBId: string, requestedById: string) =>
-    FriendshipModel.create({ userAId, userBId, requestedById, status: 'pending' }),
+    FriendshipModel.create({ userAId, userBId, requestedById, requestedAt: new Date(), status: 'pending' }),
+
+  requestFriendshipFromStranger: (friendshipId: string, requestedById: string) =>
+    FriendshipModel.findOneAndUpdate(
+      { _id: friendshipId, status: 'stranger' },
+      { $set: { status: 'pending', requestedById, requestedAt: new Date() } },
+      { returnDocument: 'after', runValidators: true, timestamps: false },
+    ).lean(),
 
   findPendingRequestsForUser: (userId: string) =>
     FriendshipModel.find({
@@ -85,20 +99,20 @@ export const chatRepository = {
     ).lean(),
 
   declineFriendRequest: (requestId: string, userId: string) =>
-    FriendshipModel.findOneAndDelete({
+    removePendingRequest({
       _id: requestId,
       status: 'pending',
       requestedById: { $ne: userId },
       $or: [{ userAId: userId }, { userBId: userId }],
-    }).lean(),
+    }),
 
   revokeFriendRequest: (requestId: string, userId: string) =>
-    FriendshipModel.findOneAndDelete({
+    removePendingRequest({
       _id: requestId,
       status: 'pending',
       requestedById: userId,
       $or: [{ userAId: userId }, { userBId: userId }],
-    }).lean(),
+    }),
 
   deleteRelationshipBetween: (userAId: string, userBId: string) =>
     FriendshipModel.deleteOne({ userAId, userBId }),

@@ -2,6 +2,8 @@ import { Types } from 'mongoose'
 
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import type { ChatMessageReactionEmoji } from '@/modules/chat/config/chat.config.js'
+import { ChatGroupInvitationModel } from '@/modules/chat/models/chat-group-invitation.model.js'
+import { ChatGroupModel } from '@/modules/chat/models/chat-group.model.js'
 import { DirectChatMessageModel } from '@/modules/chat/models/direct-chat-message.model.js'
 import { FriendshipModel } from '@/modules/chat/models/friendship.model.js'
 
@@ -20,21 +22,52 @@ interface MessageHistoryFilter {
   >
 }
 
+const accessibleBy = (userId: string) => ({
+  $and: [
+    { $or: [{ status: 'accepted' as const }, { strangerChatAt: { $ne: null } }] },
+    { $or: [{ userAId: userId }, { userBId: userId }] },
+  ],
+})
+
 export const directConversationsRepository = {
   findAcceptedConversationsForUser: (userId: string) =>
-    FriendshipModel.find({
-      status: 'accepted',
-      $or: [{ userAId: userId }, { userBId: userId }],
-    })
+    FriendshipModel.find(accessibleBy(userId))
       .sort({ updatedAt: -1, _id: -1 })
       .lean(),
 
   findAcceptedConversationById: (conversationId: string, userId: string) =>
-    FriendshipModel.findOne({
-      _id: conversationId,
-      status: 'accepted',
-      $or: [{ userAId: userId }, { userBId: userId }],
-    }).lean(),
+    FriendshipModel.findOne({ _id: conversationId, ...accessibleBy(userId) }).lean(),
+
+  openStrangerConversation: (inviterId: string, inviteeId: string, openedAt: Date) => {
+    const [userAId, userBId] = [inviterId, inviteeId].sort() as [string, string]
+    return FriendshipModel.findOneAndUpdate(
+      { userAId, userBId },
+      {
+        $set: { strangerChatAt: openedAt },
+        $setOnInsert: { userAId, userBId, requestedById: inviterId, status: 'stranger' },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+    ).lean()
+  },
+
+  findGroupInvitationCards: async (invitationIds: readonly string[]) => {
+    const invitations = await ChatGroupInvitationModel.find({ _id: { $in: invitationIds } })
+      .select('groupId status')
+      .lean()
+    const groups = await ChatGroupModel.find({ _id: { $in: invitations.map((item) => item.groupId) }, status: 'active' })
+      .select('name avatarUrl')
+      .lean()
+    const groupsById = new Map(groups.map((group) => [String(group._id), group]))
+    return invitations.flatMap((invitation) => {
+      const group = groupsById.get(String(invitation.groupId))
+      return group
+        ? [{ id: String(invitation._id), status: invitation.status, groupName: group.name, groupAvatarUrl: group.avatarUrl }]
+        : []
+    })
+  },
+
+  findMessagesByInvitationId: (invitationId: string) =>
+    DirectChatMessageModel.find({ 'groupInvitation.invitationId': invitationId }).lean(),
 
   findOrCreateSelfConversation: (userId: string) =>
     FriendshipModel.findOneAndUpdate(
@@ -115,13 +148,13 @@ export const directConversationsRepository = {
 
   touchConversation: (conversationId: string, updatedAt: Date) =>
     FriendshipModel.updateOne(
-      { _id: conversationId, status: 'accepted' },
+      { _id: conversationId },
       { $set: { updatedAt } },
     ),
 
   markConversationAsRead: (conversationId: string, side: 'A' | 'B', readAt: Date) =>
     FriendshipModel.updateOne(
-      { _id: conversationId, status: 'accepted' },
+      { _id: conversationId },
       { $max: { [side === 'A' ? 'userALastReadAt' : 'userBLastReadAt']: readAt } },
       { timestamps: false },
     ),
@@ -171,6 +204,7 @@ export const directConversationsRepository = {
     content: string
     attachmentId?: string
     replyToMessageId?: string
+    groupInvitation?: { invitationId: string; groupId: string; groupName: string }
   }) => DirectChatMessageModel.create(input),
 
   findByClientMessageId: (conversationId: string, senderId: string, clientMessageId: string) =>
@@ -246,6 +280,18 @@ export const directConversationsRepository = {
       isRecalled: { $ne: true },
       ...(viewerUserId ? { deletedForUserIds: { $ne: new Types.ObjectId(viewerUserId) } } : {}),
       content: /(?:https?:\/\/|\/calendar\/shared\/|\/notes\/[0-9a-f]{24})/i,
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(200)
+      .lean(),
+
+  findArchiveAttachmentMessages: (conversationId: string, viewerUserId?: string) =>
+    DirectChatMessageModel.find({
+      conversationId,
+      isDeletedByAdmin: { $ne: true },
+      isRecalled: { $ne: true },
+      ...(viewerUserId ? { deletedForUserIds: { $ne: new Types.ObjectId(viewerUserId) } } : {}),
+      attachmentId: { $ne: null },
     })
       .sort({ createdAt: -1, _id: -1 })
       .limit(200)

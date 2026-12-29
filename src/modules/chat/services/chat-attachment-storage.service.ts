@@ -1,11 +1,13 @@
 import type { NextFunction, Request, Response } from 'express'
-import multer from 'multer'
+import multer, { type StorageEngine } from 'multer'
 import path from 'node:path'
 
 import { cloudinary, isCloudinaryConfigured } from '@/shared/config/cloudinary.config.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
 export const CHAT_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
+export const CHAT_ATTACHMENT_MAX_TOTAL_BYTES = 50 * 1024 * 1024
+export const CHAT_ATTACHMENT_MAX_COUNT = 10
 
 export interface ValidatedAttachmentMeta {
   extension: string
@@ -148,13 +150,70 @@ const sanitizeFileName = (rawName: string): string => {
   return (base || 'tep-dinh-kem').slice(0, 255)
 }
 
-const multerUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: CHAT_ATTACHMENT_MAX_BYTES,
-    files: 1,
+const attachmentError = (code: string, message: string): AppError =>
+  new AppError(422, code, message, { file: message })
+
+const fileTooLarge = (): AppError =>
+  attachmentError('ATTACHMENT_TOO_LARGE', 'Dung lượng tệp không được vượt quá 50MB.')
+
+const totalTooLarge = (): AppError =>
+  attachmentError('ATTACHMENTS_TOTAL_TOO_LARGE', 'Tổng dung lượng các tệp trong một lần gửi không được vượt quá 50MB.')
+
+const tooManyAttachments = (): AppError =>
+  attachmentError('TOO_MANY_ATTACHMENTS', `Chỉ được gửi tối đa ${CHAT_ATTACHMENT_MAX_COUNT} tệp trong một lần.`)
+
+const receivedBytes = new WeakMap<object, number>()
+
+// Đếm dồn dung lượng ngay khi nhận để không giữ quá 50MB trong bộ nhớ.
+const boundedMemoryStorage: StorageEngine = {
+  _handleFile(request, file, callback) {
+    const chunks: Buffer[] = []
+    let size = 0
+    let isRejected = false
+    file.stream.on('data', (chunk: Buffer) => {
+      if (isRejected) return
+      const total = (receivedBytes.get(request) ?? 0) + chunk.length
+      receivedBytes.set(request, total)
+      size += chunk.length
+      if (total > CHAT_ATTACHMENT_MAX_TOTAL_BYTES) {
+        isRejected = true
+        chunks.length = 0
+        callback(size > CHAT_ATTACHMENT_MAX_BYTES ? fileTooLarge() : totalTooLarge())
+        return
+      }
+      chunks.push(chunk)
+    })
+    file.stream.on('error', (error: Error) => { if (!isRejected) callback(error) })
+    file.stream.on('end', () => { if (!isRejected) callback(null, { buffer: Buffer.concat(chunks, size), size }) })
   },
-}).single('file')
+  _removeFile(_request, file, callback) {
+    delete (file as Partial<Express.Multer.File>).buffer
+    callback(null)
+  },
+}
+
+const multerUpload = multer({
+  storage: boundedMemoryStorage,
+  limits: { fileSize: CHAT_ATTACHMENT_MAX_BYTES },
+}).fields([{ name: 'file', maxCount: 1 }, { name: 'files', maxCount: CHAT_ATTACHMENT_MAX_COUNT }])
+
+export const chatAttachmentsFrom = (request: Request): Express.Multer.File[] => {
+  if (!request.files || Array.isArray(request.files)) return []
+  return [...(request.files.file ?? []), ...(request.files.files ?? [])]
+}
+
+const toAttachmentError = (error: unknown): unknown => {
+  if (error instanceof AppError) return error
+  if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
+    return fileTooLarge()
+  }
+  if (error instanceof multer.MulterError && error.code === 'LIMIT_UNEXPECTED_FILE' && error.field === 'files') {
+    return tooManyAttachments()
+  }
+  return new AppError(422, 'INVALID_ATTACHMENT', 'Không thể đọc tệp tải lên. Vui lòng thử lại.', {
+    file: 'Không thể đọc tệp tải lên.',
+  })
+}
 
 export const parseOptionalChatAttachment = (
   request: Request,
@@ -167,23 +226,9 @@ export const parseOptionalChatAttachment = (
   }
 
   multerUpload(request, response, (error: unknown) => {
-    if (!error) {
-      next()
-      return
-    }
-    if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-      next(
-        new AppError(422, 'ATTACHMENT_TOO_LARGE', 'Dung lượng tệp không được vượt quá 50MB.', {
-          file: 'Dung lượng tệp không được vượt quá 50MB.',
-        }),
-      )
-      return
-    }
-    next(
-      new AppError(422, 'INVALID_ATTACHMENT', 'Không thể đọc tệp tải lên. Vui lòng thử lại.', {
-        file: 'Không thể đọc tệp tải lên.',
-      }),
-    )
+    if (error) next(toAttachmentError(error))
+    else if (chatAttachmentsFrom(request).length > CHAT_ATTACHMENT_MAX_COUNT) next(tooManyAttachments())
+    else next()
   })
 }
 

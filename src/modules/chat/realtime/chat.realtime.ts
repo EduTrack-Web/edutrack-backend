@@ -6,21 +6,25 @@ import { env } from '@/config/env.js'
 import { AppError } from '@/shared/errors/app-error.js'
 import { UserModel } from '@/modules/auth/models/user.model.js'
 import { verifyAccessToken } from '@/modules/auth/services/token.service.js'
+import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
 import { chatMessagesService } from '@/modules/chat/services/chat-messages.service.js'
 import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
+import { onNotificationCreated } from '@/modules/notifications/services/notification.service.js'
 import type {
   ChatConversationReadEvent,
   ChatConversationUpdatedEvent,
   ChatGroupInvitationReceivedEvent,
   ChatGroupMembershipAddedEvent,
   ChatGroupMembershipRemovedEvent,
+  ChatGroupUpdatedEvent,
   ChatMessageItem,
   ChatMessagePinUpdatedEvent,
   ChatMessagePollUpdatedEvent,
   ChatMessageReactionUpdatedEvent,
   ChatMessageUpdatedEvent,
   ChatPresenceItem,
+  ChatRequestsChangedEvent,
   ChatTypingEvent,
   DirectChatMessageItem,
   DirectMessageReactionUpdatedEvent,
@@ -64,6 +68,7 @@ interface ClientToServerEvents {
 }
 
 interface ServerToClientEvents {
+  'notification:created': () => void
   'chat:message-created': (message: ChatMessageItem) => void
   'chat:message-updated': (payload: ChatMessageUpdatedEvent) => void
   'chat:message-reaction-updated': (payload: ChatMessageReactionUpdatedEvent) => void
@@ -74,8 +79,10 @@ interface ServerToClientEvents {
   'chat:conversation-updated': (payload: ChatConversationUpdatedEvent) => void
   'chat:conversation-read': (payload: ChatConversationReadEvent) => void
   'chat:group-membership-removed': (payload: ChatGroupMembershipRemovedEvent) => void
+  'chat:group-updated': (payload: ChatGroupUpdatedEvent) => void
   'chat:group-membership-added': (payload: ChatGroupMembershipAddedEvent) => void
   'chat:group-invitation-received': (payload: ChatGroupInvitationReceivedEvent) => void
+  'chat:requests-changed': (payload: ChatRequestsChangedEvent) => void
   'chat:typing': (payload: ChatTypingEvent) => void
   'chat:presence-changed': (presence: ChatPresenceItem) => void
 }
@@ -175,6 +182,7 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
     cors: { origin: env.clientOrigins, credentials: true },
   })
   activeChatIo = io
+  onNotificationCreated((userId) => { io.to(userRoom(userId)).emit('notification:created') })
 
   io.use(async (socket, next) => {
     const token = readCookie(socket.handshake.headers.cookie, 'edutrack_access')
@@ -436,6 +444,14 @@ export const publishGroupMembershipRemoved = (
   io.to(userRoom(userId)).emit('chat:group-membership-removed', { groupId, userId })
 }
 
+export const publishGroupUpdated = (
+  io: ChatSocketServer | undefined,
+  payload: ChatGroupUpdatedEvent,
+  memberIds: readonly string[] = [],
+): void => {
+  io?.to([groupRoom(payload.groupId), ...memberIds.map(userRoom)]).emit('chat:group-updated', payload)
+}
+
 export const publishGroupMembershipAdded = (
   io: ChatSocketServer,
   payload: ChatGroupMembershipAddedEvent,
@@ -448,6 +464,38 @@ export const publishGroupInvitationReceived = (
   payload: ChatGroupInvitationReceivedEvent,
 ): void => {
   io.to(userRoom(payload.inviteeId)).emit('chat:group-invitation-received', payload)
+}
+
+export const publishChatRequestsChanged = (
+  io: ChatSocketServer | undefined,
+  recipientUserIds: readonly string[],
+  payload: ChatRequestsChangedEvent,
+): void => {
+  for (const recipientId of new Set(recipientUserIds)) {
+    io?.to(userRoom(recipientId)).emit('chat:requests-changed', payload)
+  }
+}
+
+export const publishNewDirectMessage = (
+  io: ChatSocketServer,
+  message: DirectChatMessageItem,
+  participantId: string,
+): void => {
+  publishDirectChatMessage(io, message)
+  publishConversationUpdated(io, [message.sender.id, participantId], {
+    conversationType: 'direct',
+    conversationId: message.conversationId,
+    lastMessage: {
+      id: message.id,
+      ...(message.attachment ? { attachment: message.attachment } : {}),
+      ...(message.groupInvitation ? { invitedGroupName: message.groupInvitation.groupName } : {}),
+      content: formatMessageSidebarPreview(message.content),
+      sender: message.sender,
+      isOwn: false,
+      createdAt: message.createdAt,
+    },
+    updatedAt: message.createdAt,
+  })
 }
 
 export const disconnectChatUserSockets = (userId: string): void => {

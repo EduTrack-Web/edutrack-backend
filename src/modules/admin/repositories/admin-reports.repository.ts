@@ -15,9 +15,11 @@ import { UserModel } from '@/modules/auth/models/user.model.js'
 import type { UserRole, UserStatus } from '@/modules/auth/types/auth.types.js'
 import { ChatMessageModel } from '@/modules/chat/models/chat-message.model.js'
 import { DirectChatMessageModel } from '@/modules/chat/models/direct-chat-message.model.js'
-import type {
-  ReportReasonCategory,
-  ReportTargetType,
+import {
+  isMessageReport,
+  type ReportReasonCategory,
+  type ReportMessageTargetType,
+  type ReportTargetType,
 } from '@/modules/chat/validations/chat-reports.validation.js'
 
 const REMOVED_MESSAGE_PLACEHOLDER =
@@ -34,7 +36,7 @@ interface RawReportDoc {
   _id: Types.ObjectId
   targetType: ReportTargetType
   targetId: Types.ObjectId
-  conversationId: Types.ObjectId
+  conversationId?: Types.ObjectId
   reportedUserId: Types.ObjectId
   contentSnapshot: string
   messageCreatedAt: Date
@@ -106,7 +108,7 @@ const toReportListItem = (
     id: String(doc._id),
     targetType: doc.targetType,
     targetId: String(doc.targetId),
-    conversationId: String(doc.conversationId),
+    ...(doc.conversationId ? { conversationId: String(doc.conversationId) } : {}),
     contentSnapshot: doc.contentSnapshot,
     messageCreatedAt: doc.messageCreatedAt.toISOString(),
     status: doc.status,
@@ -123,6 +125,7 @@ const toReportListItem = (
 }
 
 const loadContextMessages = async (report: RawReportDoc): Promise<ReportContextMessage[]> => {
+  if (!isMessageReport(report.targetType)) return []
   const anchorTime = report.messageCreatedAt
   const targetIdStr = String(report.targetId)
 
@@ -304,7 +307,7 @@ export const adminReportsRepository = {
   },
 
   markTargetMessageDeleted: async (
-    targetType: ReportTargetType,
+    targetType: ReportMessageTargetType,
     targetId: string,
   ): Promise<void> => {
     const update = {

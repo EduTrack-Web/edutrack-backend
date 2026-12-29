@@ -92,6 +92,21 @@ describe('API xác thực và tài khoản (HTTP thật + MongoDB thật)', { sk
     assert.equal(replay.body.code, 'INVALID_REFRESH_TOKEN')
   })
 
+  test('[NFR-03] phiên nghỉ quá lâu bị thu hồi khi xin làm mới, phiên còn dùng vẫn được xoay vòng', async () => {
+    const user = await seedUser()
+    const client = new ApiClient(baseUrl)
+    await client.post('/auth/sessions', { identifier: user.username, password: VALID_PASSWORD })
+    const setLastUsed = (minutes: number) =>
+      SessionModel.updateMany({ userId: user.id, revokedAt: { $exists: false } }, { lastUsedAt: new Date(Date.now() - minutes * 60_000) })
+    await setLastUsed(44)
+    assert.equal((await client.patch('/auth/sessions/current')).status, 200)
+    await setLastUsed(51)
+    const idle = await client.patch('/auth/sessions/current')
+    assert.equal(idle.status, 401)
+    assert.equal(idle.body.code, 'SESSION_IDLE_TIMEOUT')
+    assert.equal(await SessionModel.countDocuments({ userId: user.id, revokedAt: { $exists: false } }), 0)
+  })
+
   test('[US-02.AC9][US-02.AC10][NFR-04] sai thông tin không lộ tài khoản và khóa 15 phút sau 5 lần sai', async () => {
     const user = await seedUser()
     const client = new ApiClient(baseUrl)

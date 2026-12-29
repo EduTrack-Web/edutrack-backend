@@ -5,11 +5,13 @@ import {
   CHAT_GROUP_DESCRIPTION_MAX_LENGTH,
   CHAT_GROUP_DEFAULT_HISTORY_VISIBILITY,
   CHAT_GROUP_HISTORY_VALUES,
+  CHAT_GROUP_MEMBER_PERMISSION_KEYS,
   CHAT_GROUP_MIN_SELECTED_USERS,
   CHAT_GROUP_NAME_MAX_LENGTH,
   CHAT_GROUP_NAME_MIN_LENGTH,
   CHAT_GROUP_ROLE_VALUES,
   type ChatGroupHistoryVisibility,
+  type ChatGroupMemberPermissions,
   type ChatGroupRole,
 } from '@/modules/chat/config/chat.config.js'
 
@@ -77,6 +79,7 @@ export interface UpdateChatGroupInput {
   historyVisibility?: ChatGroupHistoryVisibility
   requireJoinApproval?: boolean
   joinQuestions?: string[]
+  memberPermissions?: Partial<ChatGroupMemberPermissions>
 }
 
 export const validateUpdateChatGroup = (input: unknown): UpdateChatGroupInput => {
@@ -145,6 +148,18 @@ export const validateUpdateChatGroup = (input: unknown): UpdateChatGroupInput =>
       } else {
         update.joinQuestions = normalized
       }
+    }
+  }
+
+  if (input.memberPermissions !== undefined) {
+    const permissions = input.memberPermissions
+    const entries = isRecord(permissions) ? Object.entries(permissions) : []
+    const isValid = entries.length > 0 && entries.every(([key, value]) =>
+      (CHAT_GROUP_MEMBER_PERMISSION_KEYS as readonly string[]).includes(key) && typeof value === 'boolean')
+    if (isValid) {
+      update.memberPermissions = permissions as Partial<ChatGroupMemberPermissions>
+    } else {
+      fieldErrors.memberPermissions = 'Quyền của thành viên không hợp lệ.'
     }
   }
 

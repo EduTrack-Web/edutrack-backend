@@ -46,7 +46,7 @@ export interface AdminReportListItem {
   id: string
   targetType: ReportTargetType
   targetId: string
-  conversationId: string
+  conversationId?: string
   contentSnapshot: string
   messageCreatedAt: string
   status: ViolationReportStatus

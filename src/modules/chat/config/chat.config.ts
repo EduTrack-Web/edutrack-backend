@@ -27,6 +27,9 @@ export const CHAT_GROUP_DEFAULT_HISTORY_VISIBILITY: ChatGroupHistoryVisibility =
 export const CHAT_GROUP_ROLE_VALUES = ['owner', 'manager', 'member'] as const
 export type ChatGroupRole = (typeof CHAT_GROUP_ROLE_VALUES)[number]
 
+export const CHAT_GROUP_MEMBER_PERMISSION_KEYS = ['editName', 'editAvatar', 'shareLink'] as const
+export type ChatGroupMemberPermissions = Record<(typeof CHAT_GROUP_MEMBER_PERMISSION_KEYS)[number], boolean>
+
 export const CHAT_GROUP_PERMISSIONS: Readonly<Record<ChatGroupRole, {
   canManageInvites: boolean
   canManageJoinLinks: boolean

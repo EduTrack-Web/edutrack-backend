@@ -1,6 +1,8 @@
 import { Types } from 'mongoose'
 
 import { ViolationReportModel } from '@/modules/admin/models/violation-report.model.js'
+import { UserModel } from '@/modules/auth/models/user.model.js'
+import { ChatGroupModel } from '@/modules/chat/models/chat-group.model.js'
 import { ChatMessageModel } from '@/modules/chat/models/chat-message.model.js'
 import { DirectChatMessageModel } from '@/modules/chat/models/direct-chat-message.model.js'
 import type {
@@ -17,6 +19,7 @@ export interface PersistedMessageSnapshot {
   isRecalled?: boolean
   groupId?: Types.ObjectId
   conversationId?: Types.ObjectId
+  attachmentId?: Types.ObjectId | null
 }
 
 export const chatReportsRepository = {
@@ -25,6 +28,16 @@ export const chatReportsRepository = {
 
   findDirectMessageById: (messageId: string) =>
     DirectChatMessageModel.findById(messageId).lean<PersistedMessageSnapshot | null>(),
+
+  findActiveUserById: (userId: string) =>
+    UserModel.findOne({ _id: userId, status: 'active' })
+      .select('fullName username')
+      .lean<{ _id: Types.ObjectId; fullName: string; username: string } | null>(),
+
+  findActiveGroupById: (groupId: string) =>
+    ChatGroupModel.findOne({ _id: groupId, status: 'active' })
+      .select('name description ownerId')
+      .lean<{ _id: Types.ObjectId; name: string; description: string; ownerId: Types.ObjectId } | null>(),
 
   findPendingReport: (targetType: ReportTargetType, targetId: string) =>
     ViolationReportModel.findOne({
@@ -63,7 +76,7 @@ export const chatReportsRepository = {
   createPendingReport: (input: {
     targetType: ReportTargetType
     targetId: string
-    conversationId: Types.ObjectId
+    conversationId?: Types.ObjectId
     reportedUserId: Types.ObjectId
     contentSnapshot: string
     messageCreatedAt: Date
@@ -74,7 +87,7 @@ export const chatReportsRepository = {
     ViolationReportModel.create({
       targetType: input.targetType,
       targetId: new Types.ObjectId(input.targetId),
-      conversationId: input.conversationId,
+      ...(input.conversationId ? { conversationId: input.conversationId } : {}),
       reportedUserId: input.reportedUserId,
       contentSnapshot: input.contentSnapshot,
       messageCreatedAt: input.messageCreatedAt,
