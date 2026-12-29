@@ -1,0 +1,96 @@
+import { expect, findDocs, seedUser, signIn, test } from '../fixtures.js'
+
+const localHour = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Ho_Chi_Minh' })
+const localDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
+
+test.describe('Bộ chọn ngày, giờ, màu theo giao diện EduTrack', () => {
+  test('tạo nhiệm vụ: chọn ngày, giờ, hạn chót bằng lịch và bảng giờ; Esc chỉ đóng bảng chọn', async ({ member: { page, seeded } }) => {
+    await page.goto('/calendar/month')
+    await page.getByRole('button', { name: 'Tạo mới sự kiện' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Nhiệm vụ & Deadline' }).click()
+    await page.getByPlaceholder(/Thêm tiêu đề/).fill('Nộp đồ án')
+    const day = page.getByRole('textbox', { name: 'Ngày bắt đầu nhiệm vụ' })
+    const popup = page.locator('[data-anchored-popover]')
+    await day.fill('05/03/2031')
+    await day.locator('..').getByRole('button').click()
+    await expect(popup.getByRole('button', { name: /Tháng 3 2031/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(popup).toHaveCount(0)
+    await expect(day).toBeVisible()
+    await expect(day).toBeFocused()
+    await day.locator('..').getByRole('button').click()
+    await popup.getByRole('button', { name: /Tháng 3 2031/ }).click()
+    await popup.getByRole('button', { name: '2030', exact: true }).click()
+    await popup.getByRole('button', { name: /5/ }).first().click()
+    await popup.getByRole('button', { name: '20/05/2030' }).click()
+    await expect(popup).toHaveCount(0)
+    await expect(day).toHaveValue('20/05/2030')
+
+    const time = page.getByRole('textbox', { name: 'Giờ bắt đầu nhiệm vụ' })
+    await time.locator('..').getByRole('button').click()
+    await popup.getByRole('listbox', { name: 'Giờ' }).getByRole('option', { name: '14' }).click()
+    await popup.getByRole('listbox', { name: 'Phút' }).getByRole('option', { name: '35' }).click()
+    await expect(time).toHaveValue('14:35')
+    await page.getByRole('textbox', { name: 'Ngày kết thúc nhiệm vụ' }).fill('20/05/2030')
+    const end = page.getByRole('textbox', { name: 'Giờ kết thúc nhiệm vụ' })
+    await end.fill('99')
+    await end.blur()
+    await expect(end).not.toHaveValue('99')
+    await end.fill('1630')
+    await end.blur()
+    await expect(end).toHaveValue('16:30')
+    const hasDeadline = page.getByLabel('Đặt hạn chót')
+    if (!await hasDeadline.isChecked()) await hasDeadline.check()
+    await page.getByRole('textbox', { name: 'Ngày hạn chót' }).fill('21/05/2030')
+    await page.getByRole('textbox', { name: 'Giờ hạn chót' }).fill('23:00')
+    await page.getByRole('button', { name: 'Lưu', exact: true }).click()
+    await expect.poll(async () => (await findDocs('Event', { userId: seeded.user.id })).length).toBe(1)
+    const [saved] = await findDocs<{ startDate: string; endDate: string; deadline: string }>('Event', { userId: seeded.user.id })
+    expect([localDate(saved!.startDate), localHour(saved!.startDate), localHour(saved!.endDate)]).toEqual(['2030-05-20', '14:35', '16:30'])
+    expect([localDate(saved!.deadline), localHour(saved!.deadline)]).toEqual(['2030-05-21', '23:00'])
+  })
+
+  test('ngày sinh: nhảy nhanh theo năm, ngày tương lai bị khóa, xóa được', async ({ member: { page } }) => {
+    await page.goto('/account')
+    await page.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click()
+    const birth = page.locator('#dateOfBirth')
+    const open = () => birth.locator('..').getByRole('button').click()
+    const popup = page.locator('[data-anchored-popover]')
+    await birth.fill('15/08/2005')
+    await open()
+    await expect(popup.getByRole('button', { name: '15/08/2005' })).toHaveAttribute('aria-pressed', 'true')
+    await popup.getByRole('button', { name: 'Xóa' }).click()
+    await expect(birth).toHaveValue('')
+    await open()
+    const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })
+    const cell = popup.getByRole('button', { name: tomorrow })
+    if (await cell.count()) await expect(cell).toBeDisabled()
+  })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`không còn ô chọn mặc định và bảng chọn nằm gọn trong màn hình 390 px (${theme})`, async ({ page }) => {
+      const me = await seedUser({ role: 'admin' })
+      await signIn(page.context(), me)
+      await page.addInitScript((value) => localStorage.setItem('edutrack-theme', value), theme)
+      const natives = 'select, input[type=date], input[type=time], input[type=datetime-local], input[type=color]'
+      for (const path of ['/admin/users', '/admin/reports', '/admin/stats', '/admin/maintenance', '/account', '/dashboard']) {
+        await page.goto(path)
+        await expect(page.getByRole('button', { name: 'Xem thông báo' }).or(page.getByRole('main')).first()).toBeVisible()
+        await expect(page.locator(natives)).toHaveCount(0)
+      }
+      await page.setViewportSize({ width: 390, height: 700 })
+      await page.goto('/calendar/month')
+      await page.getByRole('button', { name: 'Tạo mới sự kiện' }).click()
+      for (const [field, shot] of [['Ngày bắt đầu', 'date'], ['Giờ kết thúc', 'time']] as const) {
+        await page.getByRole('textbox', { name: field, exact: true }).locator('..').getByRole('button').click()
+        const popup = page.locator('[data-anchored-popover]')
+        await expect(popup).toBeVisible()
+        const box = (await popup.boundingBox())!
+        expect(box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 700, JSON.stringify(box)).toBe(true)
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/np-${shot}-${theme}.png` })
+        await page.keyboard.press('Escape')
+      }
+      await expect(page.locator(natives)).toHaveCount(0)
+    })
+  }
+})

@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from 'node:crypto'
+
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
 
 export const CONTROL = 'http://127.0.0.1:5194'
@@ -31,6 +33,18 @@ export const latestOtp = async (email: string): Promise<string> => {
 export const signIn = async (context: BrowserContext, seeded: Seeded): Promise<void> => {
   await context.addCookies([{ name: 'edutrack_access', value: seeded.token, domain: 'localhost', path: '/', httpOnly: true }])
 }
+
+export const signInWithRefresh = async (context: BrowserContext, seeded: Seeded): Promise<void> => {
+  const token = randomBytes(24).toString('hex')
+  await insertDoc('Session', {
+    userId: seeded.user.id, tokenHash: createHash('sha256').update(token).digest('hex'),
+    expiresAt: new Date(Date.now() + 7 * 86_400_000), lastUsedAt: new Date(),
+  })
+  await signIn(context, seeded)
+  await context.addCookies([{ name: 'edutrack_refresh', value: token, domain: 'localhost', path: '/', httpOnly: true }])
+}
+export const expireAccess = (context: BrowserContext): Promise<void> => context.clearCookies({ name: 'edutrack_access' })
+export const dropSockets = (userId: string): Promise<unknown> => post('/drop-sockets', { userId })
 
 export const apiAs = async (seeded: Seeded) => {
   const csrf = await fetch(`${API}/auth/csrf-token`)

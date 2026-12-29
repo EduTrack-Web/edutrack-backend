@@ -16,6 +16,32 @@ test.describe('Phân hệ Quản lý ghi chú', () => {
     await expect(page.getByText('Bạn chưa có ghi chú nào')).toHaveCount(0)
   })
 
+  test('màu nền Trắng và Xanh navy giữ nguyên ở cả giao diện sáng lẫn tối', async ({ member: { page, seeded } }) => {
+    const id = (await (await apiAs(seeded)).post('/notes', {})).body.data.note.id as string
+    await page.goto(`/notes/${id}`)
+    const colors = page.getByRole('group', { name: 'Màu nền ghi chú' })
+    const surface = async (name: string) => {
+      await colors.getByRole('button', { name }).click()
+      const editor = page.locator('.ProseMirror').first()
+      await expect(editor).toBeVisible()
+      await page.waitForTimeout(400)
+      return editor.evaluate((node) => {
+        const box = node.closest('.note-light, .note-dark')
+        return { background: box ? getComputedStyle(box).backgroundColor : '', text: getComputedStyle(node).color }
+      })
+    }
+    const lightWhite = await surface('Trắng')
+    const lightNavy = await surface('Xanh navy')
+    await page.evaluate(() => localStorage.setItem('edutrack-theme', 'dark'))
+    await expect.poll(async () => (await findOne<{ background: string }>('Note', { _id: id })).background).toBe('navy')
+    await page.reload()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    expect(await surface('Xanh navy')).toEqual(lightNavy)
+    expect(await surface('Trắng')).toEqual(lightWhite)
+    expect(lightWhite.background).toBe('rgb(255, 255, 255)')
+    expect(lightNavy.background).toBe('rgb(11, 20, 36)')
+  })
+
   test('[US-37.AC2] hủy hộp thoại xóa: ghi chú vẫn được giữ nguyên', async ({ member: { page, seeded } }) => {
     const api = await apiAs(seeded)
     const id = (await api.post('/notes', {})).body.data.note.id as string

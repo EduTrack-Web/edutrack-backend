@@ -65,6 +65,7 @@ test('ảnh đại diện lớn được thu nhỏ trước khi tải lên', asy
     input.dispatchEvent(new Event('change', { bubbles: true }))
     return blob.size
   })
+  await page.getByRole('button', { name: 'Dùng ảnh này' }).click()
   await page.evaluate(() => {
     const send = window.fetch
     window.fetch = (input, init) => {
