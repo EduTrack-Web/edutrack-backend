@@ -7,7 +7,7 @@ import { avatarStorageService, shouldImportGoogleAvatar } from '@/shared/service
 import { authRepository } from '@/modules/auth/repositories/auth.repository.js'
 import type { OtpPurpose, SafeUser } from '@/modules/auth/types/auth.types.js'
 import { sendOtpEmail } from '@/modules/auth/services/email.service.js'
-import { createAccessToken, createRefreshToken, hashToken, refreshMaxAge } from '@/modules/auth/services/token.service.js'
+import { createAccessToken, createRefreshToken, hashToken, refreshMaxAge, sessionIdleMaxAge } from '@/modules/auth/services/token.service.js'
 import { emailError, normalizeEmail, normalizeIdentifier, passwordError, validateEmail, validatePassword } from '@/modules/auth/validations/auth.validation.js'
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000
@@ -47,8 +47,8 @@ const createUsername = async (fullName: string): Promise<string> => {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 30) || 'user'
+    .slice(0, 25)
+    .replace(/^-|-$/g, '') || 'user'
 
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const username = `${base}-${randomInt(1000, 10_000)}`
@@ -211,6 +211,11 @@ export const authService = {
   async refresh(refreshToken: string, context: { userAgent?: string; ipAddress?: string }) {
     const session = await authRepository.findSessionByHash(hashToken(refreshToken))
     if (!session || session.revokedAt || session.expiresAt.getTime() < Date.now()) throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Phiên đăng nhập đã hết hạn.')
+    if (Date.now() - session.lastUsedAt.getTime() > sessionIdleMaxAge) {
+      session.revokedAt = new Date()
+      await session.save()
+      throw new AppError(401, 'SESSION_IDLE_TIMEOUT', 'Phiên đăng nhập đã kết thúc vì không hoạt động.')
+    }
     const user = await authRepository.findUserById(String(session.userId))
     if (!user || user.status !== 'active') throw new AppError(401, 'ACCOUNT_UNAVAILABLE', 'Tài khoản không khả dụng.')
     session.revokedAt = new Date()

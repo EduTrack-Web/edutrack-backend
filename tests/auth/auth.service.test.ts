@@ -285,6 +285,7 @@ test('refresh rotates session tokens and rejects revoked or expired tokens; logo
     userId: new Types.ObjectId(userId),
     tokenHash: 'hash',
     expiresAt: new Date(Date.now() + 60_000),
+    lastUsedAt: new Date(),
     revokedAt: undefined as Date | undefined,
     save: async () => undefined,
   } as unknown as SessionDoc

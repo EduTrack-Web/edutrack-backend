@@ -8,7 +8,12 @@ import { env } from '@/config/env.js'
 import { AVATAR_CLOUDINARY_FOLDER, AVATAR_IMAGE_SIZE_PX } from '@/shared/config/avatar-storage.config.js'
 import { cloudinary, isCloudinaryConfigured } from '@/shared/config/cloudinary.config.js'
 import { AppError } from '@/shared/errors/app-error.js'
-import { CHAT_GROUP_INVITE_LIFETIME_MS, CHAT_GROUP_PERMISSIONS, type ChatGroupRole } from '@/modules/chat/config/chat.config.js'
+import {
+  CHAT_GROUP_INVITE_LIFETIME_MS,
+  CHAT_GROUP_PERMISSIONS,
+  type ChatGroupMemberPermissions,
+  type ChatGroupRole,
+} from '@/modules/chat/config/chat.config.js'
 import { chatGroupsRepository } from '@/modules/chat/repositories/chat-groups.repository.js'
 import { loadAttachmentsFor } from '@/modules/chat/services/chat-attachments.service.js'
 import { attachmentPreview, formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
@@ -49,6 +54,7 @@ interface PersistedGroup {
   inviteLinksEnabled: boolean
   requireJoinApproval?: boolean
   joinQuestions?: string[]
+  memberPermissions?: Partial<ChatGroupMemberPermissions> | null
   historyVisibility: 'from_join' | 'all'
   createdAt?: Date
   updatedAt?: Date
@@ -69,6 +75,7 @@ interface PersistedInvitation {
   inviteeId: unknown
   invitedById?: unknown
   createdAt?: Date
+  updatedAt?: Date
 }
 
 interface PersistedJoinRequest {
@@ -129,7 +136,11 @@ export interface ChatGroupsRepositoryContract {
     createdById: string
     expiresAt: Date
   }) => PromiseLike<unknown>
-  revokeActiveInviteLinks: (groupId: string, revokedAt: Date) => PromiseLike<unknown>
+  revokeActiveInviteLinks: (
+    groupId: string,
+    revokedAt: Date,
+    createdByIds?: readonly string[],
+  ) => PromiseLike<unknown>
   deleteGroupBundle: (groupId: string) => PromiseLike<void>
   findMembershipsByUser: (userId: string) => PromiseLike<unknown[]>
   findGroupsByIds: (groupIds: readonly string[]) => PromiseLike<unknown[]>
@@ -167,6 +178,7 @@ export interface ChatGroupsRepositoryContract {
       requireJoinApproval?: boolean
       joinQuestions?: string[]
       ownerId?: string
+      memberPermissions?: Partial<ChatGroupMemberPermissions>
     },
   ) => PromiseLike<unknown | null>
   updateMemberRole?: (groupId: string, userId: string, role: ChatGroupRole) => PromiseLike<unknown | null>
@@ -221,6 +233,26 @@ const normalizeInviteToken = (rawToken: string): string => {
     throw new AppError(404, 'GROUP_INVITE_INVALID', 'Liên kết tham gia không hợp lệ.')
   }
   return token
+}
+
+const groupAccess = (group: PersistedGroup, role: ChatGroupRole) => {
+  const permissions = CHAT_GROUP_PERMISSIONS[role]
+  const memberPermissions: ChatGroupMemberPermissions = {
+    editName: Boolean(group.memberPermissions?.editName),
+    editAvatar: Boolean(group.memberPermissions?.editAvatar),
+    shareLink: Boolean(group.memberPermissions?.shareLink),
+  }
+  return {
+    canManageInvites: permissions.canManageInvites,
+    canManagePins: permissions.canManagePins,
+    canManageMembers: permissions.canManageMembers,
+    canManageSettings: permissions.canManageSettings,
+    canEditName: permissions.canManageSettings || memberPermissions.editName,
+    canEditAvatar: permissions.canManageSettings || memberPermissions.editAvatar,
+    canShareLink: permissions.canManageJoinLinks || memberPermissions.shareLink,
+    canManagePermissions: role === 'owner',
+    memberPermissions,
+  }
 }
 
 const isDuplicateKeyError = (error: unknown): boolean =>
@@ -420,10 +452,7 @@ export const createChatGroupsService = (
             members,
             invitations,
             joinRequests: [],
-            canManageInvites: true,
-            canManagePins: true,
-            canManageMembers: true,
-            canManageSettings: true,
+            ...groupAccess(group, 'owner'),
           },
           invite,
         }
@@ -528,7 +557,6 @@ export const createChatGroupsService = (
           ? (repository.findPendingJoinRequestsByGroupId?.(groupId) ?? Promise.resolve([]))
           : Promise.resolve([]),
       ])
-      const canManageInvites = permissions.canManageInvites
       const userIds = [
         ...membersRaw.map((item) => String((item as PersistedMembership).userId)),
         ...invitationsRaw.map((item) => String((item as PersistedInvitation).inviteeId)),
@@ -570,24 +598,25 @@ export const createChatGroupsService = (
         members,
         invitations,
         joinRequests,
-        canManageInvites,
-        canManagePins: permissions.canManagePins,
-        canManageMembers: permissions.canManageMembers,
-        canManageSettings: permissions.canManageSettings,
+        ...groupAccess(group, membership.role),
       }
     },
 
     async createInviteLink(userId: string, groupId: string): Promise<ChatGroupInviteResult> {
       await requireActiveUser(userId)
       const { group, membership } = await requireGroupMembership(groupId, userId)
-      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageJoinLinks) {
+      if (!groupAccess(group, membership.role).canShareLink) {
         throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền tạo liên kết tham gia nhóm.')
       }
       if (!group.inviteLinksEnabled) {
         throw new AppError(409, 'GROUP_INVITES_DISABLED', 'Nhóm đã tắt tham gia bằng liên kết.')
       }
       const revokedAt = now()
-      await repository.revokeActiveInviteLinks(groupId, revokedAt)
+      await repository.revokeActiveInviteLinks(
+        groupId,
+        revokedAt,
+        CHAT_GROUP_PERMISSIONS[membership.role].canManageJoinLinks ? undefined : [userId],
+      )
       return createInvite(groupId, userId)
     },
 
@@ -736,13 +765,28 @@ export const createChatGroupsService = (
 
     async updateGroup(userId: string, groupId: string, rawInput: unknown): Promise<ChatGroupDetail> {
       await requireActiveUser(userId)
-      const { membership } = await requireGroupMembership(groupId, userId)
-      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageSettings) {
+      const { group, membership } = await requireGroupMembership(groupId, userId)
+      const access = groupAccess(group, membership.role)
+      if (!access.canManageSettings && !access.canEditName) {
         throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền chỉnh sửa thông tin nhóm.')
       }
       const update = validateUpdateChatGroup(rawInput)
+      if (!access.canManageSettings && Object.keys(update).some((key) => key !== 'name')) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn chỉ có quyền đổi tên nhóm.')
+      }
+      if (update.memberPermissions && !access.canManagePermissions) {
+        throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Chỉ trưởng nhóm mới có quyền thiết lập quyền của thành viên.')
+      }
       const updated = await repository.updateGroup?.(groupId, update)
       if (!updated) throw new AppError(404, 'CHAT_GROUP_NOT_FOUND', 'Không tìm thấy nhóm trò chuyện.')
+      if (update.memberPermissions?.shareLink === false && access.memberPermissions.shareLink) {
+        const members = await repository.findMembersByGroupId(groupId) as PersistedMembership[]
+        await repository.revokeActiveInviteLinks(
+          groupId,
+          now(),
+          members.filter((member) => member.role === 'member').map((member) => String(member.userId)),
+        )
+      }
       return this.getGroup(userId, groupId)
     },
 
@@ -752,8 +796,8 @@ export const createChatGroupsService = (
       file: Express.Multer.File,
     ): Promise<ChatGroupDetail> {
       await requireActiveUser(userId)
-      const { membership } = await requireGroupMembership(groupId, userId)
-      if (!CHAT_GROUP_PERMISSIONS[membership.role].canManageSettings) {
+      const { group, membership } = await requireGroupMembership(groupId, userId)
+      if (!groupAccess(group, membership.role).canEditAvatar) {
         throw new AppError(403, 'GROUP_PERMISSION_DENIED', 'Bạn không có quyền đổi ảnh đại diện nhóm.')
       }
 
@@ -954,7 +998,7 @@ export const createChatGroupsService = (
         }
         return [{
           id: String(invitation._id),
-          createdAt: invitation.createdAt?.toISOString() ?? new Date(0).toISOString(),
+          createdAt: (invitation.updatedAt ?? invitation.createdAt ?? new Date(0)).toISOString(),
           group: {
             id: gid,
             name: group.name,

@@ -7,13 +7,15 @@ import {
   publishChatMessagePinUpdated,
   publishChatMessageUpdated,
   publishConversationRead,
-  publishConversationUpdated,
-  publishDirectChatMessage,
+  publishNewDirectMessage,
   publishDirectMessageReaction,
   type ChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
-import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
+import { chatAttachmentsFrom } from '@/modules/chat/services/chat-attachment-storage.service.js'
+import { splitChatMessageBatch } from '@/modules/chat/services/chat-message-batch.js'
+import { chatRequestsService } from '@/modules/chat/services/chat-requests.service.js'
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
+import type { DirectChatMessageItem } from '@/modules/chat/types/chat.types.js'
 
 const userIdFrom = (locals: Record<string, unknown>): string =>
   (locals.auth as AuthenticatedRequestLocals).userId
@@ -21,13 +23,13 @@ const userIdFrom = (locals: Record<string, unknown>): string =>
 const pathValue = (value: string | string[] | undefined): string =>
   typeof value === 'string' ? value : ''
 
-const withCurrentPresence = <T extends { participant: { id: string; isOnline: boolean } }>(
+const withCurrentPresence = <T extends { isStranger?: boolean; participant: { id: string; isOnline: boolean } }>(
   conversation: T,
 ): T => ({
   ...conversation,
   participant: {
     ...conversation.participant,
-    isOnline: isChatUserOnline(conversation.participant.id),
+    isOnline: !conversation.isStranger && isChatUserOnline(conversation.participant.id),
   },
 })
 
@@ -61,34 +63,19 @@ export const getDirectConversationMessages: RequestHandler = async (request, res
 
 export const createDirectConversationMessage: RequestHandler = async (request, response) => {
   const senderId = userIdFrom(response.locals)
-  const result = await directConversationsService.createMessage(
-    senderId,
-    pathValue(request.params.conversationId),
-    request.body,
-    request.file,
-  )
-  if (result.created) {
-    const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
-    if (io) {
-      publishDirectChatMessage(io, result.message)
-      publishConversationUpdated(io, [senderId, result.participantId], {
-        conversationType: 'direct',
-        conversationId: result.message.conversationId,
-        lastMessage: {
-          id: result.message.id,
-          ...(result.message.attachment ? { attachment: result.message.attachment } : {}),
-          content: formatMessageSidebarPreview(result.message.content),
-          sender: result.message.sender,
-          isOwn: false,
-          createdAt: result.message.createdAt,
-        },
-        updatedAt: result.message.createdAt,
-      })
-    }
+  const conversationId = pathValue(request.params.conversationId)
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  const messages: DirectChatMessageItem[] = []
+  let hasCreated = false
+  for (const part of splitChatMessageBatch(request.body, chatAttachmentsFrom(request))) {
+    const result = await directConversationsService.createMessage(senderId, conversationId, part.input, part.file)
+    messages.push(result.message)
+    hasCreated ||= result.created
+    if (result.created && io) publishNewDirectMessage(io, result.message, result.participantId)
   }
-  response.status(result.created ? 201 : 200).json({
+  response.status(hasCreated ? 201 : 200).json({
     success: true,
-    data: { message: result.message },
+    data: { message: messages[0], messages },
   })
 }
 
@@ -213,6 +200,7 @@ export const markDirectConversationAsRead: RequestHandler = async (request, resp
   const userId = userIdFrom(response.locals)
   const conversationId = pathValue(request.params.conversationId)
   const result = await directConversationsService.markAsRead(userId, conversationId)
+  if (result.isStranger) await chatRequestsService.markInvitationsFromSenderRead(userId, result.participantId)
   const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
   if (io) {
     const recipients = result.shareReadReceipt ? [userId, result.participantId] : [userId]

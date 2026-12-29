@@ -18,11 +18,11 @@ const violationReportSchema = new Schema(
   {
     targetType: {
       type: String,
-      enum: ['group_message', 'direct_message'],
+      enum: ['group_message', 'direct_message', 'user', 'group'],
       required: true,
     },
     targetId: { type: Schema.Types.ObjectId, required: true, index: true },
-    conversationId: { type: Schema.Types.ObjectId, required: true, index: true },
+    conversationId: { type: Schema.Types.ObjectId, index: true },
     reportedUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     contentSnapshot: { type: String, required: true, maxlength: 10_000 },
     messageCreatedAt: { type: Date, required: true },

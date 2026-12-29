@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { isValidObjectId } from 'mongoose'
 
 import { AppError } from '@/shared/errors/app-error.js'
@@ -30,6 +32,7 @@ import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.rea
 import type {
   ChatArchiveResponse,
   ChatConversationLastMessage,
+  ChatGroupInvitationCard,
   ChatMessageAttachment,
   ChatMessageReplyPreview,
   ChatPinnedMessageItem,
@@ -51,6 +54,8 @@ interface PersistedFriendship {
   _id: unknown
   userAId: unknown
   userBId: unknown
+  requestedById?: unknown
+  status?: 'stranger' | 'pending' | 'accepted'
   acceptedAt?: Date | null
   userALastReadAt?: Date | null
   userBLastReadAt?: Date | null
@@ -66,6 +71,7 @@ interface PersistedMessage {
   content: string
   attachmentId?: unknown
   replyToMessageId?: unknown
+  groupInvitation?: { invitationId: unknown; groupId: unknown; groupName: string } | null
   reactions?: PersistedMessageReaction[]
   isPinned?: boolean
   pinnedById?: unknown
@@ -92,6 +98,14 @@ export interface DirectConversationsRepositoryContract {
   findAcceptedConversationsForUser: (userId: string) => PromiseLike<unknown[]>
   findAcceptedConversationById: (conversationId: string, userId: string) => PromiseLike<unknown | null>
   findOrCreateSelfConversation?: (userId: string) => PromiseLike<unknown>
+  openStrangerConversation?: (inviterId: string, inviteeId: string, openedAt: Date) => PromiseLike<unknown | null>
+  findGroupInvitationCards?: (invitationIds: readonly string[]) => PromiseLike<Array<{
+    id: string
+    status: 'pending' | 'accepted'
+    groupName: string
+    groupAvatarUrl?: string | null
+  }>>
+  findMessagesByInvitationId?: (invitationId: string) => PromiseLike<unknown[]>
   findActiveUserById: (userId: string) => PromiseLike<unknown | null>
   findActiveUsersByIds: (userIds: readonly string[]) => PromiseLike<unknown[]>
   findUsersByIds: (userIds: readonly string[]) => PromiseLike<unknown[]>
@@ -114,6 +128,7 @@ export interface DirectConversationsRepositoryContract {
     content: string
     attachmentId?: string
     replyToMessageId?: string
+    groupInvitation?: { invitationId: string; groupId: string; groupName: string }
   }) => PromiseLike<unknown>
   findByClientMessageId: (
     conversationId: string,
@@ -137,6 +152,7 @@ export interface DirectConversationsRepositoryContract {
   ) => PromiseLike<unknown | null>
   unpinMessage?: (conversationId: string, messageId: string) => PromiseLike<unknown | null>
   findArchiveSourceMessages?: (conversationId: string, viewerUserId?: string) => PromiseLike<unknown[]>
+  findArchiveAttachmentMessages?: (conversationId: string, viewerUserId?: string) => PromiseLike<unknown[]>
   removeReaction?: (conversationId: string, messageId: string, userId: string) => PromiseLike<unknown | null>
   setReaction?: (
     conversationId: string,
@@ -166,6 +182,28 @@ const requireMessageObjectId = (messageId: string): void => {
 const otherUserId = (friendship: PersistedFriendship, userId: string): string =>
   String(friendship.userAId) === userId ? String(friendship.userBId) : String(friendship.userAId)
 
+const isStrangerConversation = (friendship: PersistedFriendship): boolean =>
+  friendship.status === 'stranger' || friendship.status === 'pending'
+
+const requireFriendship = (friendship: PersistedFriendship): void => {
+  if (isStrangerConversation(friendship)) {
+    throw new AppError(403, 'FRIENDSHIP_REQUIRED', 'Hai bạn cần kết bạn trước khi nhắn tin cho nhau.')
+  }
+}
+
+const strangerDetails = (friendship: PersistedFriendship, viewerUserId: string) => {
+  if (!isStrangerConversation(friendship)) return {}
+  return {
+    isStranger: true,
+    ...(friendship.status === 'pending' ? {
+      friendRequest: {
+        id: String(friendship._id),
+        direction: String(friendship.requestedById) === viewerUserId ? 'outgoing' as const : 'incoming' as const,
+      },
+    } : {}),
+  }
+}
+
 const userSideInConversation = (friendship: PersistedFriendship, userId: string): 'A' | 'B' =>
   String(friendship.userAId) === userId ? 'A' : 'B'
 
@@ -190,13 +228,15 @@ const toConversationSummary = (
     lastMessage?: ChatConversationLastMessage
     unreadCount?: number
     participantLastReadAt?: Date | null
+    viewerUserId?: string
     showActivityStatus?: boolean
     showReadReceipts?: boolean
   } = {},
 ): DirectConversationSummary => {
   const rawUser = rawParticipant as PersistedUser
-  const showActivity = options.showActivityStatus ?? true
-  const showRead = options.showReadReceipts ?? true
+  const isStranger = isStrangerConversation(friendship)
+  const showActivity = !isStranger && (options.showActivityStatus ?? true)
+  const showRead = !isStranger && (options.showReadReceipts ?? true)
   const rawLastActive = rawUser.lastActiveAt ?? rawUser.lastLoginAt
   return {
     id: String(friendship._id),
@@ -205,6 +245,7 @@ const toConversationSummary = (
       isOnline: false,
       ...(showActivity && rawLastActive ? { lastActiveAt: rawLastActive.toISOString() } : {}),
     },
+    ...(options.viewerUserId ? strangerDetails(friendship, options.viewerUserId) : {}),
     unreadCount: options.unreadCount ?? 0,
     ...(showRead && options.participantLastReadAt
       ? { participantLastReadAt: options.participantLastReadAt.toISOString() }
@@ -229,6 +270,7 @@ const toLastMessageSummary = (
     id: String(message._id),
     content: formatMessageSidebarPreview(message.content),
     ...attachmentPreview(message, attachments),
+    ...(message.groupInvitation && !message.isRecalled ? { invitedGroupName: message.groupInvitation.groupName } : {}),
     sender: sender ?? fallbackChatUserSummary(senderId),
     isOwn: senderId === currentUserId,
     createdAt: message.createdAt.toISOString(),
@@ -244,6 +286,7 @@ const toMessageItem = (
   repliesById: ReadonlyMap<string, PersistedMessage>,
   viewerUserId?: string,
   attachmentsById: ReadonlyMap<string, ChatMessageAttachment> = new Map(),
+  invitationCards: ReadonlyMap<string, ChatGroupInvitationCard> = new Map(),
 ): DirectChatMessageItem => {
   const message = rawMessage as PersistedMessage
   const senderId = String(message.senderId)
@@ -274,6 +317,9 @@ const toMessageItem = (
     }
   }
 
+  const groupInvitation = !isRemoved && message.groupInvitation
+    ? invitationCards.get(String(message.groupInvitation.invitationId))
+    : undefined
   const reactions = isRemoved ? [] : toReactionSummaries(message.reactions)
   const pinnedBy = !isRemoved && message.isPinned && message.pinnedById
     ? (usersById.get(String(message.pinnedById)) ?? fallbackChatUserSummary(String(message.pinnedById)))
@@ -294,6 +340,7 @@ const toMessageItem = (
     ...(message.pinnedAt && !isRemoved ? { pinnedAt: message.pinnedAt.toISOString() } : {}),
     ...(pinnedBy ? { pinnedBy } : {}),
     ...(replyTo ? { replyTo } : {}),
+    ...(groupInvitation ? { groupInvitation } : {}),
     ...(reactions.length > 0 ? { reactions } : {}),
     sender,
     createdAt: message.createdAt.toISOString(),
@@ -328,6 +375,28 @@ export const createDirectConversationsService = (
       usersById.set(summary.id, summary)
     }
     return usersById
+  }
+
+  const loadInvitationCards = async (
+    messages: readonly PersistedMessage[],
+  ): Promise<Map<string, ChatGroupInvitationCard>> => {
+    const references = messages.flatMap((message) => (message.groupInvitation ? [message.groupInvitation] : []))
+    if (references.length === 0) return new Map()
+    const rows = await repository.findGroupInvitationCards?.(
+      [...new Set(references.map((item) => String(item.invitationId)))],
+    ) ?? []
+    const rowsById = new Map(rows.map((row) => [row.id, row]))
+    return new Map(references.map((reference) => {
+      const id = String(reference.invitationId)
+      const row = rowsById.get(id)
+      return [id, {
+        id,
+        groupId: String(reference.groupId),
+        groupName: row?.groupName ?? reference.groupName,
+        ...(row?.groupAvatarUrl ? { groupAvatarUrl: row.groupAvatarUrl } : {}),
+        status: row?.status ?? 'unavailable',
+      }]
+    }))
   }
 
   const mapMessages = async (
@@ -365,13 +434,16 @@ export const createDirectConversationsService = (
       .map((message) => (message as PersistedMessage).attachmentId)
       .filter((id): id is NonNullable<typeof id> => Boolean(id))
       .map((id) => String(id))
-    const [usersById, attachmentsById] = await Promise.all([
+    const [usersById, attachmentsById, invitationCards] = await Promise.all([
       resolveUsersByIds(userIds, preloadedUsers),
       attachmentIds.length > 0
         ? chatAttachmentsService.loadAttachmentMap(attachmentIds)
         : Promise.resolve(new Map<string, ChatMessageAttachment>()),
+      loadInvitationCards(messages),
     ])
-    return messages.map((message) => toMessageItem(message, usersById, repliesById, viewerUserId, attachmentsById))
+    return messages.map((message) => toMessageItem(
+      message, usersById, repliesById, viewerUserId, attachmentsById, invitationCards,
+    ))
   }
 
   const findDeletedUserIds = async (userIds: readonly string[]): Promise<Set<string>> => {
@@ -389,7 +461,10 @@ export const createDirectConversationsService = (
 
       const unreadAccess = typedFriendships.map((friendship) => {
         const { ownReadAt } = readDatesForUser(friendship, userId)
-        const after = ownReadAt ?? friendship.acceptedAt ?? friendship.updatedAt ?? friendship.createdAt ?? new Date(0)
+        const strangerSince = isStrangerConversation(friendship) && friendship.createdAt
+          ? new Date(friendship.createdAt.getTime() - 1)
+          : undefined
+        const after = ownReadAt ?? friendship.acceptedAt ?? strangerSince ?? friendship.updatedAt ?? friendship.createdAt ?? new Date(0)
         return { conversationId: String(friendship._id), userId, after }
       })
 
@@ -437,6 +512,7 @@ export const createDirectConversationsService = (
         const visibility = visibilityByUserId.get(participantId)
         return [toConversationSummary(friendship, participant, rawParticipant, {
           lastMessage,
+          viewerUserId: userId,
           unreadCount: isSelf ? 0 : (unreadByConversationId.get(String(friendship._id)) ?? 0),
           participantLastReadAt: isSelf ? null : participantReadAt,
           showActivityStatus: isSelf ? true : (viewerShowActivity && (visibility?.showActivityStatus ?? true)),
@@ -488,6 +564,7 @@ export const createDirectConversationsService = (
       const viewerShowRead = viewerVisibility?.showReadReceipts ?? true
       const visibility = visibilityByUserId.get(participantId)
       return toConversationSummary(friendship, toChatUserSummary(participant), participant, {
+        viewerUserId: userId,
         participantLastReadAt: isSelf ? null : participantReadAt,
         showActivityStatus: isSelf ? true : (viewerShowActivity && (visibility?.showActivityStatus ?? true)),
         showReadReceipts: isSelf ? false : (viewerShowRead && (visibility?.showReadReceipts ?? true)),
@@ -542,6 +619,7 @@ export const createDirectConversationsService = (
       })
       const validatedFileMeta = file ? chatAttachmentStorageService.validateFile(file) : null
       const friendship = await requireConversation(conversationId, userId)
+      requireFriendship(friendship)
       const sender = await repository.findActiveUserById(userId)
       if (!sender) {
         throw new AppError(403, 'ACTIVE_ACCOUNT_REQUIRED', 'Tài khoản không thể sử dụng chức năng này.')
@@ -636,6 +714,54 @@ export const createDirectConversationsService = (
       }
     },
 
+    async createGroupInvitationMessage(input: {
+      inviterId: string
+      inviteeId: string
+      invitationId: string
+      groupId: string
+      groupName: string
+      invitedAt: Date
+    }): Promise<{ message: DirectChatMessageItem; participantId: string } | null> {
+      const previous = (await repository.findMessagesByInvitationId?.(input.invitationId) ?? []) as PersistedMessage[]
+      if (previous.some((message) => message.createdAt && message.createdAt >= input.invitedAt)) return null
+      const friendship = await repository.openStrangerConversation?.(
+        input.inviterId, input.inviteeId, now(),
+      ) as PersistedFriendship | null | undefined
+      if (!friendship) return null
+      const conversationId = String(friendship._id)
+      const rawMessage = await repository.createMessage({
+        conversationId,
+        senderId: input.inviterId,
+        clientMessageId: randomUUID(),
+        content: `Mời bạn tham gia nhóm “${input.groupName}”.`,
+        groupInvitation: {
+          invitationId: input.invitationId,
+          groupId: input.groupId,
+          groupName: input.groupName,
+        },
+      })
+      const activityAt = (rawMessage as PersistedMessage).createdAt ?? now()
+      await Promise.all([
+        repository.touchConversation(conversationId, activityAt),
+        repository.markConversationAsRead?.(
+          conversationId, userSideInConversation(friendship, input.inviterId), activityAt,
+        ),
+      ])
+      const [message] = await mapMessages([rawMessage], conversationId)
+      dashboardRealtimeHub.emitToUser(input.inviteeId, 'dashboard:message-changed', {
+        action: 'created',
+        conversationType: 'direct',
+        conversationId,
+      })
+      return { message: message!, participantId: input.inviteeId }
+    },
+
+    async getInvitationMessages(invitationId: string): Promise<DirectChatMessageItem[]> {
+      const rows = (await repository.findMessagesByInvitationId?.(invitationId) ?? []) as PersistedMessage[]
+      const items = await Promise.all(rows.map((row) => mapMessages([row], String(row.conversationId))))
+      return items.flat()
+    },
+
     async editMessage(
       userId: string,
       conversationId: string,
@@ -654,6 +780,9 @@ export const createDirectConversationsService = (
       }
       if (existing.isDeletedByAdmin || existing.isRecalled) {
         throw new AppError(409, 'MESSAGE_ALREADY_REMOVED', 'Không thể chỉnh sửa tin nhắn đã bị gỡ hoặc thu hồi.')
+      }
+      if (existing.groupInvitation) {
+        throw new AppError(409, 'CHAT_MESSAGE_NOT_EDITABLE', 'Không thể chỉnh sửa lời mời vào nhóm.')
       }
       const updated = await repository.updateMessageContent?.(conversationId, messageId, content, new Date())
       if (!updated) {
@@ -731,7 +860,7 @@ export const createDirectConversationsService = (
       conversationId: string,
       messageId: string,
     ): Promise<{ pinnedMessage: ChatPinnedMessageItem; actor: ChatUserSummary }> {
-      await requireConversation(conversationId, userId)
+      requireFriendship(await requireConversation(conversationId, userId))
       requireMessageObjectId(messageId)
       const existing = await repository.findMessageById(conversationId, messageId) as PersistedMessage | null
       if (!existing) {
@@ -777,9 +906,15 @@ export const createDirectConversationsService = (
 
     async getArchive(userId: string, conversationId: string): Promise<ChatArchiveResponse> {
       await requireConversation(conversationId, userId)
-      const rows = (await repository.findArchiveSourceMessages?.(conversationId, userId) ?? []) as PersistedMessage[]
-      const usersById = await resolveUsersByIds(rows.map((item) => String(item.senderId)))
-      return buildArchiveResponse(rows, usersById)
+      const [rows, attachmentRows] = await Promise.all([
+        repository.findArchiveSourceMessages?.(conversationId, userId) ?? [],
+        repository.findArchiveAttachmentMessages?.(conversationId, userId) ?? [],
+      ]) as [PersistedMessage[], PersistedMessage[]]
+      const [attachments, usersById] = await Promise.all([
+        loadAttachmentsFor(attachmentRows),
+        resolveUsersByIds([...rows, ...attachmentRows].map((item) => String(item.senderId))),
+      ])
+      return buildArchiveResponse(rows, attachmentRows, attachments, usersById)
     },
 
     async toggleReaction(
@@ -789,7 +924,7 @@ export const createDirectConversationsService = (
       rawInput: unknown,
     ): Promise<DirectMessageReactionUpdatedEvent> {
       const { emoji } = validateToggleChatMessageReaction(rawInput)
-      await requireConversation(conversationId, userId)
+      requireFriendship(await requireConversation(conversationId, userId))
       requireMessageObjectId(messageId)
 
       const existingRaw = await repository.findMessageById(conversationId, messageId)
@@ -824,7 +959,7 @@ export const createDirectConversationsService = (
     async markAsRead(
       userId: string,
       conversationId: string,
-    ): Promise<{ readAt: string; participantId: string; shareReadReceipt: boolean }> {
+    ): Promise<{ readAt: string; participantId: string; isStranger: boolean; shareReadReceipt: boolean }> {
       const friendship = await requireConversation(conversationId, userId)
       const readAt = new Date()
       await repository.markConversationAsRead?.(conversationId, userSideInConversation(friendship, userId), readAt)
@@ -840,7 +975,8 @@ export const createDirectConversationsService = (
       return {
         readAt: readAt.toISOString(),
         participantId,
-        shareReadReceipt: viewerShowRead && recipientShowRead,
+        isStranger: isStrangerConversation(friendship),
+        shareReadReceipt: !isStrangerConversation(friendship) && viewerShowRead && recipientShowRead,
       }
     },
   }

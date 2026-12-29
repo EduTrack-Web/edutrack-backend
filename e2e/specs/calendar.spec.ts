@@ -91,6 +91,32 @@ test.describe('Phân hệ Quản lý lịch trình', () => {
     await expect(page.getByText('Bài B')).toBeVisible()
   })
 
+  test('lịch mới luôn tự hiển thị khi tạo từ thanh bên hoặc kèm sự kiện; lịch đang ẩn vẫn ẩn', async ({ member: { page, seeded } }) => {
+    const api = await apiAs(seeded)
+    const hidden = (await api.post('/calendar/categories', { name: 'Lịch Đang Ẩn', color: '#2563EB', settings })).body.data.category.id
+    await api.post('/calendar/events', { title: 'Việc ẩn', entryType: 'event', calendarId: hidden, ...slot(16) })
+    await page.goto('/calendar/month')
+    await expect(page.getByText('Việc ẩn')).toBeVisible()
+    const label = (name: string) => page.locator('label').filter({ hasText: name }).first()
+    const toggle = (name: string) => label(name).getByRole('checkbox')
+    await label('Lịch Đang Ẩn').click()
+    await expect(page.getByText('Việc ẩn')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Tạo lịch mới' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByPlaceholder(/Ví dụ: Lịch học kỳ 1/).fill('Lịch Vừa Tạo')
+    await dialog.getByRole('button', { name: 'Tạo lịch', exact: true }).click()
+    await expect(toggle('Lịch Vừa Tạo')).toBeChecked()
+    await expect(toggle('Lịch Đang Ẩn')).not.toBeChecked()
+
+    const fromEvent = (await api.post('/calendar/categories', { name: 'Lịch Từ Nơi Khác', color: '#16A34A', settings })).body.data.category.id
+    await api.post('/calendar/events', { title: 'Việc mới', entryType: 'event', calendarId: fromEvent, ...slot(17) })
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('edutrack-calendar-refresh')))
+    await expect(toggle('Lịch Từ Nơi Khác')).toBeChecked()
+    await expect(page.getByText('Việc mới')).toBeVisible()
+    await expect(page.getByText('Việc ẩn')).toHaveCount(0)
+  })
+
   test('[US-24.AC2] đổi ngày bắt đầu tuần rồi Hủy: cấu hình cũ giữ nguyên', async ({ member: { page } }) => {
     await page.goto('/calendar/month')
     const firstHeader = async () => (await page.getByText(/^(T2|CN)$/).first().innerText()).trim()

@@ -10,6 +10,7 @@ import {
 } from '@/modules/chat/config/chat.config.js'
 import type {
   ChatMessageAttachment,
+  ChatArchiveAttachmentItem,
   ChatArchiveLinkItem,
   ChatArchiveResponse,
   ChatMessageReactionItem,
@@ -199,9 +200,24 @@ export interface ArchivableMessage {
 
 export const buildArchiveResponse = (
   rawMessages: readonly ArchivableMessage[],
+  attachmentMessages: ReadonlyArray<ArchivableMessage & { attachmentId?: unknown }>,
+  attachments: ReadonlyMap<string, ChatMessageAttachment>,
   usersById: ReadonlyMap<string, ChatUserSummary>,
 ): ChatArchiveResponse => {
   const links: ChatArchiveLinkItem[] = []
+  const shared: ChatArchiveAttachmentItem[] = []
+
+  for (const message of attachmentMessages) {
+    const attachment = attachments.get(String(message.attachmentId))
+    if (message.isDeletedByAdmin || message.isRecalled || !message.createdAt || !attachment) continue
+    const senderId = String(message.senderId)
+    shared.push({
+      messageId: String(message._id),
+      attachment,
+      sender: usersById.get(senderId) ?? fallbackChatUserSummary(senderId),
+      createdAt: message.createdAt.toISOString(),
+    })
+  }
 
   for (const message of rawMessages) {
     if (message.isDeletedByAdmin || message.isRecalled || !message.createdAt) continue
@@ -222,5 +238,9 @@ export const buildArchiveResponse = (
     }
   }
 
-  return { links }
+  return {
+    links,
+    images: shared.filter((item) => item.attachment.kind === 'image'),
+    files: shared.filter((item) => item.attachment.kind === 'file'),
+  }
 }

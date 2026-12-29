@@ -11,8 +11,11 @@ import {
   publishConversationUpdated,
   type ChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
+import { chatAttachmentsFrom } from '@/modules/chat/services/chat-attachment-storage.service.js'
+import { splitChatMessageBatch } from '@/modules/chat/services/chat-message-batch.js'
 import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-message-helpers.js'
 import { chatMessagesService } from '@/modules/chat/services/chat-messages.service.js'
+import type { ChatMessageItem } from '@/modules/chat/types/chat.types.js'
 
 const userIdFrom = (locals: Record<string, unknown>): string =>
   (locals.auth as AuthenticatedRequestLocals).userId
@@ -32,41 +35,43 @@ export const getChatGroupMessages: RequestHandler = async (request, response) =>
 
 export const createChatGroupMessage: RequestHandler = async (request, response) => {
   const senderId = userIdFrom(response.locals)
-  const result = await chatMessagesService.createMessage(
-    senderId,
-    pathValue(request.params.groupId),
-    request.body,
-    request.file,
-  )
-  if (result.created) {
-    const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
-    if (io) {
-      publishChatMessage(io, result.message)
-      publishConversationUpdated(io, result.memberUserIds, {
-        conversationType: 'group',
-        conversationId: result.message.groupId,
-        ...(result.groupName ? { conversationName: result.groupName } : {}),
-        lastMessage: {
-          id: result.message.id,
-          ...(result.message.attachment ? { attachment: result.message.attachment } : {}),
-          content: formatMessageSidebarPreview(
-            result.message.content,
-            result.message.poll,
-          ),
-          sender: result.message.sender,
-          isOwn: false,
-          createdAt: result.message.createdAt,
-        },
-        updatedAt: result.message.createdAt,
-        ...(result.message.mentions && result.message.mentions.length > 0
-          ? { mentionedUserIds: result.message.mentions.map((member) => member.id) }
-          : {}),
-      })
+  const groupId = pathValue(request.params.groupId)
+  const messages: ChatMessageItem[] = []
+  let hasCreated = false
+  for (const part of splitChatMessageBatch(request.body, chatAttachmentsFrom(request))) {
+    const result = await chatMessagesService.createMessage(senderId, groupId, part.input, part.file)
+    messages.push(result.message)
+    hasCreated ||= result.created
+    if (result.created) {
+      const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+      if (io) {
+        publishChatMessage(io, result.message)
+        publishConversationUpdated(io, result.memberUserIds, {
+          conversationType: 'group',
+          conversationId: result.message.groupId,
+          ...(result.groupName ? { conversationName: result.groupName } : {}),
+          lastMessage: {
+            id: result.message.id,
+            ...(result.message.attachment ? { attachment: result.message.attachment } : {}),
+            content: formatMessageSidebarPreview(
+              result.message.content,
+              result.message.poll,
+            ),
+            sender: result.message.sender,
+            isOwn: false,
+            createdAt: result.message.createdAt,
+          },
+          updatedAt: result.message.createdAt,
+          ...(result.message.mentions && result.message.mentions.length > 0
+            ? { mentionedUserIds: result.message.mentions.map((member) => member.id) }
+            : {}),
+        })
+      }
     }
   }
-  response.status(result.created ? 201 : 200).json({
+  response.status(hasCreated ? 201 : 200).json({
     success: true,
-    data: { message: result.message },
+    data: { message: messages[0], messages },
   })
 }
 

@@ -17,7 +17,7 @@ export const NOTE_SEARCH_QUERY_MAX_LENGTH = 100
 export const NOTE_SHARE_SEARCH_MIN_LENGTH = 2
 export const NOTE_SHARE_SEARCH_LIMIT = 10
 
-export const NOTE_BACKGROUND_VALUES = ['default', 'blue', 'mint', 'yellow', 'rose', 'lavender'] as const
+export const NOTE_BACKGROUND_VALUES = ['default', 'white', 'navy', 'blue', 'mint', 'yellow', 'rose', 'lavender'] as const
 export type NoteBackground = (typeof NOTE_BACKGROUND_VALUES)[number]
 
 export const NOTE_IMAGE_MAX_SIZE_MB = 10

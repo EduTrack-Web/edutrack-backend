@@ -43,7 +43,7 @@ test.describe('Ghi chú: soạn thảo', () => {
     await expect(page.locator('#note-title')).toHaveValue(/^(Ghi chú không tiêu đề)?$/)
   })
 
-  test('[US-36.AC1] đủ định dạng văn bản, 6 màu nền, tự lưu và lưu thủ công', async ({ member: { page, seeded } }) => {
+  test('[US-36.AC1] đủ định dạng văn bản, 8 màu nền, tự lưu và lưu thủ công', async ({ member: { page, seeded } }) => {
     const id = await newNote(seeded, 'Định dạng', 'gốc')
     await page.goto(`/notes/${id}`)
     const toolbar = page.getByRole('toolbar', { name: 'Định dạng ghi chú' })
@@ -58,7 +58,9 @@ test.describe('Ghi chú: soạn thảo', () => {
       await page.keyboard.press('Enter')
     }
     for (const mark of ['In đậm', 'In nghiêng', 'Gạch chân']) await toolbar.getByRole('button', { name: mark }).click()
-    await toolbar.locator('input[type="color"]').fill('#ff0000')
+    await toolbar.getByRole('button', { name: 'Màu chữ' }).click()
+    await page.getByRole('textbox', { name: 'Mã màu' }).fill('#ff0000')
+    await page.keyboard.press('Escape')
     await expect(editor(page)).toBeFocused()
     await page.keyboard.type('dam')
     await page.keyboard.press('Enter')
@@ -83,16 +85,16 @@ test.describe('Ghi chú: soạn thảo', () => {
     expect(stored).toMatch(/"taskItem".*"taskList".*"con"/)
 
     const colors = page.getByRole('group', { name: 'Màu nền ghi chú' })
-    await expect(colors.getByRole('button')).toHaveCount(6)
+    await expect(colors.getByRole('button')).toHaveCount(8)
     const seen = new Set<string>()
-    for (const name of ['Xanh lam', 'Xanh bạc hà', 'Vàng nhạt', 'Hồng nhạt', 'Tím nhạt', 'Mặc định']) {
+    for (const name of ['Xanh lam', 'Xanh bạc hà', 'Vàng nhạt', 'Hồng nhạt', 'Tím nhạt', 'Trắng', 'Xanh navy', 'Theo giao diện sáng/tối']) {
       await colors.getByRole('button', { name }).click()
       await page.getByRole('button', { name: 'Lưu', exact: true }).click()
       await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible()
       await expect(colors.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
       seen.add((await findOne<StoredNote>('Note', { _id: id })).background)
     }
-    expect(seen.size).toBe(6)
+    expect(seen.size).toBe(8)
   })
 
   test('[US-36.AC2] mất mạng khi đang soạn: giữ bản nháp cục bộ và tự đồng bộ khi có mạng', async ({ member: { page, seeded }, context }) => {
@@ -142,7 +144,9 @@ test.describe('Ghi chú: soạn thảo', () => {
     await expect(page.getByText('Ảnh phải có định dạng JPEG, PNG hoặc WebP.')).toBeVisible()
     await input.setInputFiles({ name: 'to.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })
     await expect(page.getByText('Dung lượng ảnh không được vượt quá 10 MB.')).toBeVisible()
+    const rejected = page.waitForResponse((item) => item.url().endsWith('/api/v1/note-images') && item.request().method() === 'POST')
     await input.setInputFiles({ name: 'gia.png', mimeType: 'image/png', buffer: Buffer.from('khong phai anh') })
+    expect((await rejected).status()).toBe(415)
     await expect(page.locator('.note-editor img')).toHaveCount(0)
     await expect(page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: /ảnh/i }).last()).toBeVisible()
     await page.route('**/api/v1/note-images', (route) => {
@@ -267,12 +271,12 @@ test.describe('Ghi chú: liên kết sự kiện', () => {
     await page.goto(`/notes/${id}`)
     await page.getByRole('button', { name: 'Liên kết sự kiện' }).click()
     const dialog = page.getByRole('dialog', { name: 'Liên kết sự kiện' })
-    const dates = dialog.locator('input[type="date"]')
-    await dates.nth(0).fill('2030-05-10')
-    await dates.nth(1).fill('2030-05-01')
+    const dates = dialog.getByPlaceholder('DD/MM/YYYY')
+    await dates.nth(0).fill('10/05/2030')
+    await dates.nth(1).fill('01/05/2030')
     await expect(dialog.getByText('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.')).toBeVisible()
-    await dates.nth(0).fill('2030-05-01')
-    await dates.nth(1).fill('2030-05-10')
+    await dates.nth(0).fill('01/05/2030')
+    await dates.nth(1).fill('10/05/2030')
     await expect(dialog.getByText('Không có sự kiện để liên kết')).toBeVisible()
     await dates.nth(0).fill('')
     await dates.nth(1).fill('')

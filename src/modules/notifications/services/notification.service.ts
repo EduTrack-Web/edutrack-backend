@@ -30,6 +30,12 @@ const mapNotificationResponse = (doc: RawNotificationDoc): NotificationResponse 
   updatedAt: doc.updatedAt ? doc.updatedAt.toISOString() : new Date().toISOString(),
 })
 
+let notifyRecipient: ((userId: string) => void) | undefined
+
+export const onNotificationCreated = (listener: (userId: string) => void): void => {
+  notifyRecipient = listener
+}
+
 export const notificationService = {
   getNotifications: async (
     userId: string,
@@ -66,8 +72,9 @@ export const notificationService = {
 
   createNotification: async (data: CreateNotificationInput): Promise<NotificationResponse | null> => {
     try {
-      const created = await notificationRepository.create(data)
-      return mapNotificationResponse(created as unknown as RawNotificationDoc)
+      const created = mapNotificationResponse(await notificationRepository.create(data) as unknown as RawNotificationDoc)
+      notifyRecipient?.(created.userId)
+      return created
     } catch (error) {
       console.error('[NotificationService] Lỗi tạo thông báo:', error)
       return null

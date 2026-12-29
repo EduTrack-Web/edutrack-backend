@@ -10,6 +10,8 @@ import { join, resolve } from 'node:path'
 import mongoose from 'mongoose'
 
 import { createAccessToken } from '@/modules/auth/services/token.service.js'
+import { disconnectChatUserSockets } from '@/modules/chat/realtime/chat.realtime.js'
+import { chatAttachmentStorageService } from '@/modules/chat/services/chat-attachment-storage.service.js'
 
 import { befriend } from '../tests/support/fixtures.js'
 import { connectTestDatabase, dropTestDatabase, seedUser, startTestServer } from '../tests/support/test-context.js'
@@ -26,6 +28,12 @@ const readJson = async (req: IncomingMessage): Promise<Record<string, unknown>> 
   const chunks: Buffer[] = []
   for await (const chunk of req) chunks.push(chunk as Buffer)
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown> : {}
+}
+
+const uploadedFiles: Array<{ buffer: Buffer; mimeType: string }> = []
+chatAttachmentStorageService.uploadFile = async (file, meta) => {
+  const index = uploadedFiles.push({ buffer: file.buffer, mimeType: meta.mimeType }) - 1
+  return { publicId: `e2e-${index}`, url: `http://127.0.0.1:${PORTS.control}/files/${index}`, resourceType: meta.resourceType }
 }
 
 const main = async (): Promise<void> => {
@@ -60,6 +68,11 @@ const main = async (): Promise<void> => {
         const web = await fetch(`http://localhost:${PORTS.web}`).then((r) => r.ok).catch(() => false)
         return web ? send(200, { ok: true }) : send(503, { ok: false })
       }
+      const stored = uploadedFiles[Number(url.pathname.match(/^\/files\/(\d+)$/)?.[1] ?? -1)]
+      if (req.method === 'GET' && stored) {
+        res.writeHead(200, { 'content-type': stored.mimeType })
+        return void res.end(stored.buffer)
+      }
       if (req.method === 'POST' && url.pathname === '/users') {
         const user = await seedUser((await readJson(req)).overrides as Record<string, unknown> ?? {})
         return send(200, { user, token: createAccessToken(user.id, user.role) })
@@ -67,6 +80,10 @@ const main = async (): Promise<void> => {
       if (req.method === 'POST' && url.pathname === '/friends') {
         const { a, b } = await readJson(req) as { a: { id: string }; b: { id: string } }
         return send(200, { id: await befriend(a as never, b as never) })
+      }
+      if (req.method === 'POST' && url.pathname === '/drop-sockets') {
+        disconnectChatUserSockets(String((await readJson(req)).userId))
+        return send(200, { ok: true })
       }
       if (req.method === 'GET' && url.pathname === '/otp') {
         const email = url.searchParams.get('email') ?? ''

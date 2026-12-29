@@ -1,16 +1,22 @@
-import type { RequestHandler } from 'express'
+import type { RequestHandler, Response } from 'express'
 
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import {
   CHAT_SOCKET_SERVER_KEY,
+  publishChatMessageUpdated,
+  publishChatRequestsChanged,
   publishConversationRead,
   publishGroupInvitationReceived,
   publishGroupMembershipAdded,
   publishGroupMembershipRemoved,
+  publishGroupUpdated,
+  publishNewDirectMessage,
   type ChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
 import { chatGroupsService } from '@/modules/chat/services/chat-groups.service.js'
-import type { ChatGroupSummary } from '@/modules/chat/types/chat.types.js'
+import { chatRequestsService } from '@/modules/chat/services/chat-requests.service.js'
+import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
+import type { ChatGroupDetail, ChatGroupSummary, ChatUserSummary } from '@/modules/chat/types/chat.types.js'
 
 const userIdFrom = (locals: Record<string, unknown>): string =>
   (locals.auth as AuthenticatedRequestLocals).userId
@@ -34,38 +40,79 @@ const toGroupSummary = (group: ChatGroupSummary, role: ChatGroupSummary['role'])
   updatedAt: group.updatedAt,
 })
 
+const announceGroupUpdated = (response: Response, group: ChatGroupDetail): void => {
+  publishGroupUpdated(
+    response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+    {
+      groupId: group.id,
+      name: group.name,
+      description: group.description,
+      ...(group.avatarUrl ? { avatarUrl: group.avatarUrl } : {}),
+      memberCount: group.memberCount,
+    },
+    group.members.map((member) => member.user.id),
+  )
+}
+
+const deliverInvitations = async (
+  response: Response,
+  group: ChatGroupDetail,
+  invitations: ChatGroupDetail['invitations'],
+  inviter: ChatUserSummary,
+): Promise<void> => {
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  await Promise.all(invitations.map(async (invitation) => {
+    const delivered = await chatRequestsService.deliverGroupInvitation(
+      { id: invitation.id, inviteeId: invitation.user.id, groupId: group.id, groupName: group.name },
+      inviter,
+    )
+    if (!io) return
+    if (delivered) publishNewDirectMessage(io, delivered.message, delivered.participantId)
+    publishGroupInvitationReceived(io, {
+      inviteeId: invitation.user.id,
+      invitation: {
+        id: invitation.id,
+        createdAt: invitation.createdAt,
+        group: {
+          id: group.id,
+          name: group.name,
+          description: group.description,
+          memberCount: group.memberCount,
+          historyVisibility: group.historyVisibility,
+        },
+        invitedBy: inviter,
+      },
+    })
+  }))
+}
+
+const publishInvitationResolved = async (response: Response, invitationId: string): Promise<void> => {
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (!io) return
+  const messages = await directConversationsService.getInvitationMessages(invitationId)
+  for (const message of messages) {
+    publishChatMessageUpdated(io, {
+      conversationType: 'direct',
+      conversationId: message.conversationId,
+      message,
+    })
+  }
+}
+
 export const createChatGroup: RequestHandler = async (request, response) => {
   const userId = userIdFrom(response.locals)
   const result = await chatGroupsService.createGroup(userId, request.body)
+  const owner = result.group.members.find((member) => member.user.id === userId)?.user
   const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
   if (io) {
-    const owner = result.group.members.find((member) => member.user.id === userId)?.user
     const memberSummary = toGroupSummary(result.group, 'member')
     for (const member of result.group.members) {
       if (member.user.id !== userId) {
         publishGroupMembershipAdded(io, { group: memberSummary, userId: member.user.id })
       }
     }
-    if (owner) {
-      for (const invitation of result.group.invitations) {
-        publishGroupInvitationReceived(io, {
-          inviteeId: invitation.user.id,
-          invitation: {
-            id: invitation.id,
-            createdAt: invitation.createdAt,
-            group: {
-              id: result.group.id,
-              name: result.group.name,
-              description: result.group.description,
-              memberCount: result.group.memberCount,
-              historyVisibility: result.group.historyVisibility,
-            },
-            invitedBy: owner,
-          },
-        })
-      }
-    }
   }
+  if (owner) await deliverInvitations(response, result.group, result.group.invitations, owner)
   response.status(201).json({
     success: true,
     data: result,
@@ -92,6 +139,7 @@ export const updateChatGroup: RequestHandler = async (request, response) => {
     pathValue(request.params.groupId),
     request.body,
   )
+  announceGroupUpdated(response, group)
   response.json({
     success: true,
     data: { group },
@@ -113,6 +161,7 @@ export const uploadChatGroupAvatar: RequestHandler = async (request, response) =
     pathValue(request.params.groupId),
     request.file,
   )
+  announceGroupUpdated(response, group)
   response.json({
     success: true,
     data: { group },
@@ -127,42 +176,30 @@ export const addChatGroupMembers: RequestHandler = async (request, response) => 
     pathValue(request.params.groupId),
     request.body,
   )
+  const requestedIds = new Set(
+    Array.isArray((request.body as { participantIds?: unknown })?.participantIds)
+      ? (request.body as { participantIds: unknown[] }).participantIds.filter((id): id is string => typeof id === 'string')
+      : [],
+  )
+  const actor = group.members.find((member) => member.user.id === userId)?.user
   const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
   if (io) {
-    const requestedIds = new Set(
-      Array.isArray((request.body as { participantIds?: unknown })?.participantIds)
-        ? (request.body as { participantIds: unknown[] }).participantIds.filter((id): id is string => typeof id === 'string')
-        : [],
-    )
-    const actor = group.members.find((member) => member.user.id === userId)?.user
     const memberSummary = toGroupSummary(group, 'member')
     for (const member of group.members) {
       if (member.user.id !== userId && requestedIds.has(member.user.id)) {
         publishGroupMembershipAdded(io, { group: memberSummary, userId: member.user.id })
       }
     }
-    if (actor) {
-      for (const invitation of group.invitations) {
-        if (requestedIds.has(invitation.user.id)) {
-          publishGroupInvitationReceived(io, {
-            inviteeId: invitation.user.id,
-            invitation: {
-              id: invitation.id,
-              createdAt: invitation.createdAt,
-              group: {
-                id: group.id,
-                name: group.name,
-                description: group.description,
-                memberCount: group.memberCount,
-                historyVisibility: group.historyVisibility,
-              },
-              invitedBy: actor,
-            },
-          })
-        }
-      }
-    }
   }
+  if (actor) {
+    await deliverInvitations(
+      response,
+      group,
+      group.invitations.filter((invitation) => requestedIds.has(invitation.user.id)),
+      actor,
+    )
+  }
+  announceGroupUpdated(response, group)
   response.status(201).json({
     success: true,
     data: { group },
@@ -177,6 +214,7 @@ export const updateChatGroupMemberRole: RequestHandler = async (request, respons
     pathValue(request.params.memberId),
     request.body,
   )
+  announceGroupUpdated(response, group)
   response.json({
     success: true,
     data: { group },
@@ -194,6 +232,7 @@ export const removeChatGroupMember: RequestHandler = async (request, response) =
   )
   const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
   if (io) publishGroupMembershipRemoved(io, groupId, memberId)
+  announceGroupUpdated(response, group)
   response.json({
     success: true,
     data: { group },
@@ -207,6 +246,7 @@ export const leaveChatGroup: RequestHandler = async (request, response) => {
   await chatGroupsService.leaveGroup(userId, groupId)
   const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
   if (io) publishGroupMembershipRemoved(io, groupId, userId)
+  publishGroupUpdated(io, { groupId })
   response.json({
     success: true,
     data: null,
@@ -248,6 +288,10 @@ export const joinChatGroupByInvite: RequestHandler = async (request, response) =
     })
     return
   }
+  publishGroupUpdated(
+    response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+    { groupId: group.id, memberCount: group.memberCount },
+  )
   response.status(201).json({
     success: true,
     data: { pendingApproval: false, group },
@@ -256,11 +300,22 @@ export const joinChatGroupByInvite: RequestHandler = async (request, response) =
 }
 
 export const cancelChatGroupInvitation: RequestHandler = async (request, response) => {
+  const invitationId = pathValue(request.params.invitationId)
+  const inviteeId = await chatRequestsService.findInviteeId(invitationId)
   const group = await chatGroupsService.cancelInvitation(
     userIdFrom(response.locals),
     pathValue(request.params.groupId),
-    pathValue(request.params.invitationId),
+    invitationId,
   )
+  if (inviteeId && !await chatRequestsService.findInviteeId(invitationId)) {
+    await chatRequestsService.removeNotification(inviteeId, 'group_invitation', invitationId)
+    publishChatRequestsChanged(
+      response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+      [inviteeId],
+      { kind: 'group', action: 'revoked' },
+    )
+    await publishInvitationResolved(response, invitationId)
+  }
   response.json({
     success: true,
     data: { group },
@@ -282,6 +337,7 @@ export const approveChatGroupJoinRequest: RequestHandler = async (request, respo
       userId: approvedUserId,
     })
   }
+  announceGroupUpdated(response, group)
   response.json({
     success: true,
     data: { group },
@@ -324,9 +380,19 @@ export const getMyGroupInvitations: RequestHandler = async (_request, response) 
 }
 
 export const acceptChatGroupInvitation: RequestHandler = async (request, response) => {
-  const group = await chatGroupsService.acceptInvitationById(
-    userIdFrom(response.locals),
-    pathValue(request.params.invitationId),
+  const userId = userIdFrom(response.locals)
+  const invitationId = pathValue(request.params.invitationId)
+  const group = await chatGroupsService.acceptInvitationById(userId, invitationId)
+  await chatRequestsService.markHandled(userId, 'group_invitation', invitationId)
+  publishChatRequestsChanged(
+    response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+    [userId],
+    { kind: 'group', action: 'accepted' },
+  )
+  await publishInvitationResolved(response, invitationId)
+  publishGroupUpdated(
+    response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+    { groupId: group.id, memberCount: group.memberCount },
   )
   response.status(201).json({
     success: true,
@@ -336,10 +402,16 @@ export const acceptChatGroupInvitation: RequestHandler = async (request, respons
 }
 
 export const declineChatGroupInvitation: RequestHandler = async (request, response) => {
-  await chatGroupsService.declineInvitationById(
-    userIdFrom(response.locals),
-    pathValue(request.params.invitationId),
+  const userId = userIdFrom(response.locals)
+  const invitationId = pathValue(request.params.invitationId)
+  await chatGroupsService.declineInvitationById(userId, invitationId)
+  await chatRequestsService.markHandled(userId, 'group_invitation', invitationId)
+  publishChatRequestsChanged(
+    response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined,
+    [userId],
+    { kind: 'group', action: 'declined' },
   )
+  await publishInvitationResolved(response, invitationId)
   response.json({
     success: true,
     data: null,

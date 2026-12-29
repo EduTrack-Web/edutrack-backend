@@ -23,6 +23,11 @@ const chatGroupSchema = new Schema(
     inviteLinksEnabled: { type: Boolean, required: true, default: true },
     requireJoinApproval: { type: Boolean, required: true, default: false },
     joinQuestions: { type: [String], default: [] },
+    memberPermissions: {
+      editName: { type: Boolean, default: false },
+      editAvatar: { type: Boolean, default: false },
+      shareLink: { type: Boolean, default: false },
+    },
     historyVisibility: { type: String, enum: CHAT_GROUP_HISTORY_VALUES, required: true, default: CHAT_GROUP_DEFAULT_HISTORY_VISIBILITY },
     status: { type: String, enum: ['active'], required: true, default: 'active' },
   },

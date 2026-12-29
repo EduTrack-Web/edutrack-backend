@@ -9,7 +9,11 @@ import { ChatGroupModel } from '@/modules/chat/models/chat-group.model.js'
 import { ChatMessageModel } from '@/modules/chat/models/chat-message.model.js'
 import { FriendshipModel } from '@/modules/chat/models/friendship.model.js'
 import { UserBlockModel } from '@/modules/chat/models/user-block.model.js'
-import type { ChatGroupHistoryVisibility, ChatGroupRole } from '@/modules/chat/config/chat.config.js'
+import type {
+  ChatGroupHistoryVisibility,
+  ChatGroupMemberPermissions,
+  ChatGroupRole,
+} from '@/modules/chat/config/chat.config.js'
 
 export const chatGroupsRepository = {
   findActiveUserById: (userId: string) =>
@@ -78,9 +82,14 @@ export const chatGroupsRepository = {
     expiresAt: Date
   }) => ChatGroupInviteLinkModel.create(input),
 
-  revokeActiveInviteLinks: (groupId: string, revokedAt: Date) =>
+  revokeActiveInviteLinks: (groupId: string, revokedAt: Date, createdByIds?: readonly string[]) =>
     ChatGroupInviteLinkModel.updateMany(
-      { groupId, revokedAt: null, expiresAt: { $gt: revokedAt } },
+      {
+        groupId,
+        revokedAt: null,
+        expiresAt: { $gt: revokedAt },
+        ...(createdByIds ? { createdById: { $in: createdByIds } } : {}),
+      },
       { $set: { revokedAt } },
     ),
 
@@ -212,13 +221,19 @@ export const chatGroupsRepository = {
       requireJoinApproval?: boolean
       joinQuestions?: string[]
       ownerId?: string
+      memberPermissions?: Partial<ChatGroupMemberPermissions>
     },
-  ) =>
-    ChatGroupModel.findOneAndUpdate(
+  ) => {
+    const { memberPermissions = {}, ...fields } = update
+    const permissionFields = Object.fromEntries(
+      Object.entries(memberPermissions).map(([key, value]) => [`memberPermissions.${key}`, value]),
+    )
+    return ChatGroupModel.findOneAndUpdate(
       { _id: groupId, status: 'active' },
-      { $set: update },
+      { $set: { ...fields, ...permissionFields } },
       { returnDocument: 'after' },
-    ).lean(),
+    ).lean()
+  },
 
   cancelPendingInvitationById: (groupId: string, invitationId: string) =>
     ChatGroupInvitationModel.deleteOne({ _id: invitationId, groupId, status: 'pending' }),
