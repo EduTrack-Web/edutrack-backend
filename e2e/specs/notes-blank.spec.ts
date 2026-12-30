@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 
 import { apiAs, expect, findDocs, type Seeded, test } from '../fixtures.js'
 
@@ -81,13 +81,42 @@ test('[US-39.AC1] tạo từ sự kiện khi đã có ghi chú trống: dùng l�
   expect(await findDocs('NoteEventLink', { noteId: blankId, eventId })).toHaveLength(1)
 })
 
-test('[US-36.AC1] nút Lưu lưu ngay, không phải chờ tự lưu', async ({ member: { page, seeded } }) => {
+test('[US-36.AC1] lưu thủ công khi rời ghi chú, trình soạn không có nút Lưu thừa', async ({ member: { page, seeded } }) => {
   await page.goto('/notes')
   await createButton(page).click()
-  const save = page.getByRole('button', { name: 'Lưu', exact: true })
-  await expect(save).toBeDisabled()
   await page.locator('#note-title').fill('Lưu tay')
-  await save.click()
-  await expect.poll(async () => (await notesOf(seeded))[0]?.title, { timeout: 2_500 }).toBe('Lưu tay')
-  await expect(save).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Lưu', exact: true })).toHaveCount(0)
+  await page.goBack()
+  await page.getByRole('dialog', { name: 'Nội dung chưa được lưu' }).getByRole('button', { name: 'Lưu', exact: true }).click()
+  await expect(page).toHaveURL(/\/notes$/)
+  expect((await notesOf(seeded))[0]?.title).toBe('Lưu tay')
+})
+
+test('lưu lỗi: có nút Thử lại; từ sự kiện chỉ có một nút, lưu lỗi thì hỏi trước khi rời', async ({ member: { page, seeded } }) => {
+  const api = await apiAs(seeded)
+  const noteId = (await api.post('/notes', {})).body.data.note.id as string
+  const start = Date.now() + 86_400_000
+  const eventId = (await api.post('/calendar/events', {
+    title: 'Buổi họp', entryType: 'event', startDate: new Date(start).toISOString(), endDate: new Date(start + 3_600_000).toISOString(),
+  })).body.data.event.id as string
+  expect((await api.post(`/notes/${noteId}/events`, { eventId })).status).toBe(201)
+  await page.goto(`/notes/${noteId}`)
+  const blockSave = async (route: Route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 500, json: {} }) : route.fallback())
+  await page.route(/\/api\/v1\/notes\/[a-f0-9]{24}$/, blockSave)
+  await page.locator('#note-title').fill('Bị lỗi')
+  const retry = page.getByRole('button', { name: 'Thử lại', exact: true })
+  await expect(retry).toBeVisible({ timeout: 15_000 })
+  await page.unroute(/\/api\/v1\/notes\/[a-f0-9]{24}$/, blockSave)
+  await retry.click()
+  await expect(retry).toHaveCount(0)
+  expect((await notesOf(seeded))[0]?.title).toBe('Bị lỗi')
+
+  await page.goto(`/notes/${noteId}?returnEventId=${eventId}`)
+  const back = page.getByRole('button', { name: 'Lưu và về sự kiện', exact: true })
+  await expect(back).toHaveCount(1)
+  await page.route(/\/api\/v1\/notes\/[a-f0-9]{24}$/, blockSave)
+  await page.locator('#note-title').fill('Chưa lưu được')
+  await back.click()
+  await expect(page.getByRole('dialog', { name: 'Nội dung chưa được lưu' })).toBeVisible()
+  await expect(page).toHaveURL(/\/notes\//)
 })
