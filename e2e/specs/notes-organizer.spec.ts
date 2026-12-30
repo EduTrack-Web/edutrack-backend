@@ -74,7 +74,7 @@ test('ghim lỗi máy chủ thì trả lại trạng thái cũ', async ({ member
   await expect(page.getByRole('heading', { name: 'Đã ghim' })).toHaveCount(0)
 })
 
-test('xem theo thẻ: mỗi nhóm một hàng ngang, nhiều thẻ thì gộp nhóm, ghim đứng đầu hàng', async ({ member: { page, seeded } }) => {
+test('xem theo thẻ: nhiều thẻ thì gộp nhóm, ghim đứng đầu, thu gọn được và nhớ sau khi tải lại', async ({ member: { page, seeded } }) => {
   const { api, newNote, newTag } = await setup(seeded)
   const [tet, hsk] = [await newTag('Tết', '#e11d48'), await newTag('HSK1.0')]
   const pinned = await newNote('HSK bài 1', { tagIds: [hsk] })
@@ -90,14 +90,30 @@ test('xem theo thẻ: mỗi nhóm một hàng ngang, nhiều thẻ thì gộp nh
   expect(await groups.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('aria-label')))).toEqual([
     'Nhóm thẻ HSK1.0, 7 ghi chú', 'Nhóm thẻ HSK1.0 + Tết, 1 ghi chú', 'Nhóm thẻ Tết, 1 ghi chú', 'Nhóm thẻ Chưa gắn thẻ, 1 ghi chú',
   ])
-  expect((await titlesIn(page, /^Nhóm thẻ HSK1.0, /)).slice(0, 2)).toEqual(['HSK bài 1', 'HSK bài 7'])
+  expect((await titlesIn(page, /^Nhóm thẻ HSK1.0, /))[0]).toBe('HSK bài 1')
   await expect(card(page, 'Từ vựng Tết')).toHaveCount(1)
 
-  const row = groups.first().getByTestId('note-tag-row')
-  const tops = await row.getByRole('button', { name: /^Mở ghi chú / }).evaluateAll((nodes) => nodes.map((node) => (node.parentElement as HTMLElement).offsetTop))
-  expect(new Set(tops).size).toBe(1)
-  await page.getByRole('button', { name: 'Xem thêm ghi chú của nhóm HSK1.0' }).click()
-  await expect.poll(() => row.evaluate((node) => node.scrollLeft)).toBeGreaterThan(100)
+  const header = groups.first().getByRole('button', { name: /^HSK1\.0 / })
+  await header.click()
+  await expect(header).toHaveAttribute('aria-expanded', 'false')
+  await expect(card(page, 'HSK bài 7')).toHaveCount(0)
+  await page.reload()
+  await expect(groups).toHaveCount(4)
+  await expect(card(page, 'HSK bài 7')).toHaveCount(0)
+  await page.getByPlaceholder('Tìm theo tiêu đề hoặc nội dung').fill('HSK bài 7')
+  await expect(card(page, 'HSK bài 7')).toBeVisible()
+  await page.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' }).click()
+  await expect(card(page, 'HSK bài 7')).toHaveCount(0)
+  await header.click()
+  await expect(card(page, 'HSK bài 7')).toBeVisible()
+  await page.getByRole('button', { name: 'Thu gọn tất cả' }).click()
+  await expect(page.getByRole('button', { name: /^Mở ghi chú / })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Mở tất cả' }).click()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(groups.first().getByRole('button', { name: /^Mở ghi chú / })).toHaveCount(6)
+  await groups.first().getByRole('button', { name: 'Xem thêm 1 ghi chú' }).click()
+  await expect(groups.first().getByRole('button', { name: /^Mở ghi chú / })).toHaveCount(7)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
   await api.patch(`/note-tags/${tet}`, { name: 'An khang', color: '#0f766e' })
@@ -234,11 +250,7 @@ test('danh mục đã bị xóa ở tab khác: báo rõ và tải lại danh sá
   await expect(card(page, 'Còn nguyên')).toBeVisible()
   await api.delete(`/note-folders/${folderId}`)
   await page.getByRole('button', { name: 'Tạo ghi chú', exact: true }).click()
-  await page.locator('#note-title').fill('Viết dở')
-  await expect(page.getByText('Danh mục không còn tồn tại. Ghi chú được lưu ngoài danh mục.')).toBeVisible()
-  await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Trở lại danh sách ghi chú' }).click()
-  await expect(card(page, 'Viết dở')).toBeVisible()
+  await expect(page.getByText('Danh mục không còn tồn tại.')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Vị trí danh mục' }).getByText('Tất cả danh mục')).toHaveAttribute('aria-current', 'page')
   await expect(card(page, 'Còn nguyên')).toBeVisible()
 })
@@ -282,4 +294,38 @@ test('điện thoại: tên danh mục dài không làm hộp chọn và trang b
   expect(box.x + box.width).toBeLessThanOrEqual(390)
   await dialog.getByRole('button', { name: 'Chuyển', exact: true }).click()
   await expect(page.getByText(/^Đã chuyển ghi chú vào/)).toBeVisible()
+})
+
+test.describe('điện thoại', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test('nhập mã màu thẻ và tìm thẻ: bàn phím làm trang cuộn hay đổi cỡ thì ô nhập vẫn mở', async ({ member: { page, seeded } }) => {
+    const { newNote, newTag } = await setup(seeded)
+    await newTag('Toán')
+    await newNote('Có thẻ')
+    await page.goto('/notes')
+    const keyboardAppears = () => page.evaluate(() => {
+      document.querySelector('[aria-modal="true"]')?.dispatchEvent(new Event('scroll'))
+      document.dispatchEvent(new Event('scroll', { bubbles: true }))
+      window.dispatchEvent(new Event('resize'))
+    })
+    await page.getByRole('button', { name: 'Lọc theo thẻ' }).tap()
+    const search = page.getByRole('textbox', { name: 'Tìm kiếm trong thẻ' })
+    await search.tap()
+    await keyboardAppears()
+    await search.fill('Toá')
+    await expect(page.getByRole('option', { name: /Toán/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    await chooseAction(page, 'Có thẻ', 'Gắn thẻ')
+    await page.getByRole('button', { name: 'Tùy chỉnh màu' }).tap()
+    const hex = page.getByRole('textbox', { name: 'Mã màu' })
+    await hex.tap()
+    await keyboardAppears()
+    await expect(hex).toBeFocused()
+    await hex.fill('#123456')
+    await page.locator('#new-note-tag').fill('Lý')
+    await page.getByRole('button', { name: 'Tạo thẻ', exact: true }).click()
+    await expect.poll(async () => (await findDocs<{ name: string; color: string }>('NoteTag', { name: 'Lý' }))[0]?.color).toBe('#123456')
+  })
 })

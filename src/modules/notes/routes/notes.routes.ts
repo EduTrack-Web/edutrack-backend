@@ -8,11 +8,13 @@ import {
   deleteTag,
   deleteNotePermanently,
   duplicateNote,
+  getBlankNotes,
   getNote,
   getNotes,
   getNoteTags,
   getTrashedNotes,
   getUserTags,
+  moveNotesToTrash,
   moveNoteToTrash,
   restoreNote,
   removeNoteTag,
@@ -68,6 +70,8 @@ notesRouter.get('/', getNotes)
 notesRouter.post('/', requireCsrf, createNote)
 notesRouter.put('/preferences', requireCsrf, updateNotePreferences)
 notesRouter.patch('/placements', requireCsrf, moveNotes)
+notesRouter.post('/trash', requireCsrf, moveNotesToTrash)
+notesRouter.get('/blank', getBlankNotes)
 notesRouter.get('/linkable-events', searchLinkableEvents)
 notesRouter.get('/access-requests/unseen-count', getUnseenNoteAccessRequestCount)
 notesRouter.post('/access-requests/seen', requireCsrf, markNoteAccessRequestsSeen)

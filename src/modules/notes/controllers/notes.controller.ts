@@ -137,6 +137,16 @@ export const moveNoteToTrash: RequestHandler = async (request, response) => {
   response.json({ success: true, data: { note }, message: 'Đã chuyển ghi chú vào thùng rác.' })
 }
 
+export const moveNotesToTrash: RequestHandler = async (request, response) => {
+  const result = await notesService.moveNotesToTrash(userIdFrom(response.locals), request.body)
+  response.json({ success: true, data: result, message: 'Đã chuyển ghi chú vào thùng rác.' })
+}
+
+export const getBlankNotes: RequestHandler = async (_request, response) => {
+  const notes = await notesService.getBlankNotes(userIdFrom(response.locals))
+  response.json({ success: true, data: { notes } })
+}
+
 export const restoreNote: RequestHandler = async (request, response) => {
   const note = await notesService.restoreNote(userIdFrom(response.locals), noteIdFrom(request.params.noteId))
   response.json({ success: true, data: { note }, message: 'Đã khôi phục ghi chú.' })

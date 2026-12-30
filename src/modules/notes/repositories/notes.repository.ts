@@ -1,5 +1,5 @@
 import { NoteModel } from '@/modules/notes/models/note.model.js'
-import type { NoteBackground } from '@/modules/notes/config/notes.config.js'
+import { NOTE_DEFAULT_TITLE, type NoteBackground } from '@/modules/notes/config/notes.config.js'
 import type { NoteContentNode } from '@/modules/notes/types/notes.types.js'
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -7,6 +7,12 @@ const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]
 export const notesRepository = {
   findNotesByUserId: (userId: string) =>
     NoteModel.find({ ownerId: userId, deletedAt: null }).sort({ updatedAt: -1 }).lean(),
+
+  findUntitledNotesWithoutText: (userId: string) =>
+    NoteModel.find({ ownerId: userId, deletedAt: null, title: NOTE_DEFAULT_TITLE, plainText: '' })
+      .sort({ updatedAt: -1 })
+      .select('title content updatedAt')
+      .lean(),
 
   findAccessibleNotes: (
     userId: string,
@@ -77,6 +83,18 @@ export const notesRepository = {
       { $set: { deletedAt, purgeAt } },
       { returnDocument: 'after', runValidators: true },
     ),
+
+  moveOwnedNotesToTrash: async (
+    userId: string,
+    noteIds: readonly string[],
+    deletedAt: Date,
+    purgeAt: Date,
+  ): Promise<string[]> => {
+    const filter = { _id: { $in: noteIds }, ownerId: userId }
+    await NoteModel.updateMany({ ...filter, deletedAt: null }, { $set: { deletedAt, purgeAt } })
+    const moved = await NoteModel.find({ ...filter, deletedAt }).select('_id').lean()
+    return moved.map((note) => String(note._id))
+  },
 
   restoreOwnedNote: (userId: string, noteId: string) =>
     NoteModel.findOneAndUpdate(

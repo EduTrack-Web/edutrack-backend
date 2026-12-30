@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { apiAs, expect, findDocs, type Seeded, test } from '../fixtures.js'
+import { apiAs, expect, findDocs, type Seeded, seedUser, test } from '../fixtures.js'
 
 const setup = async (seeded: Seeded) => {
   const api = await apiAs(seeded)
@@ -103,6 +103,55 @@ test('đổi danh mục thì bỏ chọn; ghi chú bị xóa ở nơi khác đư
   await expect(page.getByText(/1 ghi chú không chuyển được/)).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(card(page, 'Cũng bị xóa')).toHaveCount(0)
+})
+
+test('thanh chọn luôn nằm cuối màn hình dù danh sách ngắn, đủ chỗ ở điện thoại nhỏ', async ({ member: { page, seeded } }) => {
+  const { newNote, newFolder } = await setup(seeded)
+  await newNote('Duy nhất')
+  const empty = await newFolder('Trống')
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size)
+    for (const url of ['/notes', `/notes?view=folders&folder=${empty}`]) {
+      await page.goto(url)
+      await page.getByRole('button', { name: 'Chọn', exact: true }).click()
+      const box = await bar(page).boundingBox()
+      const footerTop = (await page.locator('footer').boundingBox())?.y ?? 0
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(Math.min(size.height, footerTop) - 30)
+      expect((box?.x ?? 0)).toBeGreaterThanOrEqual(12)
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width - 12)
+      expect(await bar(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0)
+    }
+  }
+})
+
+test('chọn nhiều rồi chuyển vào thùng rác: có xác nhận, bỏ qua ghi chú của người khác, khôi phục được', async ({ member: { page, seeded } }) => {
+  const { newNote } = await setup(seeded)
+  const [one, two] = [await newNote('Bỏ một'), await newNote('Bỏ hai')]
+  await newNote('Giữ lại')
+  const other = await seedUser()
+  const otherApi = await apiAs(other)
+  const shared = (await otherApi.post('/notes', { title: 'Của bạn' })).body.data.note.id as string
+  await otherApi.put(`/notes/${shared}/collaborators`, { userId: seeded.user.id, permission: 'edit' })
+  await page.goto('/notes')
+  for (const name of ['Bỏ một', 'Bỏ hai', 'Của bạn']) await card(page, name).click({ modifiers: ['Control'] })
+  await bar(page).getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Chuyển 2 ghi chú vào thùng rác?' })
+  await expect(dialog).toContainText('1 ghi chú do người khác chia sẻ được giữ nguyên')
+  await dialog.getByRole('button', { name: 'Hủy' }).click()
+  await expect(bar(page)).toContainText('Đã chọn 3')
+  await bar(page).getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
+  await dialog.getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
+  await expect(page.getByText('Đã chuyển 2 ghi chú vào thùng rác.')).toBeVisible()
+  await expect(bar(page)).toHaveCount(0)
+  await expect(card(page, 'Bỏ một')).toHaveCount(0)
+  await expect(card(page, 'Của bạn')).toBeVisible()
+  for (const id of [one, two]) expect((await findDocs<{ deletedAt: string | null }>('Note', { _id: id }))[0]?.deletedAt).toBeTruthy()
+  expect((await findDocs<{ deletedAt: string | null }>('Note', { _id: shared }))[0]?.deletedAt).toBeNull()
+
+  await card(page, 'Của bạn').click({ modifiers: ['Control'] })
+  await bar(page).getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
+  await expect(page.getByText(/Chỉ chủ sở hữu mới xóa được/)).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('sắp xếp trong danh mục: sửa gần nhất, A–Z, Z–A; giữ khi mở ghi chú rồi quay lại', async ({ member: { page, seeded } }) => {

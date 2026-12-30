@@ -29,6 +29,7 @@ import {
   validateNoteContent,
   validateNoteImageReferences,
 } from '@/modules/notes/validation/note-content.validation.js'
+import { requireNoteIds } from '@/modules/notes/validation/note-ids.validation.js'
 
 const emptyDocument: NoteContentNode = { type: 'doc', content: [{ type: 'paragraph' }] }
 
@@ -48,6 +49,7 @@ export interface PersistedNote {
 
 export interface NotesRepositoryContract {
   findNotesByUserId: (userId: string) => PromiseLike<unknown[]>
+  findUntitledNotesWithoutText: (userId: string) => PromiseLike<unknown[]>
   findAccessibleNotes: (
     userId: string,
     sharedNoteIds: readonly string[],
@@ -76,6 +78,12 @@ export interface NotesRepositoryContract {
     update: { title: string; content: NoteContentNode; plainText: string; background?: NoteBackground },
   ) => PromiseLike<unknown | null>
   moveOwnedNoteToTrash: (userId: string, noteId: string, deletedAt: Date, purgeAt: Date) => PromiseLike<unknown | null>
+  moveOwnedNotesToTrash: (
+    userId: string,
+    noteIds: readonly string[],
+    deletedAt: Date,
+    purgeAt: Date,
+  ) => PromiseLike<string[]>
   restoreOwnedNote: (userId: string, noteId: string) => PromiseLike<unknown | null>
   deleteOwnedTrashedNote: (userId: string, noteId: string) => PromiseLike<unknown | null>
   findExpiredTrashedNotes: (now: Date, limit: number) => PromiseLike<unknown[]>
@@ -305,17 +313,20 @@ export const createNotesService = (
     })
   },
 
-  async createNote(userId: string, input: unknown): Promise<NoteDetail> {
+  async getBlankNotes(userId: string): Promise<{ id: string; title: string }[]> {
+    const candidates = await repository.findUntitledNotesWithoutText(userId)
+    return candidates.map((note) => note as PersistedNote)
+      .filter((note) => isBlankNoteContent(validateNoteContent(note.content)))
+      .map((note) => ({ id: String(note._id), title: note.title }))
+  },
+
+  async createNote(userId: string, input?: unknown): Promise<NoteDetail> {
     const payload = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {}
     const { title, content, background } = parseNoteInput(
       { title: payload.title ?? '', content: payload.content ?? emptyDocument, background: payload.background },
       userId,
       new Set(),
     )
-    if (title === NOTE_DEFAULT_TITLE && isBlankNoteContent(content)) {
-      const message = 'Vui lòng nhập tiêu đề hoặc nội dung cho ghi chú.'
-      throw new AppError(422, 'NOTE_EMPTY', message, { title: message })
-    }
     const note = await repository.createNote(userId, title, content, extractPlainText(content), background ?? 'default')
     const detail = toDetail(note as PersistedNote)
     dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
@@ -466,6 +477,16 @@ export const createNotesService = (
       noteId,
     })
     return toTrashedSummary(note as PersistedNote)
+  },
+
+  async moveNotesToTrash(userId: string, input: unknown, now = new Date()): Promise<{ noteIds: string[] }> {
+    const requestedIds = requireNoteIds(typeof input === 'object' && input !== null && 'noteIds' in input ? input.noteIds : null)
+    const purgeAt = new Date(now.getTime() + NOTE_TRASH_RETENTION_MS)
+    const noteIds = await repository.moveOwnedNotesToTrash(userId, requestedIds, now, purgeAt)
+    if (noteIds[0]) {
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', { action: 'trashed', noteId: noteIds[0] })
+    }
+    return { noteIds }
   },
 
   async restoreNote(userId: string, noteId: string): Promise<NoteDetail> {

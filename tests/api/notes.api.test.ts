@@ -45,7 +45,7 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
   }
 
   it('[US-35.AC1][US-35.AC2][US-35.AC3] tạo ghi chú mặc định, giới hạn 200 ký tự và tiêu đề trống về mặc định', async () => {
-    const created = await asOwner.post('/notes', { content: doc('Bài tập') })
+    const created = await asOwner.post('/notes', {})
     const note = created.body.data.note
     assert.equal(note.title, 'Ghi chú không tiêu đề')
     assert.equal(note.background, 'default')
@@ -58,22 +58,22 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
     assert.equal(blank.body.data.note.title, 'Ghi chú không tiêu đề')
   })
 
-  it('không tạo ghi chú khi cả tiêu đề và nội dung đều trống, kể cả từ sự kiện', async () => {
+  it('liệt kê ghi chú trống của riêng mình; tạo kèm nội dung và tạo từ sự kiện', async () => {
     const start = new Date(Date.now() + 86_400_000)
     const event = await EventModel.create({
       userId: owner.id, title: 'Buổi học', entryType: 'event', startDate: start, endDate: new Date(start.getTime() + 3_600_000),
     })
     const linkedPath = `/notes/events/${String(event._id)}/linked-notes`
-    const before = await NoteModel.countDocuments({ ownerId: owner.id })
-    const emptyBodies = [undefined, {}, { title: '  ' }, { content: doc('   ') }, { background: 'blue' }]
-    for (const body of emptyBodies) {
-      const refused = await asOwner.post('/notes', body)
-      assert.equal(refused.status, 422, refused.text)
-      assert.equal(refused.body.code, 'NOTE_EMPTY')
-    }
-    assert.equal((await asOwner.post(linkedPath, { eventPermission: 'view' })).body.code, 'NOTE_EMPTY')
-    assert.equal(await NoteModel.countDocuments({ ownerId: owner.id }), before)
-    assert.equal(await NoteEventLinkModel.countDocuments({ eventId: event._id }), 0)
+    const blankIds = async (client: typeof asOwner) =>
+      ((await client.get('/notes/blank')).body.data.notes as { id: string }[]).map((note) => note.id)
+    const before = await blankIds(asOwner)
+    const blank = (await asOwner.post('/notes', undefined)).body.data.note.id as string
+    const fromEvent = (await asOwner.post(linkedPath, { eventPermission: 'view' })).body.data.note.id as string
+    assert.deepEqual(new Set(await blankIds(asOwner)), new Set([...before, blank, fromEvent]))
+    assert.deepEqual(await blankIds(asFriend), [])
+    await asOwner.patch(`/notes/${blank}`, { title: '', content: doc('có chữ') })
+    await asOwner.delete(`/notes/${fromEvent}`)
+    assert.deepEqual(await blankIds(asOwner), before)
 
     const created = await asOwner.post('/notes', { title: 'Đủ ý', content: doc('Đạo hàm'), background: 'blue' })
     assert.equal(created.status, 201, created.text)
@@ -87,6 +87,26 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
     assert.equal(linked.body.data.note.title, 'Biên bản họp')
     const link = await NoteEventLinkModel.findOne({ noteId: linked.body.data.note.id }).lean()
     assert.equal(link?.eventPermission, 'comment')
+  })
+
+  it('[US-37.AC1][US-37.AC3] chuyển nhiều ghi chú vào thùng rác: chỉ ghi chú của mình, không đổi lần xóa trước', async () => {
+    const mine = [await newNote(asOwner, 'Rác 1'), await newNote(asOwner, 'Rác 2')]
+    const shared = await newNote(asFriend, 'Của bạn')
+    assert.equal((await asFriend.put(`/notes/${shared}/collaborators`, { userId: owner.id, permission: 'edit' })).status, 200)
+    const already = await newNote(asOwner, 'Đã xóa trước')
+    await asOwner.delete(`/notes/${already}`)
+    const deletedAt = (await NoteModel.findById(already).lean())?.deletedAt
+    const moved = await asOwner.post('/notes/trash', { noteIds: [...mine, mine[0], shared, already] })
+    assert.equal(moved.status, 200, moved.text)
+    assert.deepEqual(new Set(moved.body.data.noteIds), new Set(mine))
+    assert.equal((await NoteModel.findById(shared).lean())?.deletedAt ?? null, null)
+    assert.deepEqual((await NoteModel.findById(already).lean())?.deletedAt, deletedAt)
+    const purge = await NoteModel.findById(mine[0]).lean()
+    assert.equal(Number(purge?.purgeAt) - Number(purge?.deletedAt), 30 * 86_400_000)
+    assert.equal((await asOwner.put(`/trash/notes/${mine[0]}`, {})).status, 200)
+    for (const noteIds of [undefined, [], ['x'], Array.from({ length: 201 }, () => mine[0])]) {
+      assert.equal((await asOwner.post('/notes/trash', { noteIds })).status, 422)
+    }
   })
 
   it('[US-41.AC1][US-41.AC2][US-41.AC3][US-41.AC4][US-37.AC3] chia sẻ theo mức quyền, đổi và gỡ quyền', async () => {

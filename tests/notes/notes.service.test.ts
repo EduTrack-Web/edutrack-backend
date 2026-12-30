@@ -37,6 +37,7 @@ const persistedNote = (overrides: Partial<PersistedNote> = {}): PersistedNote =>
 
 const createRepository = (overrides: Partial<NotesRepositoryContract> = {}): NotesRepositoryContract => ({
   findNotesByUserId: async () => [],
+  findUntitledNotesWithoutText: async () => [],
   findAccessibleNotes: async () => [],
   findTrashedNotesByUserId: async () => [],
   findOwnedNoteById: async () => null,
@@ -52,6 +53,7 @@ const createRepository = (overrides: Partial<NotesRepositoryContract> = {}): Not
   updateOwnedNote: async () => null,
   updateActiveNoteById: async () => null,
   moveOwnedNoteToTrash: async () => null,
+  moveOwnedNotesToTrash: async () => [],
   restoreOwnedNote: async () => null,
   deleteOwnedTrashedNote: async () => null,
   findExpiredTrashedNotes: async () => [],
@@ -127,21 +129,32 @@ test('creates an owned note with the default title when only content is given', 
   assert.equal(note.version, 1)
 })
 
-test('refuses to create a note without title and content', async () => {
-  let created = 0
-  const service = createService(createRepository({ createNote: async () => { created += 1; return persistedNote() } }))
+test('creates a blank note immediately with the default title and an empty document', async () => {
+  for (const input of [undefined, null, {}, { title: '   ' }]) {
+    let received: unknown[] = []
+    const service = createService(createRepository({
+      createNote: async (...args) => { received = args; return persistedNote() },
+    }))
+    await service.createNote(ownerId, input)
+    assert.deepEqual(received, [ownerId, NOTE_DEFAULT_TITLE, emptyContent, '', 'default'])
+  }
+})
+
+test('lists only notes that have neither text nor images as blank', async () => {
   const blankTask: NoteContentNode = {
     type: 'doc',
     content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph' }] }] }],
   }
-  const spaces: NoteContentNode = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: ' \u00a0 ' }] }] }
-  for (const input of [undefined, null, {}, { title: '   ' }, { title: NOTE_DEFAULT_TITLE }, { content: emptyContent, background: 'yellow' }, { content: blankTask }, { title: '', content: spaces }]) {
-    await assert.rejects(service.createNote(ownerId, input), (error: unknown) =>
-      error instanceof AppError && error.statusCode === 422)
+  const image: NoteContentNode = {
+    type: 'doc',
+    content: [{ type: 'image', attrs: { src: 'https://res.cloudinary.com/demo/image/upload/v1/a.png', publicId: 'a', alt: null, title: null } }],
   }
-  assert.equal(created, 0)
-  await service.createNote(ownerId, { title: 'Chỉ có tiêu đề' })
-  assert.equal(created, 1)
+  const service = createService(createRepository({
+    findUntitledNotesWithoutText: async () => [
+      persistedNote({ _id: 'n1' }), persistedNote({ _id: 'n2', content: image }), persistedNote({ _id: 'n3', content: blankTask }),
+    ],
+  }))
+  assert.deepEqual((await service.getBlankNotes(ownerId)).map((note) => note.id), ['n1', 'n3'])
 })
 
 test('uses both owner id and note id when loading an editable note', async () => {

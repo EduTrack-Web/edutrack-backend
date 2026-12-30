@@ -295,8 +295,6 @@ test.describe('Ghi chú: liên kết sự kiện', () => {
     const back = page.getByRole('button', { name: 'Lưu và về sự kiện' })
     await expect(confirm.or(back).first()).toBeVisible()
     if (await confirm.isVisible()) await confirm.click()
-    await expect(page).toHaveURL(/\/notes\/new\?/)
-    await page.locator('#note-title').fill('Biên bản họp')
     await expect(page).toHaveURL(/\/notes\/[a-f0-9]{24}/)
     const noteId = page.url().match(/notes\/([a-f0-9]{24})/)?.[1] as string
     expect(await findDocs('NoteEventLink', { noteId, eventId })).toHaveLength(1)

@@ -2,7 +2,6 @@ import { isValidObjectId } from 'mongoose'
 
 import { AppError } from '@/shared/errors/app-error.js'
 import {
-  NOTE_BULK_MOVE_MAX_COUNT,
   NOTE_FOLDER_MAX_COUNT,
   NOTE_FOLDER_MAX_DEPTH,
   NOTE_FOLDER_NAME_MAX_LENGTH,
@@ -12,6 +11,7 @@ import {
 import { noteOrganizerRepository } from '@/modules/notes/repositories/note-organizer.repository.js'
 import { noteSharesService } from '@/modules/notes/services/note-shares.service.js'
 import type { NoteFolder, NotePlacement } from '@/modules/notes/types/notes.types.js'
+import { requireNoteIds } from '@/modules/notes/validation/note-ids.validation.js'
 
 interface PersistedFolder {
   _id: unknown
@@ -239,12 +239,8 @@ export const createNoteOrganizerService = (
 
     async moveNotes(userId: string, input: unknown): Promise<{ noteIds: string[]; folderId: string | null }> {
       const { noteIds: rawIds, folderId: rawFolderId } = payloadFrom(input, ['noteIds', 'folderId'])
-      if (rawFolderId === undefined || !Array.isArray(rawIds) || rawIds.length === 0
-        || rawIds.length > NOTE_BULK_MOVE_MAX_COUNT
-        || !rawIds.every((id): id is string => typeof id === 'string' && isValidObjectId(id))) {
-        throw invalid({ noteIds: `Chỉ chuyển được từ 1 đến ${NOTE_BULK_MOVE_MAX_COUNT} ghi chú mỗi lần.` })
-      }
-      const requestedIds = [...new Set(rawIds)]
+      if (rawFolderId === undefined) throw invalid({ folderId: 'Vui lòng chọn danh mục.' })
+      const requestedIds = requireNoteIds(rawIds)
       const folderId = requireDestination(await listFolders(userId), rawFolderId)
       const allowedIds = new Set(await repository.findOwnedActiveNoteIds(userId, requestedIds))
       for (const noteId of requestedIds) {
