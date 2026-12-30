@@ -34,7 +34,8 @@ const CASES: Array<{ name: string; html?: string; text: string; json: RegExp[]; 
   {
     name: 'báo cáo Claude: mã, liên kết, trích dẫn, đường kẻ', text: 'Claude',
     html: '<h2 style="color: rgb(20, 20, 19)">Kết quả</h2><h4>Chi tiết</h4><p><span style="color: rgb(61, 61, 58); font-weight: 400">Tệp </span><code>notes.ts</code> và <a href="https://example.com">liên kết</a></p><blockquote><p>Trích dẫn</p></blockquote><hr><pre><code>if (ok) {\n  save()\n}</code></pre>',
-    json: [/"level":2/, /#3d3d3a/], shown: ['Kết quả', 'Chi tiết', 'Tệp notes.ts và liên kết', 'Trích dẫn', 'if (ok) {', '\u00a0\u00a0save()', '}'],
+    json: [/"level":2/, /#3d3d3a/, /"href":"https:\/\/example\.com"/, /"blockquote"/, /"horizontalRule"/, /"codeBlock"/],
+    shown: ['Kết quả', 'Chi tiết', 'Tệp notes.ts và liên kết', 'Trích dẫn', 'if (ok) {', '  save()', '}'],
   },
   {
     name: 'danh sách có và không có thứ tự, lồng nhau', text: 'Danh sách',
@@ -45,7 +46,7 @@ const CASES: Array<{ name: string; html?: string; text: string; json: RegExp[]; 
   {
     name: 'bảng HTML', text: 'Bảng',
     html: '<table><thead><tr><th>Mã</th><th>Kết quả</th></tr></thead><tbody><tr><td><p class=MsoNormal><b>US-36</b></p></td><td>Đạt</td></tr></tbody></table>',
-    json: [/"bold"/], shown: ['Mã | Kết quả', 'US-36  | Đạt'],
+    json: [/"bold"/, /"tableHeader"/, /"tableCell"/], shown: ['Mã', 'Kết quả', 'US-36', 'Đạt'],
   },
   { name: 'bảng Markdown dạng chữ', text: '| Mã | Kết quả |\n|---|---|\n| US-36 | Đạt |', json: [], shown: ['| Mã | Kết quả |', '| US-36 | Đạt |'] },
 ]

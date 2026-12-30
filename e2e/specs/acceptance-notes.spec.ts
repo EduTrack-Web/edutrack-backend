@@ -137,7 +137,7 @@ test.describe('Ghi chú: soạn thảo', () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
     let uploads = 0
     await page.goto(`/notes/${id}`)
-    const input = page.locator('.note-editor input[type="file"]')
+    const input = page.locator('.note-editor input[accept*="image"]')
     await input.setInputFiles({ name: 'tai-lieu.gif', mimeType: 'image/gif', buffer: png })
     await expect(page.getByText('Ảnh phải có định dạng JPEG, PNG hoặc WebP.')).toBeVisible()
     await input.setInputFiles({ name: 'to.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })
