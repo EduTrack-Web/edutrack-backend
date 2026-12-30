@@ -200,3 +200,45 @@ test('Xóa sự kiện lấy từ Google chỉ hỏi Xóa hay Hủy', async ({ m
   await dialog.getByRole('button', { name: 'Xóa', exact: true }).click()
   await expect.poll(async () => (await findDocs('Event', { _id: id })).length).toBe(0)
 })
+
+test.describe('Lịch trên điện thoại', () => {
+  test.use({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true })
+
+  test('nút + nổi: mờ khi không chạm, rõ lại khi chạm, không che phần cuối trang và mở được biểu mẫu', async ({ member: { page } }) => {
+    await page.goto('/calendar')
+    const create = page.getByRole('button', { name: 'Tạo mới sự kiện' })
+    await expect(create).toHaveCount(1)
+    await expect(create).toBeInViewport({ ratio: 1 })
+    await expect(create).toHaveCSS('opacity', '0.35')
+    await page.touchscreen.tap(8, 200)
+    await expect(create).toHaveCSS('opacity', '1')
+
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(create).toBeInViewport({ ratio: 1 })
+    const overlapped = await create.evaluate((button) => {
+      const own = button.getBoundingClientRect()
+      return [document.querySelector('main main'), document.querySelector('footer')].some((element) => {
+        const box = element?.getBoundingClientRect()
+        return !box || (box.bottom > own.top && box.top < own.bottom)
+      })
+    })
+    expect(overlapped).toBe(false)
+    await create.click()
+    await expect(page.getByPlaceholder('Thêm tiêu đề sự kiện')).toBeVisible()
+  })
+
+  test('hàng chọn kiểu xem, bộ lọc và cài đặt lấp đầy chiều ngang', async ({ member: { page } }) => {
+    await page.goto('/calendar')
+    const settings = page.getByRole('button', { name: 'Cài đặt lịch' })
+    await expect(settings).toBeVisible()
+    const [view, filter, last] = await settings.evaluate((button) =>
+      ['Chế độ xem lịch', 'Lọc loại mục'].map((label) => document.querySelector(`main main [aria-label="${label}"]`)).concat(button)
+        .map((element) => {
+          const { left, right, top } = element?.getBoundingClientRect() ?? new DOMRect()
+          return { left, right, top }
+        }))
+    expect(view?.top).toBe(last?.top)
+    expect(filter!.left - view!.right).toBeLessThan(10)
+    expect(last!.left - filter!.right).toBeLessThan(10)
+  })
+})
