@@ -103,6 +103,28 @@ test.describe('Biểu mẫu dài trên điện thoại', () => {
     await expect(form.locator('[data-form-error]')).toBeInViewport()
   })
 
+  test('tạo và chỉnh sửa lịch: bỏ trống tên rồi lưu ở cuối form thì quay về ô tên lịch', async ({ member: { page } }) => {
+    await page.goto('/calendar')
+    const form = page.locator('form').filter({ has: page.locator('#category-name') })
+    const name = form.locator('#category-name')
+    const saveFromBottom = async (button: string) => {
+      await form.getByText('Chia sẻ với người dùng khác').or(form.getByPlaceholder(/email/i)).last().scrollIntoViewIfNeeded()
+      await expect(name).not.toBeInViewport()
+      await form.getByRole('button', { name: button }).click()
+      await expect(name).toBeFocused()
+      await expect(name).toBeInViewport()
+      await expect(form.locator('#category-name-error')).toBeInViewport()
+    }
+    await page.getByRole('button', { name: 'Tạo lịch mới' }).first().click()
+    await saveFromBottom('Tạo lịch')
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click()
+    await page.getByRole('button', { name: 'Tùy chọn lịch Lịch của tôi' }).click()
+    await page.getByRole('button', { name: 'Chỉnh sửa lịch' }).click()
+    await expect(name).toHaveValue('Lịch của tôi')
+    await name.fill('')
+    await saveFromBottom('Lưu thay đổi')
+  })
+
   test('hồ sơ: bỏ trống họ tên rồi bấm Lưu ở cuối trang thì quay về ô họ tên', async ({ member: { page } }) => {
     await page.goto('/account')
     await page.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click()
