@@ -111,17 +111,23 @@ export const noteFolderAccessRepository = {
   // Chỉ vị trí do chính chủ ghi chú đặt mới chia sẻ được ghi chú
   findOwnerPlacements: async (folderIds: readonly string[], excludedUserId?: string): Promise<FolderPlacement[]> => {
     if (folderIds.length === 0) return []
-    const placements = await NotePlacementModel.find({
-      folderId: { $in: folderIds },
-      ...(excludedUserId ? { userId: { $ne: excludedUserId } } : {}),
-    }).select('noteId userId folderId').lean()
-    if (placements.length === 0) return []
-    const notes = await NoteModel.find({ _id: { $in: placements.map((item) => item.noteId) }, deletedAt: null })
-      .select('ownerId').lean()
-    const ownerByNoteId = new Map(notes.map((note) => [String(note._id), String(note.ownerId)]))
-    return placements
-      .map((item) => ({ noteId: String(item.noteId), userId: String(item.userId), folderId: String(item.folderId) }))
-      .filter((item) => ownerByNoteId.get(item.noteId) === item.userId)
+    const placements = await NotePlacementModel.aggregate<{ noteId: unknown; userId: unknown; folderId: unknown }>([
+      {
+        $match: {
+          folderId: { $in: folderIds.map((id) => new Types.ObjectId(id)) },
+          ...(excludedUserId ? { userId: { $ne: new Types.ObjectId(excludedUserId) } } : {}),
+        },
+      },
+      { $lookup: { from: NoteModel.collection.name, localField: 'noteId', foreignField: '_id', as: 'note' } },
+      { $unwind: '$note' },
+      { $match: { 'note.deletedAt': null, $expr: { $eq: ['$note.ownerId', '$userId'] } } },
+      { $project: { noteId: 1, userId: 1, folderId: 1 } },
+    ])
+    return placements.map((item) => ({
+      noteId: String(item.noteId),
+      userId: String(item.userId),
+      folderId: String(item.folderId),
+    }))
   },
 
   findPlacementFolderId: async (userId: string, noteId: string): Promise<string | null> => {

@@ -75,15 +75,21 @@ export const noteFolderAccessService = {
   },
 
   async getNoteAccessByFolder(userId: string): Promise<Record<string, FolderNoteAccess>> {
-    const [ownFolders, sharedFolders] = await Promise.all([
-      noteFolderAccessRepository.findFoldersByOwners([userId]),
-      noteFolderAccessService.getSharedFolders(userId),
+    const loadPlacements = async (loading: Promise<FolderRecord[]>) => noteFolderAccessRepository
+      .findOwnerPlacements((await loading).map((folder) => folder.id), userId)
+    const loadingOwn = noteFolderAccessRepository.findFoldersByOwners([userId])
+    const loadingShared = noteFolderAccessService.getSharedFolders(userId)
+    const [ownFolders, sharedFolders, ...placementGroups] = await Promise.all([
+      loadingOwn,
+      loadingShared,
+      loadPlacements(loadingOwn),
+      loadPlacements(loadingShared),
     ])
     const folders = new Map<string, { ownerId: string; permission: NotePermission }>([
       ...ownFolders.map((folder) => [folder.id, { ownerId: userId, permission: 'edit' }] as const),
       ...sharedFolders.map((folder) => [folder.id, folder] as const),
     ])
-    const placements = await noteFolderAccessRepository.findOwnerPlacements([...folders.keys()], userId)
+    const placements = placementGroups.flat()
     const contributorIds = [...new Set(placements
       .filter((item) => folders.get(item.folderId)?.ownerId !== item.userId)
       .map((item) => item.userId))]
