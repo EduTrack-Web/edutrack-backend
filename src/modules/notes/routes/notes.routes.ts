@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { rateLimit } from 'express-rate-limit'
 
 import { authenticate } from '@/shared/middleware/authenticate.js'
 import { requireCsrf } from '@/shared/middleware/csrf.js'
@@ -19,6 +20,7 @@ import {
   restoreNote,
   removeNoteTag,
   setNoteTags,
+  suggestNoteFromMessage,
   updateTag,
   updateNote,
   uploadImage,
@@ -77,6 +79,20 @@ export const noteFoldersRouter = Router()
 export const noteImagesRouter = Router()
 export const trashedNotesRouter = Router()
 
+const noteAiLimiter = rateLimit({
+  windowMs: 60 * 1_000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (_request, response) => {
+    response.status(429).json({
+      success: false,
+      code: 'NOTE_AI_RATE_LIMITED',
+      message: 'Bạn đang dùng gợi ý AI quá nhanh. Vui lòng thử lại sau ít phút.',
+    })
+  },
+})
+
 notesRouter.use(authenticate)
 notesRouter.get('/', getNotes)
 notesRouter.post('/', requireCsrf, createNote)
@@ -84,6 +100,7 @@ notesRouter.put('/preferences', requireCsrf, updateNotePreferences)
 notesRouter.patch('/placements', requireCsrf, moveNotes)
 notesRouter.post('/trash', requireCsrf, moveNotesToTrash)
 notesRouter.get('/blank', getBlankNotes)
+notesRouter.post('/ai-suggestions', requireCsrf, noteAiLimiter, suggestNoteFromMessage)
 notesRouter.get('/linkable-events', searchLinkableEvents)
 notesRouter.get('/access-requests/unseen-count', getUnseenNoteAccessRequestCount)
 notesRouter.post('/access-requests/seen', requireCsrf, markNoteAccessRequestsSeen)

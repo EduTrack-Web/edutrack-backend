@@ -5,6 +5,7 @@ import { noteAccessRequestsService } from '@/modules/notes/services/note-access-
 import { NOTE_CONTENT_FORMAT } from '@/modules/notes/config/notes.config.js'
 import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
 import { noteFolderAccessRepository } from '@/modules/notes/repositories/note-folder-access.repository.js'
+import { noteAiSuggestionsService } from '@/modules/notes/services/note-ai-suggestions.service.js'
 import { noteFolderSharingService } from '@/modules/notes/services/note-folder-sharing.service.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteOrganizerService } from '@/modules/notes/services/note-organizer.service.js'
@@ -72,6 +73,11 @@ export const createNote: RequestHandler = async (request, response) => {
   const note = await notesService.createNote(userId, request.body)
   const placement = await noteOrganizerService.placeInFolder(userId, note.id, folderId)
   response.status(201).json({ success: true, data: { note: { ...note, ...placement } }, message: 'Đã tạo ghi chú.' })
+}
+
+export const suggestNoteFromMessage: RequestHandler = async (request, response) => {
+  const suggestion = await noteAiSuggestionsService.suggest(request.body)
+  response.json({ success: true, data: { suggestion } })
 }
 
 export const duplicateNote: RequestHandler = async (request, response) => {
