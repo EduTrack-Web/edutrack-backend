@@ -13,6 +13,13 @@ export interface ChatUserSummary {
   avatarUrl?: string
 }
 
+export interface UserProfileUpdatedEvent {
+  userId: string
+  fullName: string
+  username: string
+  avatarUrl: string | null
+}
+
 export type ChatProfileVisibility = 'everyone' | 'friends' | 'private'
 
 export type FriendshipSearchRelation = 'self' | 'none' | 'friend' | 'incoming' | 'outgoing'

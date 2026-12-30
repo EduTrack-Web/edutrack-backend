@@ -199,6 +199,20 @@ class NotesRealtimeHub {
     this.namespace?.to(noteRoom(noteId)).emit('notes:comment-deleted', { noteId, commentId })
   }
 
+  updateViewerProfile(profile: { userId: string; fullName: string; username: string; avatarUrl: string | null }): void {
+    for (const [noteId, entries] of this.viewersByNoteId) {
+      const own = [...entries.values()].filter((entry) => entry.userId === profile.userId)
+      if (own.length === 0) continue
+      for (const entry of own) {
+        entry.fullName = profile.fullName
+        entry.username = profile.username
+        if (profile.avatarUrl) entry.avatarUrl = profile.avatarUrl
+        else delete entry.avatarUrl
+      }
+      this.namespace?.to(noteRoom(noteId)).emit('notes:presence-updated', { noteId, viewers: this.snapshotViewers(noteId) })
+    }
+  }
+
   recheckAccess(noteIds: readonly string[]): void {
     void Promise.all(noteIds.map((noteId) => this.recheckNote(noteId))).catch((error: unknown) => {
       console.error('[NotesRealtime] Không kiểm tra lại được quyền:', error instanceof Error ? error.message : 'Unknown error')

@@ -29,6 +29,7 @@ import type {
   ChatTypingEvent,
   DirectChatMessageItem,
   DirectMessageReactionUpdatedEvent,
+  UserProfileUpdatedEvent,
 } from '@/modules/chat/types/chat.types.js'
 
 export const CHAT_SOCKET_SERVER_KEY = 'chatSocketServer'
@@ -88,6 +89,7 @@ interface ServerToClientEvents {
   'chat:requests-changed': (payload: ChatRequestsChangedEvent) => void
   'chat:typing': (payload: ChatTypingEvent) => void
   'chat:presence-changed': (presence: ChatPresenceItem) => void
+  'user:profile-updated': (payload: UserProfileUpdatedEvent) => void
 }
 
 interface SocketData {
@@ -508,6 +510,18 @@ export const publishNewDirectMessage = (
     },
     updatedAt: message.createdAt,
   })
+}
+
+export const publishUserProfileUpdated = (
+  recipientUserIds: readonly string[],
+  payload: UserProfileUpdatedEvent,
+): void => {
+  if (!activeChatIo || recipientUserIds.length === 0) return
+  for (const socketId of socketIdsByUserId.get(payload.userId) ?? []) {
+    const socket = activeChatIo.sockets.sockets.get(socketId)
+    if (socket) socket.data.fullName = payload.fullName
+  }
+  activeChatIo.to(recipientUserIds.map(userRoom)).emit('user:profile-updated', payload)
 }
 
 export const disconnectChatUserSockets = (userId: string): void => {

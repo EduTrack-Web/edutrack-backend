@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express'
 
 import { AppError } from '@/shared/errors/app-error.js'
 import { clearAuthCookies } from '@/modules/auth/controllers/auth.controller.js'
+import { broadcastProfileUpdate } from '@/modules/account/services/profile-broadcast.service.js'
 import { accountService } from '@/modules/account/services/account.service.js'
 import type { DeleteAccountDto, Disable2faDto } from '@/modules/account/types/account.types.js'
 import {
@@ -33,6 +34,7 @@ export const updateProfile: RequestHandler = async (req, res) => {
 
   const sanitizedInput = validateUpdateProfile(req.body)
   const updatedUser = await accountService.updateProfile(auth.userId, sanitizedInput)
+  if (sanitizedInput.fullName || sanitizedInput.username) broadcastProfileUpdate(auth.userId)
 
   res.status(200).json({
     success: true,
@@ -68,6 +70,7 @@ export const setupProfile: RequestHandler = async (req, res) => {
 
   const sanitizedInput = validateProfileSetup(req.body)
   const updatedUser = await accountService.setupProfile(auth.userId, sanitizedInput)
+  broadcastProfileUpdate(auth.userId)
 
   res.status(200).json({
     success: true,
@@ -87,6 +90,7 @@ export const uploadAvatar: RequestHandler = async (req, res) => {
   }
 
   const result = await accountService.uploadAvatar(auth.userId, req.file)
+  broadcastProfileUpdate(auth.userId)
 
   res.status(200).json({
     success: true,

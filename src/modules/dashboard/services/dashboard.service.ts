@@ -48,6 +48,7 @@ export interface DashboardStatMetric {
 
 export interface DashboardConnectionRequestItem {
   id: string
+  userId: string
   direction: 'incoming' | 'outgoing'
   fullName: string
   username: string
@@ -254,6 +255,7 @@ const defaultDeps: DashboardServiceDependencies = {
     ])
     const mappedRequests: DashboardConnectionRequestItem[] = requests.map((req) => ({
       id: req.id,
+      userId: req.user.id,
       direction: req.direction,
       fullName: req.user.fullName,
       username: req.user.username,

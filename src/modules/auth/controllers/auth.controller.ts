@@ -5,6 +5,7 @@ import type { Request, RequestHandler, Response } from 'express'
 import { env } from '@/config/env.js'
 import { AppError } from '@/shared/errors/app-error.js'
 import { CSRF_COOKIE } from '@/shared/middleware/csrf.js'
+import { broadcastProfileUpdate } from '@/modules/account/services/profile-broadcast.service.js'
 import { authService } from '@/modules/auth/services/auth.service.js'
 import { accessMaxAge, refreshMaxAge, verifyAccessToken } from '@/modules/auth/services/token.service.js'
 import type { OtpPurpose } from '@/modules/auth/types/auth.types.js'
@@ -298,6 +299,7 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
       googleId: data.sub,
       ...(typeof data.picture === 'string' ? { avatarUrl: data.picture } : {}),
     })
+    broadcastProfileUpdate(linkUserId)
 
     response.redirect(`${env.frontendUrl}/account?oauthSuccess=GOOGLE_LINKED`)
     return
