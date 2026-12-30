@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type { Browser, Page } from '@playwright/test'
 
-import { apiAs, befriend, expect, seedUser, signIn, test, type Seeded } from '../fixtures.js'
+import { apiAs, befriend, expect, findDocs, seedUser, signIn, test, type Seeded } from '../fixtures.js'
 
 const MESSAGES = /\/chat\/direct-conversations\/[^/]+\/messages$/
 const openAs = async (browser: Browser, seeded: Seeded, path: string, viewport?: { width: number; height: number }): Promise<Page> => {
@@ -15,6 +15,11 @@ const openAs = async (browser: Browser, seeded: Seeded, path: string, viewport?:
 }
 const list = (page: Page) => page.getByRole('complementary', { name: 'Danh sách đoạn chat và tìm kiếm' })
 const composer = (page: Page) => page.getByPlaceholder('Nhập tin nhắn…')
+const openRowMenu = async (page: Page, name: string) => {
+  await list(page).getByRole('link', { name: new RegExp(name) }).hover()
+  await list(page).getByRole('button', { name: `Tùy chọn cuộc trò chuyện: ${name}` }).click()
+  return page.getByRole('menu', { name: `Tùy chọn cuộc trò chuyện: ${name}` })
+}
 const confirmDelete = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Xóa', exact: true }).click()
 
 const directPair = async () => {
@@ -40,15 +45,13 @@ test.describe('Trò chuyện: xóa cuộc trò chuyện ở phía mình', () => 
     const friendPage = await openAs(browser, friend, path)
 
     const row = list(page).getByRole('link', { name: /Bạn Học/ })
-    await row.hover()
-    await list(page).getByRole('button', { name: 'Xóa cuộc trò chuyện: Bạn Học' }).click()
+    await (await openRowMenu(page, 'Bạn Học')).getByRole('menuitem', { name: 'Xóa cuộc trò chuyện' }).click()
     await expect(page.getByRole('dialog')).toContainText('Bạn Học vẫn thấy đầy đủ')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect(page.locator('article').filter({ hasText: 'Tin rất cũ' })).toBeVisible()
 
-    await row.hover()
-    await list(page).getByRole('button', { name: 'Xóa cuộc trò chuyện: Bạn Học' }).click()
+    await (await openRowMenu(page, 'Bạn Học')).getByRole('menuitem', { name: 'Xóa cuộc trò chuyện' }).click()
     await confirmDelete(page)
     await expect(page).toHaveURL(/\/chat$/)
     await expect(page.getByText('Đã xóa cuộc trò chuyện.')).toBeVisible()
@@ -108,8 +111,7 @@ test.describe('Trò chuyện: xóa cuộc trò chuyện ở phía mình', () => 
     await composer(page).press('Enter')
     await expect(page.getByRole('alert').filter({ hasText: 'Chưa gửi được.' })).toHaveCount(1)
     await composer(page).fill('Đang soạn dở')
-    await list(page).getByRole('link', { name: /Bạn Học/ }).hover()
-    await list(page).getByRole('button', { name: 'Xóa cuộc trò chuyện: Bạn Học' }).click()
+    await (await openRowMenu(page, 'Bạn Học')).getByRole('menuitem', { name: 'Xóa cuộc trò chuyện' }).click()
     await confirmDelete(page)
     await expect(page).toHaveURL(/\/chat$/)
     await page.goto(path)
@@ -156,5 +158,68 @@ test.describe('Trò chuyện: xóa cuộc trò chuyện ở phía mình', () => 
     await expect(page).toHaveURL(/\/chat$/)
     await expect(page.getByRole('link', { name: /Bạn Học/ })).toHaveCount(0)
     await page.context().close()
+  })
+
+  test('nút ba chấm: chỉ hiện khi rê chuột, bàn phím dùng được, báo cáo đúng người; không mở nhầm cuộc trò chuyện', async ({ browser }) => {
+    const { me, friend, send } = await directPair()
+    await send('Chào bạn')
+    const third = await seedUser()
+    await befriend(me.user, third.user)
+    expect((await (await apiAs(me)).post('/chat/groups', { name: 'Nhóm của tôi', participantIds: [friend.user.id, third.user.id] })).status).toBe(201)
+    const page = await openAs(browser, me, '/chat')
+    const button = list(page).getByRole('button', { name: 'Tùy chọn cuộc trò chuyện: Bạn Học' })
+    await expect(button).toHaveCSS('opacity', '0')
+    const menu = await openRowMenu(page, 'Bạn Học')
+    await expect(page).toHaveURL(/\/chat$/)
+    await expect(menu.getByRole('menuitem')).toHaveText(['Báo cáo vi phạm', 'Xóa cuộc trò chuyện'])
+    await page.keyboard.press('ArrowDown')
+    await expect(menu.getByRole('menuitem').first()).toBeFocused()
+    await page.keyboard.press('ArrowUp')
+    await expect(menu.getByRole('menuitem').last()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+    await expect(button).toBeFocused()
+    await page.keyboard.press('Enter')
+    await menu.getByRole('menuitem', { name: 'Báo cáo vi phạm' }).click()
+    const report = page.getByRole('dialog', { name: 'Báo cáo người dùng' })
+    await expect(report).toContainText('Bạn Học')
+    await report.getByRole('button', { name: 'Gửi báo cáo' }).click()
+    await expect(report).toHaveCount(0)
+    expect(await findDocs('ViolationReport', { targetId: friend.user.id, targetType: 'user' })).toHaveLength(1)
+
+    const groupMenu = await openRowMenu(page, 'Nhóm của tôi')
+    await expect(groupMenu.getByRole('menuitem')).toHaveText(['Xóa lịch sử trò chuyện'])
+    await page.mouse.click(900, 500)
+    await expect(groupMenu).toHaveCount(0)
+    const friendPage = await openAs(browser, friend, '/chat')
+    await expect((await openRowMenu(friendPage, 'Nhóm của tôi')).getByRole('menuitem')).toHaveText(['Báo cáo nhóm', 'Xóa lịch sử trò chuyện'])
+    await friendPage.context().close()
+    await page.context().close()
+  })
+
+  test('màn hình cảm ứng: nút ba chấm luôn hiện, đủ to để chạm, không che chữ và menu không tràn', async ({ browser }) => {
+    const { me, send } = await directPair()
+    await send('Tin nhắn khá dài để kiểm tra phần xem trước không bị nút ba chấm che mất chữ')
+    const context = await browser.newContext({ locale: 'vi-VN', viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
+    await signIn(context, me)
+    const page = await context.newPage()
+    await page.goto('/chat')
+    await page.getByRole('button', { name: 'Đã hiểu' }).click({ timeout: 2_000 }).catch(() => undefined)
+    const button = page.getByRole('button', { name: 'Tùy chọn cuộc trò chuyện: Bạn Học' })
+    await expect(button).toHaveCSS('opacity', '1')
+    const box = (await button.boundingBox())!
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(43)
+    const preview = (await page.getByText(/Tin nhắn khá dài/).boundingBox())!
+    expect(preview.x + preview.width).toBeLessThanOrEqual(box.x + 1)
+    await button.tap()
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+    const menuBox = (await menu.boundingBox())!
+    expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(390)
+    await menu.getByRole('menuitem', { name: 'Xóa cuộc trò chuyện' }).tap()
+    await expect(page.getByRole('dialog')).toContainText('không khôi phục được')
+    await confirmDelete(page)
+    await expect(page.getByRole('link', { name: /Bạn Học/ })).toHaveCount(0)
+    await context.close()
   })
 })
