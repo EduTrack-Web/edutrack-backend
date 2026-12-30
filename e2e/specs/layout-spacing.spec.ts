@@ -55,4 +55,25 @@ test.describe('Khoảng cách hai bên trang', () => {
       await context.close()
     }
   })
+
+  test('form sự kiện trên điện thoại: dòng khách mời không tràn ra ngoài', async ({ browser }) => {
+    const [owner, guest] = [await seedUser(), await seedUser({ email: `khach.moi.co.dia.chi.rat.dai.${Date.now()}@edutrack.test` })]
+    const start = Date.now() + 3_600_000
+    const created = await (await apiAs(owner)).post('/calendar/events', {
+      title: 'Họp nhóm', entryType: 'event', startDate: new Date(start).toISOString(), endDate: new Date(start + 3_600_000).toISOString(),
+      guests: [{ email: guest.user.email }],
+    })
+    const context = await browser.newContext({ locale: 'vi-VN', viewport: { width: 390, height: 844 } })
+    await signIn(context, owner)
+    const page = await context.newPage()
+    await page.goto(`/calendar?linkedEventId=${created.body.data.event.id}`)
+    const row = page.getByText(guest.user.email, { exact: true }).locator('xpath=..')
+    await expect(row).toBeVisible()
+    const overflow = await row.evaluate((node) => {
+      const parent = node.parentElement!.getBoundingClientRect()
+      return Math.max(0, ...[node, ...node.querySelectorAll('*')].map((item) => Math.round(item.getBoundingClientRect().right - parent.right)))
+    })
+    expect(overflow).toBe(0)
+    await context.close()
+  })
 })
