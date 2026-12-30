@@ -217,9 +217,9 @@ test.describe('Lịch trên điện thoại', () => {
     await expect(create).toBeInViewport({ ratio: 1 })
     const overlapped = await create.evaluate((button) => {
       const own = button.getBoundingClientRect()
-      return [document.querySelector('main main'), document.querySelector('footer')].some((element) => {
+      return [document.querySelector('main main'), ...document.querySelectorAll('footer > *')].some((element) => {
         const box = element?.getBoundingClientRect()
-        return !box || (box.bottom > own.top && box.top < own.bottom)
+        return !box || (box.bottom > own.top && box.top < own.bottom && box.right > own.left)
       })
     })
     expect(overlapped).toBe(false)

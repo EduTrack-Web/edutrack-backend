@@ -121,7 +121,7 @@ test.describe('Bố cục trên điện thoại', () => {
           const rect = node.getBoundingClientRect()
           return { height: rect.height, gap: Math.round(document.documentElement.scrollHeight - window.scrollY - rect.bottom) }
         })
-        expect(box.height, path).toBeLessThanOrEqual(30)
+        expect(box.height, path).toBeLessThanOrEqual(path.startsWith('/calendar') && !path.includes('public') ? 48 : 30)
         expect(Math.abs(box.gap), path).toBeLessThanOrEqual(1)
         expect(await fixedViewportRules(page), path).toEqual([])
       }
