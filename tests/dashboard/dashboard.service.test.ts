@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { CalendarCategoryResponse, CalendarEventResponse } from '@/modules/calendar/types/calendar.types.js'
+import { isGoogleSystemCalendar } from '@/modules/calendar/services/calendar.helpers.js'
 import { expandEventOccurrencesInRange } from '@/modules/dashboard/services/dashboard-recurrence.js'
 import {
   createDashboardService,
@@ -238,6 +239,67 @@ test('dashboardService enforces active user and merges events, guest events, rec
   const notes = await service.getRecentNotes('user-1')
   assert.equal(notes.length, 1)
   assert.equal(notes[0]?.title, 'Ghi chú A')
+})
+
+test('dashboard counts leave out holidays and Google system calendars', async () => {
+  const googleEvent = (id: string, isSystemCalendar: boolean) =>
+    makeCalendarEvent({
+      id,
+      isAllDay: true,
+      googleSource: { accountEmail: 'user@example.com', calendarColor: '#123456', isSystemCalendar },
+    })
+  const service = createDashboardService({
+    findUserStatusById: async () => ({ status: 'active' }),
+    getCalendarEvents: async () => [
+      makeCalendarEvent({ id: 'own' }),
+      googleEvent('google-own', false),
+      googleEvent('google-holiday', true),
+    ],
+    getHolidays: async () => [{ id: 'h-1', name: 'Tết Dương lịch', solarDate: '2026-12-11' }],
+    findOverdueTasks: async () => [],
+    countOverdueTasks: async () => 0,
+    findRecentNotes: async () => [],
+    findUnreadMessagesSummary: async () => ({ totalUnread: 0, conversations: [] }),
+    findAnalyticsSources: async () => ({
+      totalNotes: 0,
+      linkedNotesCount: 0,
+      noteUpdatedDates: [],
+      completedEventDates: [],
+      directMessages: [],
+      groupMessages: [],
+    }),
+    getConnectionsData: async () => ({
+      friendsCount: 0,
+      groupsCount: 0,
+      incomingRequestsCount: 0,
+      outgoingRequestsCount: 0,
+      incomingRequests: [],
+      outgoingRequests: [],
+    }),
+  })
+  const range = {
+    startDate: new Date('2026-12-09T00:00:00.000Z'),
+    endDate: new Date('2026-12-16T00:00:00.000Z'),
+  }
+
+  const stats = await service.getStats('user-1', range)
+  assert.equal(stats.upcomingEvents.value, 2)
+  assert.equal(stats.deadlines.value, 2)
+  assert.equal((await service.getAnalytics('user-1', range)).totalEvents, 2)
+
+  const listed = await service.getUpcomingEvents('user-1', range)
+  assert.deepEqual(listed.map((item) => item.eventId ?? item.entryType).sort(), ['google-own', 'holiday', 'own'])
+})
+
+test('Google system calendars are recognised by their calendar id', () => {
+  for (const id of [
+    'vi.vietnamese#holiday@group.v.calendar.google.com',
+    'addressbook#contacts@group.v.calendar.google.com',
+    'ht3jlfaac5lfd6263ulfh4tql8@group.calendar.google.com',
+  ]) assert.equal(isGoogleSystemCalendar(id), true, id)
+  for (const id of ['minh@gmail.com', 'lophoc123@group.calendar.google.com', '', undefined]) {
+    assert.equal(isGoogleSystemCalendar(id), false, String(id))
+  }
 })
 
 test('dashboardService.getStats isolates single metric failures and throws when all fail', async () => {

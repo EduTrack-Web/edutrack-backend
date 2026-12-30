@@ -46,6 +46,7 @@ export interface RawEventDoc {
   isGoogleReadOnly?: boolean
   syncOrigin?: 'local' | 'google'
   googleEventId?: string
+  googleCalendarId?: string
   calendarId?: unknown
   entryType: 'event' | 'task'
   title: string
@@ -263,6 +264,14 @@ export const mapCategoryResponse = (
   }
 }
 
+const GOOGLE_MOON_PHASES_CALENDAR_ID = 'ht3jlfaac5lfd6263ulfh4tql8@group.calendar.google.com'
+
+// Lịch Google tự tạo: ngày lễ, sinh nhật, số tuần, thể thao, pha mặt trăng.
+export const isGoogleSystemCalendar = (googleCalendarId?: string): boolean => {
+  const id = googleCalendarId?.trim().toLowerCase() ?? ''
+  return id.endsWith('@group.v.calendar.google.com') || id === GOOGLE_MOON_PHASES_CALENDAR_ID
+}
+
 export const mapEventResponse = (doc: RawEventDoc): CalendarEventResponse => {
   let calendarInfo: CalendarCategoryResponse | null = null
   let rawCalendarId: string | null = null
@@ -330,6 +339,7 @@ export const mapEventResponse = (doc: RawEventDoc): CalendarEventResponse => {
       eventColor: googleSource.eventColor,
       calendarColor: googleSource.calendarColor,
       accessRole: googleSource.accessRole,
+      isSystemCalendar: isGoogleSystemCalendar(doc.googleCalendarId),
       creator: googleSource.creator,
       organizer: googleSource.organizer,
     } : undefined,

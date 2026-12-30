@@ -98,6 +98,7 @@ export interface GoogleEventSource {
   eventColor?: string
   calendarColor: string
   accessRole?: GoogleCalendarAccessRole
+  isSystemCalendar?: boolean
   creator?: { email?: string; displayName?: string }
   organizer?: { email?: string; displayName?: string }
 }
