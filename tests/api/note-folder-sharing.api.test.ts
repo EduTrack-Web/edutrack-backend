@@ -14,7 +14,8 @@ import {
   type ApiClient, clientFor, connectTestDatabase, dropTestDatabase, type SeededUser, seedUser, startTestServer,
 } from '../support/test-context.js'
 
-interface ListedNote { id: string; folderId: string | null; access: { role: string; canEdit: boolean; canManageAccess: boolean; sharedFolderId?: string } }
+interface ListedNote { id: string; folderId: string | null; access: { role: string; canEdit: boolean; canManageAccess: boolean; sharedFolderId?: string; canTrash?: boolean } }
+interface TrashedNote { id: string; access: { role: string }; owner?: { id: string }; deletedBy?: { id: string } }
 interface ListedFolder { id: string; name: string; parentId: string | null; permission?: string; isShared?: boolean; owner?: { id: string } }
 
 describe('API chia sẻ danh mục ghi chú', { skip: skipWithoutMongo }, () => {
@@ -51,6 +52,8 @@ describe('API chia sẻ danh mục ghi chú', { skip: skipWithoutMongo }, () => 
     (await client.get('/notes')).body.data as { notes: ListedNote[]; folders: ListedFolder[]; sharedFolders: ListedFolder[] }
   const seen = async (client: ApiClient, id: string) => (await list(client)).notes.find((note) => note.id === id)
   const canOpen = async (client: ApiClient, id: string) => (await client.get(`/notes/${id}`)).status === 200
+  const trashed = async (client: ApiClient) => (await client.get('/trash/notes')).body.data.notes as TrashedNote[]
+  const trashedIds = async (client: ApiClient) => (await trashed(client)).map((note) => note.id)
   const place = (client: ApiClient, noteId: string, folderId: string | null) => client.patch(`/notes/${noteId}/placement`, { folderId })
   const newEvent = async (guests: { user: SeededUser; status: string }[] = []): Promise<string> => String((await EventModel.create({
     userId: owner.id, title: 'Buổi học', entryType: 'event', startDate: new Date('2027-03-01T02:00:00Z'), endDate: new Date('2027-03-01T03:00:00Z'),
@@ -79,7 +82,7 @@ describe('API chia sẻ danh mục ghi chú', { skip: skipWithoutMongo }, () => 
     assert.equal(await NotificationModel.countDocuments({ userId: viewer.id, link: `/notes?view=folders&folder=${root}` }), 1)
   })
 
-  it('chỉ xem và nhận xét không sửa được ghi chú, không thêm, không gỡ ghi chú', async () => {
+  it('chỉ xem và nhận xét không sửa được ghi chú, không thêm, không xóa ghi chú', async () => {
     const folder = await newFolder(asOwner, 'Chung')
     const note = await newNote(asOwner, folder)
     const mine = await newNote(asViewer)
@@ -92,11 +95,13 @@ describe('API chia sẻ danh mục ghi chú', { skip: skipWithoutMongo }, () => 
       assert.equal((await place(asViewer, mine, folder)).status, 403)
       assert.equal((await asViewer.post('/notes', { folderId: folder })).status, 403)
       assert.equal((await asViewer.patch('/notes/placements', { noteIds: [mine], folderId: folder })).status, 403)
-      assert.equal((await asViewer.delete(`/note-folders/${folder}/notes/${note}`)).status, 403)
+      assert.equal((await seen(asViewer, note))?.access.canTrash, undefined)
+      assert.equal((await asViewer.delete(`/notes/${note}`)).status, 404)
+      assert.deepEqual((await asViewer.post('/notes/trash', { noteIds: [note] })).body.data.noteIds, [])
     }
   })
 
-  it('người có quyền sửa: sửa ghi chú, thêm ghi chú của mình, gỡ khỏi danh mục nhưng không xóa hay chia sẻ tiếp', async () => {
+  it('người có quyền sửa: sửa ghi chú, thêm ghi chú của mình, không chia sẻ tiếp', async () => {
     const folder = await newFolder(asOwner, 'Nhóm')
     const note = await newNote(asOwner, folder, 'Của chủ')
     await share(folder, editor, 'edit')
@@ -105,7 +110,6 @@ describe('API chia sẻ danh mục ghi chú', { skip: skipWithoutMongo }, () => 
     const detail = (await asEditor.get(`/notes/${note}`)).body.data.note
     assert.equal(detail.access.canManageAccess, false)
     assert.equal((await asEditor.patch(`/notes/${note}`, { title: 'Đã sửa', content: detail.content })).status, 200)
-    assert.notEqual((await asEditor.delete(`/notes/${note}`)).status, 200)
     assert.equal((await asEditor.put(`/notes/${note}/collaborators`, { userId: stranger.id, permission: 'view' })).status, 403)
 
     const added = await newNote(asEditor, folder, 'Của người sửa')
@@ -115,14 +119,85 @@ describe('API chia sẻ danh mục ghi chú', { skip: skipWithoutMongo }, () => 
     assert.equal((await seen(asOwner, added))?.access.sharedFolderId, folder)
     assert.equal((await seen(asViewer, added))?.access.role, 'view')
 
-    assert.equal((await asEditor.delete(`/note-folders/${folder}/notes/${note}`)).status, 200)
-    assert.equal(await canOpen(asEditor, note), false)
-    assert.equal(await canOpen(asViewer, note), false)
-    assert.equal((await seen(asOwner, note))?.folderId, null)
+  })
+
+  it('người có quyền sửa xóa và khôi phục được ghi chú trong danh mục, chỉ chủ ghi chú xóa vĩnh viễn', async () => {
+    const folder = await newFolder(asOwner, 'Nhóm')
+    const note = await newNote(asOwner, folder, 'Của chủ')
+    await share(folder, editor, 'edit')
+    await share(folder, viewer, 'view')
+    const helper = await seedUser()
+    const asHelper = clientFor(server.baseUrl, helper)
+    await share(folder, helper, 'edit')
+
+    assert.equal((await seen(asEditor, note))?.access.canTrash, true)
+    assert.equal((await asEditor.delete(`/notes/${note}`)).status, 200)
+    for (const client of [asOwner, asEditor, asHelper, asViewer]) assert.equal(await canOpen(client, note), false)
+    const [inOwnerTrash] = await trashed(asOwner)
+    assert.deepEqual([inOwnerTrash?.access.role, inOwnerTrash?.deletedBy?.id], ['owner', editor.id])
+    const [inHelperTrash] = await trashed(asHelper)
+    assert.deepEqual([inHelperTrash?.access.role, inHelperTrash?.owner?.id, inHelperTrash?.deletedBy?.id], ['edit', owner.id, editor.id])
+    assert.deepEqual(await trashedIds(asEditor), [note])
+    assert.deepEqual(await trashedIds(asViewer), [])
+    assert.deepEqual(await trashedIds(asStranger), [])
+    assert.equal(await NotificationModel.countDocuments({ userId: owner.id, link: '/notes/trash' }), 1)
+
+    for (const client of [asEditor, asHelper, asViewer, asStranger]) assert.equal((await client.delete(`/trash/notes/${note}`)).status, 404)
+    for (const client of [asViewer, asStranger]) assert.equal((await client.put(`/trash/notes/${note}`)).status, 404)
+    assert.equal((await asHelper.put(`/trash/notes/${note}`)).status, 200)
     assert.equal(await NotificationModel.countDocuments({ userId: owner.id, link: `/notes/${note}` }), 1)
-    assert.equal((await asOwner.delete(`/note-folders/${folder}/notes/${added}`)).status, 200)
-    assert.equal(await canOpen(asOwner, added), false)
-    assert.equal(await canOpen(asEditor, added), true)
+    assert.equal((await seen(asOwner, note))?.folderId, folder)
+    assert.equal(await canOpen(asViewer, note), true)
+    assert.deepEqual(await trashedIds(asOwner), [])
+
+    await asEditor.delete(`/notes/${note}`)
+    assert.equal((await asOwner.delete(`/trash/notes/${note}`)).status, 200)
+    assert.deepEqual(await trashedIds(asEditor), [])
+  })
+
+  it('ghi chú do chính chủ xóa không hiện trong thùng rác của người khác', async () => {
+    const folder = await newFolder(asOwner, 'Nhóm')
+    const note = await newNote(asOwner, folder)
+    await share(folder, editor, 'edit')
+    await asOwner.delete(`/notes/${note}`)
+    assert.deepEqual(await trashedIds(asEditor), [])
+    assert.equal((await asEditor.put(`/trash/notes/${note}`)).status, 404)
+    assert.equal((await asOwner.put(`/trash/notes/${note}`)).status, 200)
+  })
+
+  it('xóa nhiều gộp một thông báo; mất quyền thì không còn thấy hay khôi phục được', async () => {
+    const folder = await newFolder(asOwner, 'Nhóm')
+    const notes = [await newNote(asOwner, folder), await newNote(asOwner, folder)]
+    await share(folder, editor, 'edit')
+    const mine = await newNote(asEditor, folder)
+    const direct = await newNote(asOwner)
+    await asOwner.put(`/notes/${direct}/collaborators`, { userId: editor.id, permission: 'edit' })
+    assert.equal((await asEditor.delete(`/notes/${direct}`)).status, 404)
+
+    const result = await asEditor.post('/notes/trash', { noteIds: [...notes, mine, direct] })
+    assert.deepEqual([...result.body.data.noteIds].sort(), [...notes, mine].sort())
+    assert.equal(await NotificationModel.countDocuments({ userId: owner.id, link: '/notes/trash' }), 1)
+    assert.equal(await canOpen(asEditor, direct), true)
+    assert.deepEqual((await trashedIds(asEditor)).sort(), [...notes, mine].sort())
+    assert.deepEqual((await trashedIds(asOwner)).sort(), [...notes].sort())
+
+    await share(folder, editor, 'comment')
+    assert.deepEqual(await trashedIds(asEditor), [mine])
+    assert.equal((await asEditor.put(`/trash/notes/${notes[0]}`)).status, 404)
+    assert.equal((await asOwner.put(`/trash/notes/${notes[0]}`)).status, 200)
+  })
+
+  it('chủ danh mục xóa ghi chú người khác góp vào; xóa danh mục thì chỉ còn chủ ghi chú khôi phục được', async () => {
+    const folder = await newFolder(asOwner, 'Nhóm')
+    await share(folder, editor, 'edit')
+    const added = await newNote(asEditor, folder)
+    assert.equal((await asOwner.delete(`/notes/${added}`)).status, 200)
+    assert.deepEqual(await trashedIds(asOwner), [added])
+    assert.equal((await asOwner.delete(`/note-folders/${folder}`)).status, 200)
+    assert.deepEqual(await trashedIds(asOwner), [])
+    assert.equal((await asOwner.put(`/trash/notes/${added}`)).status, 404)
+    assert.equal((await asEditor.put(`/trash/notes/${added}`)).status, 200)
+    assert.equal((await seen(asEditor, added))?.folderId, null)
   })
 
   it('ghi chú người khác chia sẻ cho mình không bị chia sẻ tiếp qua danh mục', async () => {

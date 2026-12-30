@@ -24,6 +24,7 @@ export interface NoteAccess {
   canManageAccess: boolean
   isSharedWithMe: boolean
   sharedFolderId?: string
+  canTrash?: boolean
 }
 
 export interface NoteShareUser {
@@ -54,6 +55,7 @@ export interface NoteDetail extends NoteSummary {
 export interface TrashedNoteSummary extends NoteSummary {
   deletedAt: string
   purgeAt: string
+  deletedBy?: NoteShareUser
 }
 
 export interface NoteTag {

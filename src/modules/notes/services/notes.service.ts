@@ -18,6 +18,7 @@ import { noteEventLinksRepository } from '@/modules/notes/repositories/note-even
 import { noteCommentsRepository } from '@/modules/notes/repositories/note-comments.repository.js'
 import { noteAccessRequestsRepository } from '@/modules/notes/repositories/note-access-requests.repository.js'
 import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
+import { noteFolderTrashService } from '@/modules/notes/services/note-folder-trash.service.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
 import type { NoteAccess, NoteContentNode, NoteDetail, NoteRealtimeUpdatePayload, NoteShareUser, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
@@ -44,6 +45,7 @@ export interface PersistedNote {
   createdAt: Date
   updatedAt: Date
   deletedAt?: Date | null
+  deletedBy?: unknown
   purgeAt?: Date | null
 }
 
@@ -114,6 +116,12 @@ export interface NoteCollaborationHooksContract {
   emitNoteUpdated?: (payload: NoteRealtimeUpdatePayload) => void
 }
 
+export interface NoteSharedTrashContract {
+  findTrashed: (userId: string) => PromiseLike<unknown[]>
+  moveToTrash: (userId: string, noteIds: readonly string[], deletedAt: Date, purgeAt: Date) => PromiseLike<PersistedNote[]>
+  restore: (userId: string, noteId: string) => PromiseLike<PersistedNote | null>
+}
+
 export interface NoteAccessContract {
   getNoteAccess: (userId: string, noteId: string) => PromiseLike<ResolvedNoteAccess | null>
   getSharedNoteIds: (userId: string) => PromiseLike<string[]>
@@ -129,6 +137,15 @@ const ownerAccess: NoteAccess = {
   canComment: true,
   canManageAccess: true,
   isSharedWithMe: false,
+}
+
+const sharedTrashAccess: NoteAccess = {
+  role: 'edit',
+  canEdit: true,
+  canComment: true,
+  canManageAccess: false,
+  isSharedWithMe: true,
+  canTrash: true,
 }
 
 const toSummary = (
@@ -162,14 +179,20 @@ const toDetail = (
   ...(hasPendingAccessRequest ? { hasPendingAccessRequest: true } : {}),
 })
 
-const toTrashedSummary = (note: PersistedNote): TrashedNoteSummary => {
+const toTrashedSummary = (
+  note: PersistedNote,
+  access: NoteAccess = ownerAccess,
+  owner?: NoteShareUser | null,
+  deletedBy?: NoteShareUser | null,
+): TrashedNoteSummary => {
   if (!note.deletedAt || !note.purgeAt) {
     throw new AppError(500, 'INVALID_TRASH_STATE', 'Trạng thái thùng rác của ghi chú không hợp lệ.')
   }
   return {
-    ...toSummary(note),
+    ...toSummary(note, access, owner),
     deletedAt: note.deletedAt.toISOString(),
     purgeAt: note.purgeAt.toISOString(),
+    ...(deletedBy ? { deletedBy } : {}),
   }
 }
 
@@ -276,6 +299,7 @@ export const createNotesService = (
   accessControl: NoteAccessContract = noteSharesService,
   linkCleanup?: NoteEventLinkCleanupContract,
   collaborationHooks?: NoteCollaborationHooksContract,
+  sharedTrash?: NoteSharedTrashContract,
 ) => ({
   async getUserNotes(
     userId: string,
@@ -374,8 +398,22 @@ export const createNotesService = (
   },
 
   async getTrashedNotes(userId: string): Promise<TrashedNoteSummary[]> {
-    const notes = await repository.findTrashedNotesByUserId(userId)
-    return notes.map((note) => toTrashedSummary(note as PersistedNote))
+    const [owned, shared] = await Promise.all([
+      repository.findTrashedNotesByUserId(userId),
+      sharedTrash?.findTrashed(userId) ?? [],
+    ])
+    const notes = [...owned, ...shared].map((note) => note as PersistedNote)
+      .sort((left, right) => (right.deletedAt?.getTime() ?? 0) - (left.deletedAt?.getTime() ?? 0))
+    const otherIds = new Set(notes.flatMap((note) => [note.ownerId, note.deletedBy])
+      .flatMap((id) => id && String(id) !== userId ? [String(id)] : []))
+    const users = new Map(await Promise.all([...otherIds].map(async (id) =>
+      [id, await accessControl.getUserSummary?.(id)] as const)))
+    return notes.map((note) => toTrashedSummary(
+      note,
+      String(note.ownerId) === userId ? ownerAccess : sharedTrashAccess,
+      users.get(String(note.ownerId)),
+      users.get(String(note.deletedBy)),
+    ))
   },
 
   async getNote(userId: string, noteId: string): Promise<NoteDetail> {
@@ -471,7 +509,12 @@ export const createNotesService = (
     requireValidId(noteId)
     const purgeAt = new Date(now.getTime() + NOTE_TRASH_RETENTION_MS)
     const note = await repository.moveOwnedNoteToTrash(userId, noteId, now, purgeAt)
-    if (!note) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
+    if (!note) {
+      const [shared] = await sharedTrash?.moveToTrash(userId, [noteId], now, purgeAt) ?? []
+      if (!shared) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
+      dashboardRealtimeHub.emitToUsers([String(shared.ownerId), userId], 'dashboard:note-changed', { action: 'trashed', noteId })
+      return toTrashedSummary(shared, sharedTrashAccess)
+    }
     dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
       action: 'trashed',
       noteId,
@@ -482,19 +525,27 @@ export const createNotesService = (
   async moveNotesToTrash(userId: string, input: unknown, now = new Date()): Promise<{ noteIds: string[] }> {
     const requestedIds = requireNoteIds(typeof input === 'object' && input !== null && 'noteIds' in input ? input.noteIds : null)
     const purgeAt = new Date(now.getTime() + NOTE_TRASH_RETENTION_MS)
-    const noteIds = await repository.moveOwnedNotesToTrash(userId, requestedIds, now, purgeAt)
+    const ownedIds = await repository.moveOwnedNotesToTrash(userId, requestedIds, now, purgeAt)
+    const otherIds = requestedIds.filter((noteId) => !ownedIds.includes(noteId))
+    const shared = otherIds.length > 0 ? await sharedTrash?.moveToTrash(userId, otherIds, now, purgeAt) ?? [] : []
+    const noteIds = [...ownedIds, ...shared.map((note) => String(note._id))]
     if (noteIds[0]) {
-      dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', { action: 'trashed', noteId: noteIds[0] })
+      dashboardRealtimeHub.emitToUsers(
+        [...new Set([userId, ...shared.map((note) => String(note.ownerId))])],
+        'dashboard:note-changed',
+        { action: 'trashed', noteId: noteIds[0] },
+      )
     }
     return { noteIds }
   },
 
   async restoreNote(userId: string, noteId: string): Promise<NoteDetail> {
     requireValidId(noteId)
-    const note = await repository.restoreOwnedNote(userId, noteId)
+    const owned = await repository.restoreOwnedNote(userId, noteId) as PersistedNote | null
+    const note = owned ?? await sharedTrash?.restore(userId, noteId)
     if (!note) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú trong thùng rác.')
-    const detail = toDetail(note as PersistedNote)
-    dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
+    const detail = toDetail(note, owned ? ownerAccess : sharedTrashAccess)
+    dashboardRealtimeHub.emitToUsers([...new Set([String(note.ownerId), userId])], 'dashboard:note-changed', {
       action: 'restored',
       noteId: detail.id,
       title: detail.title,
@@ -568,5 +619,6 @@ export const notesService = createNotesService(
     deletePlacementsByNote: (noteId) => noteOrganizerRepository.deletePlacementsByNote(noteId),
     emitNoteUpdated: (payload) => notesRealtimeHub.emitNoteUpdated(payload),
   },
+  noteFolderTrashService,
 )
 

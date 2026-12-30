@@ -123,14 +123,15 @@ export interface PendingAccessRequestResolver {
 const toSharedNoteAccess = (
   permission: NotePermission,
   canManageAccess: boolean,
-  sharedFolderId?: string,
+  folder?: FolderNoteAccess | null,
 ): NoteAccess => ({
   role: permission,
   canEdit: permission === 'edit',
   canComment: permission === 'edit' || permission === 'comment',
   canManageAccess,
   isSharedWithMe: true,
-  ...(sharedFolderId ? { sharedFolderId } : {}),
+  ...(folder ? { sharedFolderId: folder.folderId } : {}),
+  ...(folder?.permission === 'edit' ? { canTrash: true } : {}),
 })
 
 export const createNoteSharesService = (
@@ -161,7 +162,7 @@ export const createNoteSharesService = (
     if (!effectivePermission) return null
     return {
       note,
-      access: toSharedNoteAccess(effectivePermission, directPermission === 'edit', folder?.folderId),
+      access: toSharedNoteAccess(effectivePermission, directPermission === 'edit', folder),
     }
   }
 
@@ -215,7 +216,7 @@ export const createNoteSharesService = (
           folder?.permission,
         )
         if (effectivePermission) {
-          result[noteId] = toSharedNoteAccess(effectivePermission, directPermission === 'edit', folder?.folderId)
+          result[noteId] = toSharedNoteAccess(effectivePermission, directPermission === 'edit', folder)
         }
       }
       return result

@@ -233,35 +233,6 @@ export const noteFolderSharingService = {
     return items.filter((item): item is NoteLinkedFolder => item !== null)
   },
 
-  async removeNote(userId: string, folderId: string, noteId: string): Promise<void> {
-    const role = await noteFolderAccessService.getFolderRole(userId, folderId)
-    if (!role) throw folderNotFound()
-    const note = isValidObjectId(noteId)
-      ? await notesRepository.findActiveNoteById(noteId) as { ownerId: unknown; title: string } | null
-      : null
-    const noteOwnerId = note ? String(note.ownerId) : ''
-    if (!note || await noteFolderAccessRepository.findPlacementFolderId(noteOwnerId, noteId) !== folderId) {
-      throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
-    }
-    if (noteOwnerId !== userId && role !== 'owner' && role !== 'edit') {
-      throw new AppError(403, 'NOTE_FOLDER_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa danh mục này.')
-    }
-    await noteFolderAccessRepository.clearPlacement(noteOwnerId, noteId, folderId)
-    if (noteOwnerId === userId) return
-    const [actor, [folder]] = await Promise.all([
-      noteSharesRepository.findUserById(userId),
-      noteFolderAccessRepository.findFoldersByIds([folderId]),
-    ])
-    await notificationService.createNotification({
-      userId: noteOwnerId,
-      type: 'system',
-      title: 'Ghi chú được đưa ra khỏi danh mục',
-      message: `${actor?.fullName ?? 'Một người dùng'} đã đưa ghi chú "${note.title}" ra khỏi danh mục "${folder?.name ?? ''}".`.slice(0, 1000),
-      link: `/notes/${noteId}`,
-      metadata: { noteId, folderId },
-    })
-  },
-
   async getSharedFolderOfNote(userId: string, noteId: string): Promise<{ id: string; name: string } | null> {
     const note = await notesRepository.findActiveNoteById(noteId) as { ownerId: unknown } | null
     const folderId = note ? await noteFolderAccessRepository.findPlacementFolderId(String(note.ownerId), noteId) : null

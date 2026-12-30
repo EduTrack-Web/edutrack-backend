@@ -74,9 +74,9 @@ export const noteFolderAccessService = {
     return pending
   },
 
-  async getNoteAccessByFolder(userId: string): Promise<Record<string, FolderNoteAccess>> {
+  async getNoteAccessByFolder(userId: string, isTrashed = false): Promise<Record<string, FolderNoteAccess>> {
     const loadPlacements = async (loading: Promise<FolderRecord[]>) => noteFolderAccessRepository
-      .findOwnerPlacements((await loading).map((folder) => folder.id), userId)
+      .findOwnerPlacements((await loading).map((folder) => folder.id), userId, isTrashed)
     const loadingOwn = noteFolderAccessRepository.findFoldersByOwners([userId])
     const loadingShared = noteFolderAccessService.getSharedFolders(userId)
     const [ownFolders, sharedFolders, ...placementGroups] = await Promise.all([

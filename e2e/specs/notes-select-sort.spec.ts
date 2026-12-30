@@ -136,7 +136,7 @@ test('chọn nhiều rồi chuyển vào thùng rác: có xác nhận, bỏ qua 
   for (const name of ['Bỏ một', 'Bỏ hai', 'Của bạn']) await card(page, name).click({ modifiers: ['Control'] })
   await bar(page).getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
   const dialog = page.getByRole('dialog', { name: 'Chuyển 2 ghi chú vào thùng rác?' })
-  await expect(dialog).toContainText('1 ghi chú do người khác chia sẻ được giữ nguyên')
+  await expect(dialog).toContainText('1 ghi chú được giữ nguyên vì bạn không có quyền xóa')
   await dialog.getByRole('button', { name: 'Hủy' }).click()
   await expect(bar(page)).toContainText('Đã chọn 3')
   await bar(page).getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
@@ -150,7 +150,7 @@ test('chọn nhiều rồi chuyển vào thùng rác: có xác nhận, bỏ qua 
 
   await card(page, 'Của bạn').click({ modifiers: ['Control'] })
   await bar(page).getByRole('button', { name: 'Chuyển vào thùng rác' }).click()
-  await expect(page.getByText(/Chỉ chủ sở hữu mới xóa được/)).toBeVisible()
+  await expect(page.getByText('Bạn không có quyền xóa các ghi chú đã chọn.')).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 

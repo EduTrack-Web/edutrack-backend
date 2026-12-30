@@ -86,10 +86,3 @@ export const getEventFolders: RequestHandler = async (request, response) => {
   )
   response.json({ success: true, data: { folders } })
 }
-
-export const removeNoteFromFolder: RequestHandler = async (request, response) => {
-  const noteId = pathValue(request.params.noteId)
-  await noteFolderSharingService.removeNote(userIdFrom(response.locals), pathValue(request.params.folderId), noteId)
-  notesRealtimeHub.recheckAccess([noteId])
-  response.json({ success: true, data: {}, message: 'Đã đưa ghi chú ra khỏi danh mục.' })
-}

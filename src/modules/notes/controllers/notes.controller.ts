@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express'
 
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { noteAccessRequestsService } from '@/modules/notes/services/note-access-requests.service.js'
+import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
 import { noteFolderAccessRepository } from '@/modules/notes/repositories/note-folder-access.repository.js'
 import { noteFolderSharingService } from '@/modules/notes/services/note-folder-sharing.service.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
@@ -150,11 +151,13 @@ export const updateNote: RequestHandler = async (request, response) => {
 export const moveNoteToTrash: RequestHandler = async (request, response) => {
   const note = await notesService.moveNoteToTrash(userIdFrom(response.locals), noteIdFrom(request.params.noteId))
   response.json({ success: true, data: { note }, message: 'Đã chuyển ghi chú vào thùng rác.' })
+  notesRealtimeHub.recheckAccess([note.id])
 }
 
 export const moveNotesToTrash: RequestHandler = async (request, response) => {
   const result = await notesService.moveNotesToTrash(userIdFrom(response.locals), request.body)
   response.json({ success: true, data: result, message: 'Đã chuyển ghi chú vào thùng rác.' })
+  notesRealtimeHub.recheckAccess(result.noteIds)
 }
 
 export const getBlankNotes: RequestHandler = async (_request, response) => {

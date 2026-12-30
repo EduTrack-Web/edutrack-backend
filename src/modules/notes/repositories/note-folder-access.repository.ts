@@ -109,7 +109,11 @@ export const noteFolderAccessRepository = {
   },
 
   // Chỉ vị trí do chính chủ ghi chú đặt mới chia sẻ được ghi chú
-  findOwnerPlacements: async (folderIds: readonly string[], excludedUserId?: string): Promise<FolderPlacement[]> => {
+  findOwnerPlacements: async (
+    folderIds: readonly string[],
+    excludedUserId?: string,
+    isTrashed = false,
+  ): Promise<FolderPlacement[]> => {
     if (folderIds.length === 0) return []
     const placements = await NotePlacementModel.aggregate<{ noteId: unknown; userId: unknown; folderId: unknown }>([
       {
@@ -120,7 +124,12 @@ export const noteFolderAccessRepository = {
       },
       { $lookup: { from: NoteModel.collection.name, localField: 'noteId', foreignField: '_id', as: 'note' } },
       { $unwind: '$note' },
-      { $match: { 'note.deletedAt': null, $expr: { $eq: ['$note.ownerId', '$userId'] } } },
+      {
+        $match: {
+          'note.deletedAt': isTrashed ? { $ne: null } : null,
+          $expr: { $eq: ['$note.ownerId', '$userId'] },
+        },
+      },
       { $project: { noteId: 1, userId: 1, folderId: 1 } },
     ])
     return placements.map((item) => ({
@@ -134,9 +143,6 @@ export const noteFolderAccessRepository = {
     const placement = await NotePlacementModel.findOne({ userId, noteId }).select('folderId').lean()
     return placement?.folderId ? String(placement.folderId) : null
   },
-
-  clearPlacement: (userId: string, noteId: string, folderId: string) =>
-    NotePlacementModel.updateOne({ userId, noteId, folderId }, { $set: { folderId: null } }),
 
   clearPlacementsInFolders: (userId: string, folderIds: readonly string[]) =>
     NotePlacementModel.updateMany({ userId, folderId: { $in: folderIds } }, { $set: { folderId: null } }),

@@ -57,7 +57,6 @@ import {
   getFolderSharing,
   linkFolderEvent,
   removeFolderCollaborator,
-  removeNoteFromFolder,
   searchFolderCandidates,
   setFolderCollaborator,
   unlinkFolderEvent,
@@ -130,7 +129,6 @@ noteFoldersRouter.delete('/:folderId/collaborators/:userId', requireCsrf, remove
 noteFoldersRouter.post('/:folderId/events', requireCsrf, linkFolderEvent)
 noteFoldersRouter.patch('/:folderId/events/:eventId', requireCsrf, updateFolderEvent)
 noteFoldersRouter.delete('/:folderId/events/:eventId', requireCsrf, unlinkFolderEvent)
-noteFoldersRouter.delete('/:folderId/notes/:noteId', requireCsrf, removeNoteFromFolder)
 
 noteImagesRouter.use(authenticate)
 noteImagesRouter.post('/', requireCsrf, uploadNoteImage, uploadImage)
