@@ -74,15 +74,16 @@ const validateFileAttrs = (value: unknown): Readonly<Record<string, unknown>> =>
 }
 
 const validateCellAttrs = (value: unknown): Readonly<Record<string, unknown>> => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['colspan', 'rowspan', 'colwidth'])) throw contentError()
-  const { colspan = 1, rowspan = 1, colwidth = null } = value
+  if (!isRecord(value) || !hasOnlyKeys(value, ['colspan', 'rowspan', 'colwidth', 'background'])) throw contentError()
+  const { colspan = 1, rowspan = 1, colwidth = null, background = null } = value
   if (!isIntegerBetween(colspan, 1, NOTE_TABLE_MAX_COLUMNS) || !isIntegerBetween(rowspan, 1, NOTE_TABLE_MAX_ROWS)) {
     throw contentError()
   }
   if (colwidth !== null && (
     !Array.isArray(colwidth) || colwidth.length !== colspan || !colwidth.every((width) => isIntegerBetween(width, 0, 5_000))
   )) throw contentError()
-  return { colspan, rowspan, colwidth }
+  if (background !== null && (typeof background !== 'string' || !textColorPattern.test(background))) throw contentError()
+  return { colspan, rowspan, colwidth, ...(background === null ? {} : { background: background.toLowerCase() }) }
 }
 
 const validateMarks = (value: unknown): readonly NoteContentMark[] => {
