@@ -16,7 +16,7 @@ test.describe('Khoảng cách hai bên trang', () => {
   for (const width of [390, 1024, 1440, 1920]) {
     test(`${width} px: đầu trang và nội dung mọi trang cách hai bên 12 px`, async ({ browser }) => {
       const admin = await seedUser({ role: 'admin' })
-      const note = await (await apiAs(admin)).post('/notes', {})
+      const note = await (await apiAs(admin)).post('/notes', { title: 'Ghi chú thử' })
       const context = await browser.newContext({ locale: 'vi-VN', viewport: { width, height: 850 } })
       await signIn(context, admin)
       const page = await context.newPage()

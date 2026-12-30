@@ -3,7 +3,9 @@ import { skipWithoutMongo } from '../support/isolated-env.js'
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
+import { EventModel } from '@/modules/calendar/models/event.model.js'
 import { NoteAccessRequestModel } from '@/modules/notes/models/note-access-request.model.js'
+import { NoteEventLinkModel } from '@/modules/notes/models/note-event-link.model.js'
 import { NoteShareModel } from '@/modules/notes/models/note-share.model.js'
 import { NoteModel } from '@/modules/notes/models/note.model.js'
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
@@ -32,7 +34,7 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
   after(async () => { await server?.stop(); await dropTestDatabase() })
 
   const newNote = async (client: ApiClient, title?: string, text = ''): Promise<string> => {
-    const created = await client.post('/notes', {})
+    const created = await client.post('/notes', { title: 'Ghi chú thử' })
     assert.equal(created.status, 201, created.text)
     const id = created.body.data.note.id as string
     if (title !== undefined) {
@@ -43,7 +45,7 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
   }
 
   it('[US-35.AC1][US-35.AC2][US-35.AC3] tạo ghi chú mặc định, giới hạn 200 ký tự và tiêu đề trống về mặc định', async () => {
-    const created = await asOwner.post('/notes', {})
+    const created = await asOwner.post('/notes', { content: doc('Bài tập') })
     const note = created.body.data.note
     assert.equal(note.title, 'Ghi chú không tiêu đề')
     assert.equal(note.background, 'default')
@@ -54,6 +56,37 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
     assert.equal((await NoteModel.findById(note.id).lean())?.title.length, 200)
     const blank = await asOwner.patch(`/notes/${note.id}`, { title: '   ', content: doc('x') })
     assert.equal(blank.body.data.note.title, 'Ghi chú không tiêu đề')
+  })
+
+  it('không tạo ghi chú khi cả tiêu đề và nội dung đều trống, kể cả từ sự kiện', async () => {
+    const start = new Date(Date.now() + 86_400_000)
+    const event = await EventModel.create({
+      userId: owner.id, title: 'Buổi học', entryType: 'event', startDate: start, endDate: new Date(start.getTime() + 3_600_000),
+    })
+    const linkedPath = `/notes/events/${String(event._id)}/linked-notes`
+    const before = await NoteModel.countDocuments({ ownerId: owner.id })
+    const emptyBodies = [undefined, {}, { title: '  ' }, { content: doc('   ') }, { background: 'blue' }]
+    for (const body of emptyBodies) {
+      const refused = await asOwner.post('/notes', body)
+      assert.equal(refused.status, 422, refused.text)
+      assert.equal(refused.body.code, 'NOTE_EMPTY')
+    }
+    assert.equal((await asOwner.post(linkedPath, { eventPermission: 'view' })).body.code, 'NOTE_EMPTY')
+    assert.equal(await NoteModel.countDocuments({ ownerId: owner.id }), before)
+    assert.equal(await NoteEventLinkModel.countDocuments({ eventId: event._id }), 0)
+
+    const created = await asOwner.post('/notes', { title: 'Đủ ý', content: doc('Đạo hàm'), background: 'blue' })
+    assert.equal(created.status, 201, created.text)
+    const stored = await NoteModel.findById(created.body.data.note.id).lean()
+    assert.deepEqual([stored?.title, stored?.plainText, stored?.background], ['Đủ ý', 'Đạo hàm', 'blue'])
+    assert.equal((await asOwner.post('/notes', { title: 'a'.repeat(201) })).body.fieldErrors.title.length > 0, true)
+    assert.equal((await asOwner.post('/notes', { title: 'x', content: { type: 'doc', content: [{ type: 'script' }] } })).status, 422)
+
+    const linked = await asOwner.post(linkedPath, { eventPermission: 'comment', title: 'Biên bản họp', content: doc('Ý chính') })
+    assert.equal(linked.status, 201, linked.text)
+    assert.equal(linked.body.data.note.title, 'Biên bản họp')
+    const link = await NoteEventLinkModel.findOne({ noteId: linked.body.data.note.id }).lean()
+    assert.equal(link?.eventPermission, 'comment')
   })
 
   it('[US-41.AC1][US-41.AC2][US-41.AC3][US-41.AC4][US-37.AC3] chia sẻ theo mức quyền, đổi và gỡ quyền', async () => {

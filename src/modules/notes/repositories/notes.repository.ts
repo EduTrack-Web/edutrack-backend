@@ -41,10 +41,7 @@ export const notesRepository = {
   findOwnedTrashedNoteById: (userId: string, noteId: string) =>
     NoteModel.findOne({ _id: noteId, ownerId: userId, deletedAt: { $ne: null } }),
 
-  createNote: (userId: string, title: string, content: NoteContentNode) =>
-    NoteModel.create({ ownerId: userId, title, content, plainText: '' }),
-
-  createDuplicatedNote: (
+  createNote: (
     userId: string,
     title: string,
     content: NoteContentNode,

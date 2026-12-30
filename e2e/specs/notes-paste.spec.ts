@@ -11,7 +11,7 @@ const paste = (page: Page, data: Record<string, string>) => editor(page).evaluat
   element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
 }, data)
 const openNewNote = async (page: Page, seeded: Seeded) => {
-  const id = (await (await apiAs(seeded)).post('/notes', {})).body.data.note.id as string
+  const id = (await (await apiAs(seeded)).post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
   await page.goto(`/notes/${id}`)
   await editor(page).click()
   return id

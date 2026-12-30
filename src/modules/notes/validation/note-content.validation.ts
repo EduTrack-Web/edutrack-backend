@@ -172,6 +172,12 @@ export const extractPlainText = (node: NoteContentNode): string => {
   return (node.content ?? []).map(extractPlainText).join(separator).replace(/\s+/g, ' ').trim()
 }
 
+export const isBlankNoteContent = (node: NoteContentNode): boolean => {
+  const hasImage = (current: NoteContentNode): boolean =>
+    current.type === 'image' || (current.content ?? []).some(hasImage)
+  return !extractPlainText(node) && !hasImage(node)
+}
+
 export const createNoteContentPreview = (document: NoteContentNode): NoteContentNode => {
   const limits = { nodes: 0, characters: 0 }
   const cloneNode = (node: NoteContentNode): NoteContentNode | undefined => {

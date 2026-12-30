@@ -11,7 +11,7 @@ const openAs = async (browser: Browser, seeded: Seeded, path: string): Promise<P
 }
 const noteWithTitle = async (owner: Seeded, title: string): Promise<string> => {
   const api = await apiAs(owner)
-  const id = (await api.post('/notes', {})).body.data.note.id as string
+  const id = (await api.post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
   const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }] }
   expect((await api.patch(`/notes/${id}`, { title, content })).status).toBe(200)
   return id

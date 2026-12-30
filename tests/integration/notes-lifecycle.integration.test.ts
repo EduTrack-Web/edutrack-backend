@@ -40,7 +40,7 @@ describe('Tích hợp vòng đời ghi chú: service + repository + MongoDB th�
   }
 
   const noteWithRelations = async (): Promise<string> => {
-    const { id } = await notesService.createNote(owner.id)
+    const { id } = await notesService.createNote(owner.id, { title: 'Ghi chú thử' })
     const tag = await noteTagsService.createTag(owner.id, { name: `Thẻ ${id}`, color: '#548383' })
     await noteTagsService.setNoteTags(owner.id, id, { tagIds: [tag.id] })
     await noteSharesService.setCollaborator(owner.id, id, { userId: friend.id, permission: 'edit' })
@@ -74,7 +74,7 @@ describe('Tích hợp vòng đời ghi chú: service + repository + MongoDB th�
   })
 
   it('[US-38.AC1] thẻ là riêng của từng người trên cùng ghi chú', async () => {
-    const { id } = await notesService.createNote(owner.id)
+    const { id } = await notesService.createNote(owner.id, { title: 'Ghi chú thử' })
     await noteSharesService.setCollaborator(owner.id, id, { userId: friend.id, permission: 'view' })
     const mine = await noteTagsService.createTag(owner.id, { name: 'Của chủ', color: '#548383' })
     const theirs = await noteTagsService.createTag(friend.id, { name: 'Của bạn', color: '#548383' })
@@ -105,7 +105,7 @@ describe('Tích hợp vòng đời ghi chú: service + repository + MongoDB th�
 
   it('[US-39.AC1][US-39.AC2][US-39.AC4][US-39.AC5] liên kết hai chiều, kế thừa quyền cao nhất và gỡ không xóa gốc', async () => {
     const eventId = await newEvent(owner.id, [{ email: friend.email, status: 'accepted', role: 'viewer' }])
-    const note = await noteEventLinksService.createLinkedNote(owner.id, eventId, 'view')
+    const note = await noteEventLinksService.createLinkedNote(owner.id, eventId, 'view', { title: 'Ghi chú thử' })
     assert.equal((await noteEventLinksService.getForNote(owner.id, note.id)).length, 1)
     assert.equal((await noteEventLinksService.getForEvent(owner.id, eventId)).length, 1)
     assert.equal((await notesService.getNote(friend.id, note.id)).access.role, 'view')

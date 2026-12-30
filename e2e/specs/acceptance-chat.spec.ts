@@ -297,7 +297,7 @@ test.describe('Trò chuyện: chia sẻ và tích hợp', () => {
   test('[US-51.AC2] chia sẻ ghi chú: người được cấp quyền mở xem được, người khác thì không', async ({ page, browser }) => {
     const { owner, friend, third, groupId } = await newGroup()
     const api = await apiAs(owner)
-    const noteId = (await api.post('/notes', {})).body.data.note.id as string
+    const noteId = (await api.post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
     await api.patch(`/notes/${noteId}`, { title: 'Đề cương chung', content: { type: 'doc', content: [] } })
     await api.put(`/notes/${noteId}/collaborators`, { userId: friend.user.id, permission: 'view' })
     await open(page, owner, `/chat/groups/${groupId}`)

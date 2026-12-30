@@ -6,7 +6,7 @@ const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', con
 const setup = async (seeded: Seeded) => {
   const api = await apiAs(seeded)
   const newNote = async (title: string, options: { tagIds?: string[]; folderId?: string } = {}) => {
-    const id = (await api.post('/notes', options.folderId ? { folderId: options.folderId } : {})).body.data.note.id as string
+    const id = (await api.post('/notes', { title: 'Ghi chú thử', ...(options.folderId ? { folderId: options.folderId } : {}) })).body.data.note.id as string
     await api.patch(`/notes/${id}`, { title, content: doc(`Nội dung ${title}`) })
     if (options.tagIds) await api.put(`/notes/${id}/tags`, { tagIds: options.tagIds })
     return id
@@ -234,7 +234,11 @@ test('danh mục đã bị xóa ở tab khác: báo rõ và tải lại danh sá
   await expect(card(page, 'Còn nguyên')).toBeVisible()
   await api.delete(`/note-folders/${folderId}`)
   await page.getByRole('button', { name: 'Tạo ghi chú', exact: true }).click()
-  await expect(page.getByText('Danh mục không còn tồn tại.')).toBeVisible()
+  await page.locator('#note-title').fill('Viết dở')
+  await expect(page.getByText('Danh mục không còn tồn tại. Ghi chú được lưu ngoài danh mục.')).toBeVisible()
+  await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Trở lại danh sách ghi chú' }).click()
+  await expect(card(page, 'Viết dở')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Vị trí danh mục' }).getByText('Tất cả danh mục')).toHaveAttribute('aria-current', 'page')
   await expect(card(page, 'Còn nguyên')).toBeVisible()
 })

@@ -5,7 +5,7 @@ import { apiAs, expect, findDocs, findOne, saveNoteByLeaving, seedUser, signIn, 
 const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 const newNote = async (seeded: Seeded, title: string, text = 'nội dung') => {
   const api = await apiAs(seeded)
-  const id = (await api.post('/notes', {})).body.data.note.id as string
+  const id = (await api.post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
   const saved = await api.patch(`/notes/${id}`, { title, content: doc(text) })
   expect(saved.status, JSON.stringify(saved.body)).toBe(200)
   return id
@@ -295,6 +295,8 @@ test.describe('Ghi chú: liên kết sự kiện', () => {
     const back = page.getByRole('button', { name: 'Lưu và về sự kiện' })
     await expect(confirm.or(back).first()).toBeVisible()
     if (await confirm.isVisible()) await confirm.click()
+    await expect(page).toHaveURL(/\/notes\/new\?/)
+    await page.locator('#note-title').fill('Biên bản họp')
     await expect(page).toHaveURL(/\/notes\/[a-f0-9]{24}/)
     const noteId = page.url().match(/notes\/([a-f0-9]{24})/)?.[1] as string
     expect(await findDocs('NoteEventLink', { noteId, eventId })).toHaveLength(1)

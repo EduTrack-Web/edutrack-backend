@@ -56,7 +56,7 @@ export const getTrashedNotes: RequestHandler = async (_request, response) => {
 export const createNote: RequestHandler = async (request, response) => {
   const userId = userIdFrom(response.locals)
   const folderId = await noteOrganizerService.resolveFolderForNewNote(userId, request.body)
-  const note = await notesService.createNote(userId)
+  const note = await notesService.createNote(userId, request.body)
   const placement = await noteOrganizerService.placeInFolder(userId, note.id, folderId)
   response.status(201).json({ success: true, data: { note: { ...note, ...placement } }, message: 'Đã tạo ghi chú.' })
 }

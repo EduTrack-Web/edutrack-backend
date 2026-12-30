@@ -33,7 +33,7 @@ describe('API ghim ghi chú, danh mục và kiểu xem mặc định', { skip: s
   })
 
   const newNote = async (client: ApiClient, body: Record<string, unknown> = {}): Promise<string> => {
-    const created = await client.post('/notes', body)
+    const created = await client.post('/notes', { title: 'Ghi chú thử', ...body })
     assert.equal(created.status, 201, created.text)
     return created.body.data.note.id as string
   }
@@ -148,7 +148,7 @@ describe('API ghim ghi chú, danh mục và kiểu xem mặc định', { skip: s
     assert.equal((await asFriend.post('/note-folders', { name: 'Con', parentId: folderId })).status, 404)
     const friendNote = await newNote(asFriend)
     assert.equal((await asFriend.patch(`/notes/${friendNote}/placement`, { folderId })).status, 404)
-    assert.equal((await asFriend.post('/notes', { folderId })).status, 404)
+    assert.equal((await asFriend.post('/notes', { title: 'Lạc', folderId })).status, 404)
     assert.equal(await NoteModel.countDocuments({ ownerId: friend.id }), 1)
   })
 

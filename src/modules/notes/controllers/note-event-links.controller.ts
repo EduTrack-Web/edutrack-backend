@@ -49,6 +49,7 @@ export const createLinkedNote: RequestHandler = async (request, response) => {
     readUserId(response.locals),
     readRouteParam(request.params.eventId),
     readEventPermissionFromBody(request.body),
+    request.body,
   )
   response.status(201).json({ success: true, data: { note } })
 }

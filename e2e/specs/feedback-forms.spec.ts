@@ -21,7 +21,7 @@ const expectNoSidewaysScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('rời ghi chú chưa lưu: chọn Lưu thì lưu xong và sang đúng trang đã chọn', async ({ member: { page, seeded } }) => {
-  const id = (await (await apiAs(seeded)).post('/notes', {})).body.data.note.id as string
+  const id = (await (await apiAs(seeded)).post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
   await page.goto(`/notes/${id}`)
   await expect(page.getByRole('button', { name: 'Lưu', exact: true })).toHaveCount(0)
   await page.locator('.ProseMirror').click()

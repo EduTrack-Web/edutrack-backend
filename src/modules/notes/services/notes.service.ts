@@ -25,6 +25,7 @@ import {
   createNoteContentPreview,
   extractNoteImagePublicIds,
   extractPlainText,
+  isBlankNoteContent,
   validateNoteContent,
   validateNoteImageReferences,
 } from '@/modules/notes/validation/note-content.validation.js'
@@ -57,8 +58,7 @@ export interface NotesRepositoryContract {
   findOwnedNoteById: (userId: string, noteId: string) => PromiseLike<unknown | null>
   findActiveNoteById: (noteId: string) => PromiseLike<unknown | null>
   findOwnedTrashedNoteById: (userId: string, noteId: string) => PromiseLike<unknown | null>
-  createNote: (userId: string, title: string, content: NoteContentNode) => PromiseLike<unknown>
-  createDuplicatedNote: (
+  createNote: (
     userId: string,
     title: string,
     content: NoteContentNode,
@@ -195,6 +195,34 @@ const normalizeBackground = (value: unknown): NoteBackground | undefined => {
 const imagePublicIdsFrom = (note: PersistedNote): string[] =>
   extractNoteImagePublicIds(validateNoteContent(note.content))
 
+const parseNoteInput = (
+  payload: Record<string, unknown>,
+  userId: string,
+  trustedPublicIds: ReadonlySet<string>,
+): { title: string; content: NoteContentNode; background: NoteBackground | undefined } => {
+  const fieldErrors: Record<string, string> = {}
+  const read = <T>(field: string, parse: () => T): T | undefined => {
+    try {
+      return parse()
+    } catch (error) {
+      if (!(error instanceof AppError) || !error.fieldErrors?.[field]) throw error
+      fieldErrors[field] = error.fieldErrors[field]
+      return undefined
+    }
+  }
+  const title = read('title', () => normalizeTitle(payload.title))
+  const content = read('content', () => {
+    const validated = validateNoteContent(payload.content)
+    validateNoteImageReferences(validated, userId, trustedPublicIds)
+    return validated
+  })
+  const background = read('background', () => normalizeBackground(payload.background))
+  if (Object.keys(fieldErrors).length > 0 || title === undefined || !content) {
+    throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', fieldErrors)
+  }
+  return { title, content, background }
+}
+
 const normalizeSearchQuery = (value: unknown): string => {
   if (value === undefined) return ''
   if (typeof value !== 'string') {
@@ -277,8 +305,18 @@ export const createNotesService = (
     })
   },
 
-  async createNote(userId: string): Promise<NoteDetail> {
-    const note = await repository.createNote(userId, NOTE_DEFAULT_TITLE, emptyDocument)
+  async createNote(userId: string, input: unknown): Promise<NoteDetail> {
+    const payload = typeof input === 'object' && input !== null ? input as Record<string, unknown> : {}
+    const { title, content, background } = parseNoteInput(
+      { title: payload.title ?? '', content: payload.content ?? emptyDocument, background: payload.background },
+      userId,
+      new Set(),
+    )
+    if (title === NOTE_DEFAULT_TITLE && isBlankNoteContent(content)) {
+      const message = 'Vui lòng nhập tiêu đề hoặc nội dung cho ghi chú.'
+      throw new AppError(422, 'NOTE_EMPTY', message, { title: message })
+    }
+    const note = await repository.createNote(userId, title, content, extractPlainText(content), background ?? 'default')
     const detail = toDetail(note as PersistedNote)
     dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
       action: 'created',
@@ -307,7 +345,7 @@ export const createNotesService = (
     const title = `${prefix}${sourceNote.title}`.slice(0, NOTE_TITLE_MAX_LENGTH)
     let duplicated: unknown | null = null
     try {
-      duplicated = await repository.createDuplicatedNote(
+      duplicated = await repository.createNote(
         userId,
         title,
         duplicatedImages.content,
@@ -378,47 +416,11 @@ export const createNotesService = (
       throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.')
     }
 
-    const fieldErrors: Record<string, string> = {}
-    let title = NOTE_DEFAULT_TITLE
-    let content: NoteContentNode | null = null
-    let background: NoteBackground | undefined
-
-    try {
-      title = normalizeTitle(payload.title)
-    } catch (error) {
-      if (error instanceof AppError && error.fieldErrors?.title) {
-        fieldErrors.title = error.fieldErrors.title
-      } else {
-        throw error
-      }
-    }
-
-    try {
-      content = validateNoteContent(payload.content)
-      const trustedPublicIds = new Set(imagePublicIdsFrom(resolved.note as PersistedNote))
-      validateNoteImageReferences(content, userId, trustedPublicIds)
-    } catch (error) {
-      if (error instanceof AppError && error.fieldErrors?.content) {
-        fieldErrors.content = error.fieldErrors.content
-      } else {
-        throw error
-      }
-    }
-
-    try {
-      background = normalizeBackground(payload.background)
-    } catch (error) {
-      if (error instanceof AppError && error.fieldErrors?.background) {
-        fieldErrors.background = error.fieldErrors.background
-      } else {
-        throw error
-      }
-    }
-
-    if (Object.keys(fieldErrors).length > 0 || !content) {
-      throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.', fieldErrors)
-    }
-
+    const { title, content, background } = parseNoteInput(
+      payload,
+      userId,
+      new Set(imagePublicIdsFrom(resolved.note as PersistedNote)),
+    )
     const note = await repository.updateActiveNoteById(noteId, {
       title,
       content,

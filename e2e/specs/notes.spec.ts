@@ -7,7 +7,7 @@ test.describe('Phân hệ Quản lý ghi chú', () => {
     await page.goto('/notes')
     await expect(page.getByText('Bạn chưa có ghi chú nào')).toBeVisible()
     const api = await apiAs(seeded)
-    const created = await api.post('/notes', {})
+    const created = await api.post('/notes', { title: 'Ghi chú thử' })
     await api.patch(`/notes/${created.body.data.note.id}`, { title: 'Ôn tập giải tích', content: doc('đạo hàm') })
     await page.reload()
     await expect(page.getByText('Ôn tập giải tích')).toBeVisible()
@@ -17,7 +17,7 @@ test.describe('Phân hệ Quản lý ghi chú', () => {
   })
 
   test('màu nền Trắng và Xanh navy giữ nguyên ở cả giao diện sáng lẫn tối', async ({ member: { page, seeded } }) => {
-    const id = (await (await apiAs(seeded)).post('/notes', {})).body.data.note.id as string
+    const id = (await (await apiAs(seeded)).post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
     await page.goto(`/notes/${id}`)
     const colors = page.getByRole('group', { name: 'Màu nền ghi chú' })
     const surface = async (name: string) => {
@@ -44,7 +44,7 @@ test.describe('Phân hệ Quản lý ghi chú', () => {
 
   test('[US-37.AC2] hủy hộp thoại xóa: ghi chú vẫn được giữ nguyên', async ({ member: { page, seeded } }) => {
     const api = await apiAs(seeded)
-    const id = (await api.post('/notes', {})).body.data.note.id as string
+    const id = (await api.post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
     await api.patch(`/notes/${id}`, { title: 'Không được xóa', content: doc('giữ lại') })
     await page.goto(`/notes/${id}`)
     await page.getByRole('button', { name: 'Tùy chọn ghi chú' }).click()
@@ -59,7 +59,7 @@ test.describe('Phân hệ Quản lý ghi chú', () => {
 
   test('[US-36.AC6] rời trang khi còn thay đổi chưa lưu: hiện hộp thoại, chọn Ở lại thì giữ trang', async ({ member: { page, seeded } }) => {
     const api = await apiAs(seeded)
-    const id = (await api.post('/notes', {})).body.data.note.id as string
+    const id = (await api.post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
     await page.goto(`/notes/${id}`)
     await page.route(`**/api/v1/notes/${id}`, async (route) => {
       if (route.request().method() === 'PATCH') return new Promise(() => undefined)

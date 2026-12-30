@@ -88,7 +88,7 @@ interface Dependencies {
   findAccessibleEvent: (userId: string, eventId: string) => PromiseLike<CalendarEventResponse | null>
   eventExists: (eventId: string) => PromiseLike<unknown | null>
   canModifyEvent: (userId: string, eventId: string) => PromiseLike<boolean>
-  createNote: (userId: string) => PromiseLike<{ id: string }>
+  createNote: (userId: string, input: unknown) => PromiseLike<{ id: string }>
   deleteCreatedNote: (userId: string, noteId: string) => PromiseLike<unknown>
 }
 
@@ -236,13 +236,13 @@ export const createNoteEventLinksService = ({
       } => note !== null)
     },
 
-    async createLinkedNote(userId: string, eventId: string, rawEventPermission?: unknown) {
+    async createLinkedNote(userId: string, eventId: string, rawEventPermission?: unknown, input?: unknown) {
       const eventPermission = parseEventPermission(rawEventPermission, 'view')
       await requireEvent(userId, eventId)
       if (!await canModifyEvent(userId, eventId)) {
         throw new AppError(403, 'EVENT_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa sự kiện này')
       }
-      const note = await createNote(userId)
+      const note = await createNote(userId, input)
       try {
         await links.create(note.id, eventId, userId, eventPermission)
       } catch (error) {
@@ -337,6 +337,6 @@ export const noteEventLinksService = createNoteEventLinksService({
   findAccessibleEvent: (userId, eventId) => calendarService.findAccessibleEventById(userId, eventId),
   eventExists: (eventId) => calendarService.eventExists(eventId),
   canModifyEvent: (userId, eventId) => calendarService.canModifyEventById(userId, eventId),
-  createNote: (userId) => notesService.createNote(userId),
+  createNote: (userId, input) => notesService.createNote(userId, input),
   deleteCreatedNote: (userId, noteId) => notesRepository.deleteOwnedActiveNote(userId, noteId),
 })

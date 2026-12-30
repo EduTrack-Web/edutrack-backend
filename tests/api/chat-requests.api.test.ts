@@ -213,7 +213,7 @@ describe('Lời mời kết bạn và lời mời nhóm gửi tới người l�
 
   it('ghi chú lưu được nền trắng và nền xanh đậm, từ chối màu lạ', async () => {
     const client = clientFor(server.baseUrl, await seedUser())
-    const created = await client.post('/notes', {})
+    const created = await client.post('/notes', { title: 'Ghi chú thử' })
     assert.equal(created.status, 201, created.text)
     const id = created.body.data.note.id as string
     const content = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nội dung' }] }] }
