@@ -143,11 +143,18 @@ export interface NoteRealtimeUpdatePayload {
   }
 }
 
+export interface NoteCommentAnchor {
+  before: string
+  after: string
+  start: number
+}
+
 export interface NoteCommentItem {
   id: string
   noteId: string
   content: string
   quote?: string
+  anchor?: NoteCommentAnchor
   createdAt: string
   author: NoteShareUser
   canDelete: boolean

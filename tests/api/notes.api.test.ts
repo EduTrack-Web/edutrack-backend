@@ -140,6 +140,17 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
       assert.equal(result.status, 422)
       assert.ok(result.body.fieldErrors.content)
     }
+    for (const anchor of ['x', [], { before: 'a', after: 'b' }, { before: 'a'.repeat(61), after: '', start: 0 }, { before: '', after: '', start: -1 }]) {
+      assert.equal((await asOwner.post(`/notes/${id}/comments`, { content: 'Ý kiến', quote: 'đoạn', anchor })).status, 422, JSON.stringify(anchor))
+    }
+    const anchor = { before: 'trước', after: 'sau', start: 12 }
+    const anchored = await asOwner.post(`/notes/${id}/comments`, { content: 'Ý kiến', quote: 'đoạn', anchor })
+    assert.deepEqual([anchored.status, anchored.body.data.comment.anchor], [201, anchor])
+    assert.deepEqual((await asFriend.get(`/notes/${id}/comments`)).body.data.comments[1].anchor, anchor)
+    assert.equal((await asOwner.post(`/notes/${id}/comments`, { content: 'Không trích', anchor })).body.data.comment.anchor, undefined)
+    for (const { id: extraId } of (await asOwner.get(`/notes/${id}/comments`)).body.data.comments.slice(1)) {
+      assert.equal((await asOwner.delete(`/notes/${id}/comments/${extraId}`)).status, 200)
+    }
     const visible = await asFriend.get(`/notes/${id}/comments`)
     assert.equal(visible.status, 200)
     assert.equal(visible.body.data.comments.length, 1)
