@@ -58,6 +58,7 @@ import {
 } from '@/modules/chat/controllers/chat-messages.controller.js'
 import {
   getChatPreferences,
+  markChatComposerGuideSeen,
   updateChatPreferences,
 } from '@/modules/chat/controllers/chat-preferences.controller.js'
 import {
@@ -180,6 +181,7 @@ chatRouter.delete('/direct-conversations/:conversationId/messages/:messageId/pin
 chatRouter.put('/direct-conversations/:conversationId/messages/:messageId/reaction', requireCsrf, toggleDirectConversationMessageReaction)
 chatRouter.get('/preferences', getChatPreferences)
 chatRouter.patch('/preferences', requireCsrf, updateChatPreferences)
+chatRouter.post('/composer-guide/seen', requireCsrf, markChatComposerGuideSeen)
 chatRouter.get('/channels', getChannels)
 chatRouter.get('/friendships', getFriends)
 chatRouter.get('/friend-candidates', searchFriendUsers)

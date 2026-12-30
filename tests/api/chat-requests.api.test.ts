@@ -54,6 +54,19 @@ describe('Lời mời kết bạn và lời mời nhóm gửi tới người l�
     return { leader, stranger, asLeader, asStranger, groupId, invitationId, conversation, conversationId: conversation.id as string }
   }
 
+  it('hướng dẫn gửi tin nhắn chỉ hiện một lần cho mỗi tài khoản', async () => {
+    const [, , asFirst, asSecond] = await pair()
+    const seen = async (client: ApiClient) => (await client.get('/chat/preferences')).body.data.composerGuideSeen
+    assert.equal(await seen(asFirst), false)
+    assert.equal((await asFirst.post('/chat/composer-guide/seen', {})).status, 200)
+    assert.equal(await seen(asFirst), true)
+    assert.equal(await seen(asSecond), false)
+    const updated = await asFirst.patch('/chat/preferences', { soundEnabled: false })
+    assert.equal(updated.status, 200, updated.text)
+    assert.equal(await seen(asFirst), true)
+    assert.equal((await asFirst.get('/chat/preferences')).body.data.preferences.soundEnabled, false)
+  })
+
   it('lời mời kết bạn tạo thông báo, tăng số chưa xem; mở trang Lời mời thì về 0', async () => {
     const [sender, receiver, asSender, asReceiver] = await pair()
     const requestId = await requestFriend(asSender, receiver)
