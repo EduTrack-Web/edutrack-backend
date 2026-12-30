@@ -42,6 +42,7 @@ const comment = async (page: Page, index: number, text: string, content: string)
   await expect(input(page)).toBeFocused()
   await input(page).fill(content)
   await page.getByRole('button', { name: 'Gửi nhận xét' }).click()
+  await expect(page.locator('form textarea')).toHaveCount(0)
 }
 
 test.describe('Ghi chú: nhận xét theo đoạn chữ', () => {
@@ -135,6 +136,32 @@ test.describe('Ghi chú: nhận xét theo đoạn chữ', () => {
     } finally {
       await context.close()
     }
+  })
+
+  test('mạng chậm: đóng khung khi đang gửi thì không tự mở lại, nhận xét đang viết tiếp không bị xóa', async ({ member: { page, seeded } }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    const id = await newNote(seeded)
+    await page.goto(`/notes/${id}`)
+    let release = () => undefined as void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    await page.route(/\/comments$/, async (route) => {
+      if (route.request().method() === 'POST') await held
+      await route.continue()
+    })
+    await selectIn(page, 8, 'chữ chung')
+    await input(page).fill('Gửi trước')
+    await page.getByRole('button', { name: 'Gửi nhận xét' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Nhận xét' })
+    await sheet.getByRole('button', { name: 'Đóng nhận xét' }).click()
+    await selectIn(page, 12, 'phần riêng số 12')
+    await input(page).fill('Đang viết tiếp')
+    release()
+    await expect(panel(page).getByText('Gửi trước')).toBeAttached()
+    await expect(page.getByRole('button', { name: 'Gửi nhận xét' })).toBeEnabled()
+    await expect(input(page)).toHaveValue('Đang viết tiếp')
+    await sheet.getByRole('button', { name: 'Đóng nhận xét' }).click()
+    await expect(sheet).toHaveCount(0)
+    await page.unrouteAll({ behavior: 'wait' })
   })
 
   for (const [name, width, height] of [['điện thoại', 360, 740], ['máy tính bảng', 820, 1100]] as const) {
