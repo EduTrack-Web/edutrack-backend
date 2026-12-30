@@ -174,6 +174,16 @@ const googleProviderErrorFrom = (value: unknown): string | undefined => {
   return typeof value.error === 'string' ? value.error : undefined
 }
 
+const isSignedInAs = (request: Request, userId: string): boolean => {
+  const accessToken = request.cookies[ACCESS_COOKIE]
+  if (typeof accessToken !== 'string') return false
+  try {
+    return verifyAccessToken(accessToken).userId === userId
+  } catch {
+    return false
+  }
+}
+
 export const startGoogleLogin: RequestHandler = (request, response) => {
   const google = requireGoogleConfig()
 
@@ -238,7 +248,11 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     throw new AppError(400, 'GOOGLE_STATE_INVALID', 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn.')
   }
 
-  const actionData = parsedState.action
+  const linkUserId = parsedState.action.startsWith('link:') ? parsedState.action.slice('link:'.length) : null
+  if (linkUserId !== null && !isSignedInAs(request, linkUserId)) {
+    throw new AppError(401, 'GOOGLE_AUTH_SESSION_EXPIRED', 'Phiên liên kết Google không hợp lệ hoặc đã hết hạn.')
+  }
+
   const code = typeof request.query.code === 'string' ? request.query.code : undefined
   if (!code) throw new AppError(400, 'GOOGLE_CODE_MISSING', 'Google không trả về mã xác thực.')
 
@@ -290,11 +304,7 @@ const processGoogleCallback = async (request: Request, response: Response): Prom
     throw new AppError(401, 'GOOGLE_EMAIL_UNVERIFIED', 'Email Google chưa được xác minh.')
   }
 
-  if (actionData.startsWith('link:')) {
-    const linkUserId = actionData.split(':')[1]
-    if (!linkUserId) {
-      throw new AppError(400, 'GOOGLE_STATE_INVALID', 'Phiên liên kết Google không hợp lệ hoặc đã hết hạn.')
-    }
+  if (linkUserId !== null) {
     await authService.linkGoogleAccount(linkUserId, {
       googleId: data.sub,
       ...(typeof data.picture === 'string' ? { avatarUrl: data.picture } : {}),
