@@ -37,12 +37,68 @@ const pick = async (page: Page, id: string, item: string) => {
   await bubble.getByRole('button', { name: 'Tùy chọn tin nhắn' }).click()
   await page.getByRole('menuitem', { name: item }).click()
 }
-const TO_EVENT = 'Tạo sự kiện/nhắc việc từ tin nhắn'
+const TO_EVENT = 'Tạo sự kiện'
 const TO_NOTE = 'Lưu vào Ghi chú'
 const titleOf = (dialog: Locator) => dialog.getByPlaceholder('Thêm tiêu đề sự kiện')
 const promptOf = (dialog: Locator) => dialog.getByRole('textbox', { name: 'Mô tả lịch trình bằng ngôn ngữ tự nhiên' })
 
 test.describe('Từ tin nhắn sang Lịch', () => {
+  test('lịch tải chậm: báo đang mở, hủy hoặc rời trang thì biểu mẫu không tự bật lên', async ({ page }) => {
+    const { me, send, path } = await pair()
+    const id = await send('Họp nhóm đồ án')
+    await page.route(AI_EVENT, (route) => route.fulfill({ json: draft() }))
+    let release = () => {}
+    let waiting = new Promise<void>((resolve) => { release = resolve })
+    await page.route('**/calendar/events', async (route) => { await waiting; await route.fallback() })
+    const opening = page.getByText('Đang mở trang tạo sự kiện…')
+    const form = page.getByRole('dialog')
+
+    await open(page, me, path)
+    await pick(page, id, TO_EVENT)
+    await expect(opening).toBeVisible()
+    await page.getByRole('button', { name: 'Hủy', exact: true }).click()
+    await expect(opening).toHaveCount(0)
+    release()
+    await expect(page.getByText('Đang tải dữ liệu lịch...')).toHaveCount(0)
+    await page.waitForTimeout(300)
+    await expect(form).toHaveCount(0)
+
+    waiting = new Promise<void>((resolve) => { release = resolve })
+    await page.goto(path)
+    await pick(page, id, TO_EVENT)
+    await expect(opening).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    release()
+    await page.waitForTimeout(300)
+    await expect(opening).toHaveCount(0)
+    await expect(form).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+
+    await pick(page, id, TO_EVENT)
+    await expect(titleOf(form)).toHaveValue('Họp nhóm đồ án')
+    await expect(opening).toHaveCount(0)
+  })
+
+  test('mở sự kiện liên kết đang tải mà rời trang thì không bị kéo về Lịch', async ({ page }) => {
+    const { me } = await pair()
+    const created = await (await apiAs(me)).post('/calendar/events', { title: 'Ôn thi', startDate: '2031-03-03T02:00:00.000Z', endDate: '2031-03-03T03:00:00.000Z' })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const eventId = created.body.data.event.id as string
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => { release = resolve })
+    await page.route(`**/calendar/events/${eventId}`, async (route) => { await waiting; await route.fallback() })
+    await open(page, me, '/notes?view=shared')
+    await page.evaluate((id) => { window.history.pushState({}, '', `/calendar?linkedEventId=${id}`); window.dispatchEvent(new PopStateEvent('popstate')) }, eventId)
+    await expect(page.getByText('Đang mở sự kiện…')).toBeVisible()
+    await page.goBack()
+    await expect(page).toHaveURL(/\/notes\?view=shared$/)
+    release()
+    await page.waitForTimeout(400)
+    await expect(page).toHaveURL(/\/notes\?view=shared$/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
   test('mở biểu mẫu của Lịch, AI tự đọc và điền, chỉ lưu khi người dùng bấm Lưu; quay lại đúng cuộc trò chuyện', async ({ page }) => {
     const { me, send, path } = await pair()
     const id = await send('Họp nhóm đồ án 9h ngày 2/3 ở A101')

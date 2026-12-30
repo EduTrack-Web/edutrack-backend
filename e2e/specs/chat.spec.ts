@@ -173,7 +173,7 @@ test.describe('Phân hệ Trao đổi nhóm & trực tiếp', () => {
     await bubble.hover()
     await page.getByRole('button', { name: 'Tùy chọn tin nhắn' }).last().click()
     await page.route('**/calendar/events/parse-natural-language', (route) => route.fulfill({ status: 503, json: { success: false, code: 'AI_NOT_CONFIGURED', message: 'Chưa có AI' } }))
-    await page.getByText('Tạo sự kiện/nhắc việc từ tin nhắn').click()
+    await page.getByRole('menuitem', { name: 'Tạo sự kiện' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByPlaceholder('Thêm tiêu đề sự kiện')).toHaveValue(Array.from(long).slice(0, 120).join(''))
     await dialog.getByRole('button', { name: 'Hủy', exact: true }).click()

@@ -334,7 +334,7 @@ test.describe('Trò chuyện: chia sẻ và tích hợp', () => {
     await open(page, owner, `/chat/groups/${groupId}`)
     await page.route('**/calendar/events/parse-natural-language', (route) => route.fulfill({ status: 503, json: { success: false, code: 'AI_NOT_CONFIGURED', message: 'Chưa có AI' } }))
     await messageMenu(page, id)
-    await page.getByText('Tạo sự kiện/nhắc việc từ tin nhắn').click()
+    await page.getByRole('menuitem', { name: 'Tạo sự kiện' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByPlaceholder('Thêm tiêu đề sự kiện')).toHaveValue('Nộp báo cáo thực tập')
     const setTime = async (label: string, time: string) => {
