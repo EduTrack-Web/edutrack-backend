@@ -6,6 +6,7 @@ import {
   isChatUserOnline,
   publishChatMessagePinUpdated,
   publishChatMessageUpdated,
+  publishConversationCleared,
   publishConversationRead,
   publishNewDirectMessage,
   publishDirectMessageReaction,
@@ -123,6 +124,14 @@ export const deleteDirectConversationMessageForMe: RequestHandler = async (reque
     pathValue(request.params.messageId),
   )
   response.json({ success: true, data: result })
+}
+
+export const clearDirectConversationHistoryForMe: RequestHandler = async (request, response) => {
+  const userId = userIdFrom(response.locals)
+  const cleared = await directConversationsService.clearHistoryForMe(userId, pathValue(request.params.conversationId))
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) publishConversationCleared(io, userId, cleared)
+  response.json({ success: true, data: cleared })
 }
 
 export const getDirectConversationPinnedMessages: RequestHandler = async (request, response) => {

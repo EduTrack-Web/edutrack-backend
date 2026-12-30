@@ -96,6 +96,7 @@ export const dashboardRepository = {
           const filter = {
             conversationId: f._id,
             senderId: { $ne: userObjectId },
+            deletedForUserIds: { $ne: userObjectId },
             isDeletedByAdmin: { $ne: true },
             createdAt: { $gt: lastReadAt },
           }
@@ -147,6 +148,7 @@ export const dashboardRepository = {
           const filter = {
             groupId: m.groupId,
             senderId: { $ne: userObjectId },
+            deletedForUserIds: { $ne: userObjectId },
             isDeletedByAdmin: { $ne: true },
             createdAt: { $gt: effectiveAfter },
           }

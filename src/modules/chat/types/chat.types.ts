@@ -65,6 +65,7 @@ export interface DirectConversationSummary {
     lastActiveAt?: string
   }
   isStranger?: boolean
+  isHidden?: boolean
   friendRequest?: { id: string; direction: 'incoming' | 'outgoing' }
   unreadCount: number
   participantLastReadAt?: string
@@ -248,6 +249,12 @@ export interface ChatConversationReadEvent {
   conversationId: string
   userId: string
   readAt: string
+}
+
+export interface ChatConversationClearedEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  clearedAt: string
 }
 
 export interface ChatTypingEvent {

@@ -241,6 +241,20 @@ export const directConversationsRepository = {
       { returnDocument: 'after' },
     ).lean(),
 
+  clearHistoryForUser: async (conversationId: string, side: 'A' | 'B', userId: string, clearedAt: Date) => {
+    const userObjectId = new Types.ObjectId(userId)
+    await DirectChatMessageModel.updateMany(
+      { conversationId, createdAt: { $lte: clearedAt }, deletedForUserIds: { $ne: userObjectId } },
+      { $addToSet: { deletedForUserIds: userObjectId } },
+      { timestamps: false },
+    )
+    await FriendshipModel.updateOne(
+      { _id: conversationId },
+      { $max: { [side === 'A' ? 'userAClearedAt' : 'userBClearedAt']: clearedAt } },
+      { timestamps: false },
+    )
+  },
+
   findPinnedMessages: (conversationId: string, viewerUserId?: string) =>
     DirectChatMessageModel.find({
       conversationId,

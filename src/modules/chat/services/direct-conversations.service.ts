@@ -31,6 +31,7 @@ import {
 import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
   ChatArchiveResponse,
+  ChatConversationClearedEvent,
   ChatConversationLastMessage,
   ChatGroupInvitationCard,
   ChatMessageAttachment,
@@ -59,6 +60,8 @@ interface PersistedFriendship {
   acceptedAt?: Date | null
   userALastReadAt?: Date | null
   userBLastReadAt?: Date | null
+  userAClearedAt?: Date | null
+  userBClearedAt?: Date | null
   createdAt?: Date
   updatedAt?: Date
 }
@@ -143,6 +146,12 @@ export interface DirectConversationsRepositoryContract {
   ) => PromiseLike<unknown | null>
   recallMessage?: (conversationId: string, messageId: string, recalledAt: Date) => PromiseLike<unknown | null>
   deleteMessageForUser?: (conversationId: string, messageId: string, userId: string) => PromiseLike<unknown | null>
+  clearHistoryForUser?: (
+    conversationId: string,
+    side: 'A' | 'B',
+    userId: string,
+    clearedAt: Date,
+  ) => PromiseLike<unknown>
   findPinnedMessages?: (conversationId: string, viewerUserId?: string) => PromiseLike<unknown[]>
   pinMessage?: (
     conversationId: string,
@@ -218,6 +227,9 @@ const readDatesForUser = (
   }
 }
 
+const isHiddenForUser = (friendship: PersistedFriendship, userId: string): boolean =>
+  Boolean(userSideInConversation(friendship, userId) === 'A' ? friendship.userAClearedAt : friendship.userBClearedAt)
+
 const deletedParticipant = (userId: string) => ({ ...fallbackChatUserSummary(userId), isDeleted: true })
 
 const toConversationSummary = (
@@ -231,6 +243,7 @@ const toConversationSummary = (
     viewerUserId?: string
     showActivityStatus?: boolean
     showReadReceipts?: boolean
+    isHidden?: boolean
   } = {},
 ): DirectConversationSummary => {
   const rawUser = rawParticipant as PersistedUser
@@ -246,6 +259,7 @@ const toConversationSummary = (
       ...(showActivity && rawLastActive ? { lastActiveAt: rawLastActive.toISOString() } : {}),
     },
     ...(options.viewerUserId ? strangerDetails(friendship, options.viewerUserId) : {}),
+    ...(options.isHidden ? { isHidden: true } : {}),
     unreadCount: options.unreadCount ?? 0,
     ...(showRead && options.participantLastReadAt
       ? { participantLastReadAt: options.participantLastReadAt.toISOString() }
@@ -512,6 +526,7 @@ export const createDirectConversationsService = (
         const visibility = visibilityByUserId.get(participantId)
         return [toConversationSummary(friendship, participant, rawParticipant, {
           lastMessage,
+          isHidden: !lastMessage && isHiddenForUser(friendship, userId),
           viewerUserId: userId,
           unreadCount: isSelf ? 0 : (unreadByConversationId.get(String(friendship._id)) ?? 0),
           participantLastReadAt: isSelf ? null : participantReadAt,
@@ -657,7 +672,7 @@ export const createDirectConversationsService = (
       if (input.replyToMessageId) {
         const replyTargetRaw = await repository.findMessageById(conversationId, input.replyToMessageId)
         const replyTarget = replyTargetRaw as PersistedMessage | null
-        if (!replyTarget) {
+        if (!replyTarget || isDeletedForViewer(replyTarget, userId)) {
           throw new AppError(404, 'CHAT_REPLY_TARGET_NOT_FOUND', 'Không tìm thấy tin nhắn cần trả lời.')
         }
         if (replyTarget.isDeletedByAdmin || replyTarget.isRecalled) {
@@ -841,6 +856,20 @@ export const createDirectConversationsService = (
       }
       await repository.deleteMessageForUser?.(conversationId, messageId, userId)
       return { messageId }
+    },
+
+    async clearHistoryForMe(userId: string, conversationId: string): Promise<ChatConversationClearedEvent> {
+      const friendship = await requireConversation(conversationId, userId)
+      const clearedAt = now()
+      await repository.clearHistoryForUser?.(
+        conversationId, userSideInConversation(friendship, userId), userId, clearedAt,
+      )
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'direct',
+        conversationId,
+      })
+      return { conversationType: 'direct', conversationId, clearedAt: clearedAt.toISOString() }
     },
 
     async getPinnedMessages(userId: string, conversationId: string): Promise<ChatPinnedMessageItem[]> {

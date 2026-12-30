@@ -12,6 +12,7 @@ import { chatPreferencesService } from '@/modules/chat/services/chat-preferences
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
 import { onNotificationCreated } from '@/modules/notifications/services/notification.service.js'
 import type {
+  ChatConversationClearedEvent,
   ChatConversationReadEvent,
   ChatConversationUpdatedEvent,
   ChatGroupInvitationReceivedEvent,
@@ -78,6 +79,7 @@ interface ServerToClientEvents {
   'chat:direct-message-reaction-updated': (payload: DirectMessageReactionUpdatedEvent) => void
   'chat:conversation-updated': (payload: ChatConversationUpdatedEvent) => void
   'chat:conversation-read': (payload: ChatConversationReadEvent) => void
+  'chat:conversation-cleared': (payload: ChatConversationClearedEvent) => void
   'chat:group-membership-removed': (payload: ChatGroupMembershipRemovedEvent) => void
   'chat:group-updated': (payload: ChatGroupUpdatedEvent) => void
   'chat:group-membership-added': (payload: ChatGroupMembershipAddedEvent) => void
@@ -406,6 +408,14 @@ export const publishConversationRead = (
   for (const recipientId of new Set(recipientUserIds)) {
     io.to(userRoom(recipientId)).emit('chat:conversation-read', payload)
   }
+}
+
+export const publishConversationCleared = (
+  io: ChatSocketServer,
+  userId: string,
+  payload: ChatConversationClearedEvent,
+): void => {
+  io.to(userRoom(userId)).emit('chat:conversation-cleared', payload)
 }
 
 export const publishChatMessageUpdated = (

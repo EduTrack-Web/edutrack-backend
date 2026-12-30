@@ -159,6 +159,15 @@ export const chatMessagesRepository = {
       { returnDocument: 'after' },
     ).lean(),
 
+  clearHistoryForUser: (groupId: string, userId: string, clearedAt: Date) => {
+    const userObjectId = new Types.ObjectId(userId)
+    return ChatMessageModel.updateMany(
+      { groupId, createdAt: { $lte: clearedAt }, deletedForUserIds: { $ne: userObjectId } },
+      { $addToSet: { deletedForUserIds: userObjectId } },
+      { timestamps: false },
+    )
+  },
+
   savePoll: (groupId: string, messageId: string, poll: ChatMessagePoll) =>
     ChatMessageModel.findOneAndUpdate(
       { _id: messageId, groupId, isDeletedByAdmin: { $ne: true }, isRecalled: { $ne: true } },
