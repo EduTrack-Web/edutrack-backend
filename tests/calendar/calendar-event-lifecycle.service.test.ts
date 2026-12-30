@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { Types } from 'mongoose'
 
 import { UserModel } from '@/modules/auth/models/user.model.js'
@@ -12,8 +12,16 @@ import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.rea
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
 import { noteEventLinksService } from '@/modules/notes/services/note-event-links.service.js'
+import { noteLinkSeriesService } from '@/modules/notes/services/note-link-series.service.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
+const trackSeriesLinks = (t: TestContext): string[] => {
+  const calls: string[] = []
+  for (const name of ['detachOccurrence', 'splitFollowing', 'copyAll', 'moveDays'] as const) {
+    t.mock.method(noteLinkSeriesService, name, async () => { calls.push(name) })
+  }
+  return calls
+}
 const selectLeanStub = <T>(val: T) => ({ select: () => ({ lean: async () => val }) })
 const userFindOneStub = <T>(val: T) => ({ select: () => ({ lean: async () => val }), lean: async () => val })
 type EventDocItem = NonNullable<Awaited<ReturnType<typeof calendarRepository.findEventById>>>
@@ -53,6 +61,7 @@ test('calendarService.updateEvent enforces permissions and handles recurring mod
   const guestId = new Types.ObjectId().toString()
   const catId = new Types.ObjectId().toString()
   const eventId = new Types.ObjectId().toString()
+  const seriesLinks = trackSeriesLinks(t)
 
   t.mock.method(dashboardRealtimeHub, 'emitToUsers', () => undefined)
   t.mock.method(notificationService, 'createNotification', async () => null)
@@ -145,12 +154,14 @@ test('calendarService.updateEvent enforces permissions and handles recurring mod
     endDate: '2026-12-21T05:00:00.000Z',
   })
   assert.deepEqual(splitWeekday.recurrence?.daysOfWeek, [1])
+  assert.deepEqual(seriesLinks, ['detachOccurrence', 'splitFollowing', 'copyAll'])
 })
 
 test('calendarService.deleteEvent and toggleTaskComplete handle recurring modes and cleanup note links', async (t) => {
   const ownerId = new Types.ObjectId().toString()
   const catId = new Types.ObjectId().toString()
   const eventId = new Types.ObjectId().toString()
+  const seriesLinks = trackSeriesLinks(t)
 
   t.mock.method(UserModel, 'findById', () => selectLeanStub({ email: 'owner@edu.vn', fullName: 'Owner' }) as never)
   t.mock.method(calendarRepository, 'findCategoryDocById', async () => ({ _id: catId, userId: ownerId, sharedWith: [] }) as unknown as CategoryDoc)
@@ -192,4 +203,5 @@ test('calendarService.deleteEvent and toggleTaskComplete handle recurring modes 
   )
   assert.equal(completedOcc.isCompleted, true)
   assert.equal(completedOcc.recurrence, undefined)
+  assert.deepEqual(seriesLinks, ['detachOccurrence', 'detachOccurrence'])
 })

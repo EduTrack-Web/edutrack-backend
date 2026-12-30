@@ -10,6 +10,17 @@ import { noteFolderAccessRepository, type FolderRecord } from '@/modules/notes/r
 import { noteSharesRepository } from '@/modules/notes/repositories/note-shares.repository.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
 import { noteFolderAccessService } from '@/modules/notes/services/note-folder-access.service.js'
+import {
+  addRange,
+  coversDay,
+  describeLinkedOccurrence,
+  firstDayOf,
+  isRecurring,
+  readLinkRange,
+  readOccurrenceDay,
+  readRanges,
+  subtractRange,
+} from '@/modules/notes/services/note-link-occurrences.js'
 import type {
   NoteCollaborator,
   NoteEventSharePermission,
@@ -75,12 +86,12 @@ const subtreeIds = async (ownerId: string, folderId: string): Promise<string[]> 
 const toFolderEvent = (
   event: NonNullable<Awaited<ReturnType<typeof calendarService.findAccessibleEventById>>>,
   eventPermission: NoteEventSharePermission,
+  occurrences?: unknown,
 ): NoteFolderEvent => ({
   id: event.id,
   title: event.title,
   entryType: event.entryType,
-  startDate: event.startDate,
-  endDate: event.endDate,
+  ...describeLinkedOccurrence(event, occurrences),
   eventPermission,
 })
 
@@ -127,7 +138,7 @@ export const noteFolderSharingService = {
     })
     const events = await Promise.all(links.map(async (link) => {
       const event = await calendarService.findAccessibleEventById(userId, String(link.eventId))
-      return event ? toFolderEvent(event, link.eventPermission) : null
+      return event ? toFolderEvent(event, link.eventPermission, link.occurrences) : null
     }))
     return {
       collaborators,
@@ -181,22 +192,33 @@ export const noteFolderSharingService = {
 
   async linkEvent(userId: string, folderId: string, input: unknown): Promise<NoteFolderEvent> {
     await requireOwnedFolder(userId, folderId)
-    const { eventId, eventPermission: rawPermission = 'view' } = bodyOf(input)
+    const { eventId, eventPermission: rawPermission = 'view', scope, occurrence } = bodyOf(input)
     const eventPermission = readEventPermission(rawPermission)
     if (typeof eventId !== 'string' || !isValidObjectId(eventId)) {
       throw invalid('eventId', 'Vui lòng chọn sự kiện cần liên kết.')
     }
     const event = await calendarService.findAccessibleEventById(userId, eventId)
     if (!event) throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
+    const range = readLinkRange(event, scope, occurrence)
+    const existing = isRecurring(event) ? await noteFolderAccessRepository.findEventLink(folderId, eventId) : null
+    if (existing) {
+      const current = readRanges(existing.occurrences)
+      const next = addRange(current, range, firstDayOf(event))
+      if (JSON.stringify(next) !== JSON.stringify(current)) {
+        await noteFolderAccessRepository.setLinkOccurrences(folderId, eventId, next)
+        return toFolderEvent(event, existing.eventPermission, next)
+      }
+    }
+    const occurrences = range ? [range] : []
     try {
-      await noteFolderAccessRepository.createEventLink(folderId, eventId, userId, eventPermission)
+      await noteFolderAccessRepository.createEventLink(folderId, eventId, userId, eventPermission, occurrences)
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
         throw new AppError(409, 'NOTE_FOLDER_EVENT_ALREADY_LINKED', 'Danh mục đã được liên kết với sự kiện này.')
       }
       throw error
     }
-    return toFolderEvent(event, eventPermission)
+    return toFolderEvent(event, eventPermission, occurrences)
   },
 
   async updateEventPermission(userId: string, folderId: string, eventId: string, rawPermission: unknown): Promise<void> {
@@ -206,31 +228,59 @@ export const noteFolderSharingService = {
       || !await noteFolderAccessRepository.updateEventLink(folderId, eventId, eventPermission)) throw linkNotFound()
   },
 
-  async unlinkEvent(userId: string, folderId: string, eventId: string): Promise<string> {
+  async unlinkEvent(userId: string, folderId: string, eventId: string, target: unknown = {}): Promise<string> {
     const [folder] = await noteFolderAccessRepository.findFolderWithAncestors(folderId)
     if (!folder || !isValidObjectId(eventId)) throw linkNotFound()
     if (folder.ownerId !== userId && !await calendarService.canModifyEventById(userId, eventId)) {
       throw new AppError(403, 'NOTE_FOLDER_OWNER_ONLY', 'Chỉ chủ danh mục mới được thay đổi chia sẻ.')
+    }
+    const { scope, occurrence } = bodyOf(target)
+    if (scope !== undefined && scope !== 'all') {
+      const event = await calendarService.findAccessibleEventById(userId, eventId)
+      const existing = await noteFolderAccessRepository.findEventLink(folderId, eventId)
+      if (!event || !existing) throw linkNotFound()
+      const range = readLinkRange(event, scope, occurrence)
+      const next = range && subtractRange(readRanges(existing.occurrences), range, firstDayOf(event))
+      if (next) {
+        await noteFolderAccessRepository.setLinkOccurrences(folderId, eventId, next)
+        return folder.ownerId
+      }
     }
     const { deletedCount } = await noteFolderAccessRepository.deleteEventLink(folderId, eventId)
     if (!deletedCount) throw linkNotFound()
     return folder.ownerId
   },
 
-  async getFoldersForEvent(userId: string, eventId: string): Promise<NoteLinkedFolder[]> {
-    if (!isValidObjectId(eventId) || !await calendarService.findAccessibleEventById(userId, eventId)) {
+  async getFoldersForEvent(
+    userId: string,
+    eventId: string,
+    rawOccurrence?: unknown,
+  ): Promise<{ folders: NoteLinkedFolder[]; canScope: boolean }> {
+    const event = isValidObjectId(eventId) ? await calendarService.findAccessibleEventById(userId, eventId) : null
+    if (!event) {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
     }
-    const links = await noteFolderAccessRepository.findLinksByEvent(eventId)
+    const canScope = isRecurring(event)
+    const day = canScope ? readOccurrenceDay(event, rawOccurrence) : null
+    const links = (await noteFolderAccessRepository.findLinksByEvent(eventId))
+      .filter((link) => !day || coversDay(readRanges(link.occurrences), day))
     const folders = new Map((await noteFolderAccessRepository.findFoldersByIds(links.map((link) => String(link.folderId))))
       .map((folder) => [folder.id, folder]))
     const items = await Promise.all(links.map(async (link): Promise<NoteLinkedFolder | null> => {
       const folder = folders.get(String(link.folderId))
       if (!folder) return null
       const role = await noteFolderAccessService.getFolderRole(userId, folder.id)
-      return role ? { id: folder.id, name: folder.name, role, eventPermission: link.eventPermission } : null
+      return role
+        ? {
+            id: folder.id,
+            name: folder.name,
+            role,
+            eventPermission: link.eventPermission,
+            ...(canScope ? { occurrences: readRanges(link.occurrences) } : {}),
+          }
+        : null
     }))
-    return items.filter((item): item is NoteLinkedFolder => item !== null)
+    return { folders: items.filter((item): item is NoteLinkedFolder => item !== null), canScope }
   },
 
   async getSharedFolderOfNote(userId: string, noteId: string): Promise<{ id: string; name: string } | null> {

@@ -1,5 +1,6 @@
 import { Types } from 'mongoose'
 import { googleCalendarRepository } from '@/modules/calendar/repositories/google-calendar.repository.js'
+import { toDateKey } from '@/modules/calendar/services/calendar.helpers.js'
 import {
   GoogleCalendarApiError,
   type GoogleCalendarAdapter,
@@ -16,6 +17,7 @@ import {
   WORKER_LEASE_MS,
   type ClaimedSyncJob,
 } from '@/modules/calendar/services/google-sync-errors.js'
+import { noteLinkSeriesService } from '@/modules/notes/services/note-link-series.service.js'
 import type { GoogleSyncRealtimeHub } from '@/modules/calendar/services/google-sync-realtime.hub.js'
 import type { GoogleTokenManager } from '@/modules/calendar/services/google-token.manager.js'
 import type { GoogleWatchChannelManager } from '@/modules/calendar/services/google-watch-channel.manager.js'
@@ -582,6 +584,13 @@ export class GoogleInboundSyncProcessor {
       lastSyncedAt: syncPoint,
       syncOrigin: 'google',
     })
+    if (parentLocalEventId && mapped.originalStartTime) {
+      await noteLinkSeriesService.detachOccurrence(
+        String(parentLocalEventId),
+        String(createdEvent._id),
+        toDateKey(mapped.originalStartTime, mapped.timeZone),
+      )
+    }
 
     await googleCalendarRepository.upsertMapping(calendarConnectionId, ctx.resource.id, {
       userId: ctx.userId,

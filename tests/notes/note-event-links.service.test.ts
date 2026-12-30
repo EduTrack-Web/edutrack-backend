@@ -34,6 +34,7 @@ const createDependencies = (): Parameters<typeof createNoteEventLinksService>[0]
     findByEvent: async () => [],
     findOne: async () => null,
     create: async () => ({}),
+    setOccurrences: async () => ({}),
     updateEventPermission: async (_nId, _eId, eventPermission) => ({ eventPermission }),
     delete: async () => ({ deletedCount: 1 }),
     deleteByEvent: async () => ({ deletedCount: 1 }),
@@ -123,7 +124,7 @@ test('rejects missing eventId, invalid eventPermission, unauthorized share chang
   )
 
   deps.findAccessibleEvent = async () => sampleEvent
-  deps.links.findOne = async () => ({ _id: 'existing' })
+  deps.links.findOne = async () => ({ eventPermission: 'none' })
   await assert.rejects(
     createNoteEventLinksService(deps).link(userId, noteId, eventId),
     (error: unknown) => error instanceof AppError && error.statusCode === 409 && error.code === 'NOTE_EVENT_ALREADY_LINKED',
@@ -162,7 +163,7 @@ test('shows only linked notes the event viewer can access with permission metada
           access: { role: 'view', canEdit: false, canComment: false, canManageAccess: false, isSharedWithMe: true },
         }
       : null
-  assert.deepEqual(await createNoteEventLinksService(deps).getForEvent(userId, eventId), [
+  assert.deepEqual((await createNoteEventLinksService(deps).getForEvent(userId, eventId)).notes, [
     {
       id: noteId,
       title: 'Bài học',

@@ -10,6 +10,10 @@ const noteEventLinkSchema = new Schema({
     default: 'none',
     required: true,
   },
+  occurrences: {
+    type: [{ _id: false, from: { type: String, default: null }, to: { type: String, default: null } }],
+    default: undefined,
+  },
 }, { timestamps: true })
 
 noteEventLinkSchema.index({ noteId: 1, eventId: 1 }, { unique: true })

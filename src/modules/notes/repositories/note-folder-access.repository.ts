@@ -6,7 +6,7 @@ import { NoteFolderShareModel } from '@/modules/notes/models/note-folder-share.m
 import { NoteFolderModel } from '@/modules/notes/models/note-folder.model.js'
 import { NotePlacementModel } from '@/modules/notes/models/note-placement.model.js'
 import { NoteModel } from '@/modules/notes/models/note.model.js'
-import type { NoteEventSharePermission, NotePermission } from '@/modules/notes/types/notes.types.js'
+import type { NoteEventSharePermission, NoteLinkDayRange, NotePermission } from '@/modules/notes/types/notes.types.js'
 
 export interface FolderRecord {
   id: string
@@ -163,13 +163,24 @@ export const noteFolderAccessRepository = {
   deleteShare: (folderId: string, userId: string) => NoteFolderShareModel.deleteOne({ folderId, userId }),
 
   findEventLinks: (folderId: string) =>
-    NoteFolderEventLinkModel.find({ folderId }).select('eventId eventPermission').lean(),
+    NoteFolderEventLinkModel.find({ folderId }).select('eventId eventPermission occurrences').lean(),
 
   findLinksByEvent: (eventId: string) =>
-    NoteFolderEventLinkModel.find({ eventId }).select('folderId eventPermission').lean(),
+    NoteFolderEventLinkModel.find({ eventId }).select('folderId eventPermission occurrences').lean(),
 
-  createEventLink: (folderId: string, eventId: string, createdBy: string, eventPermission: NoteEventSharePermission) =>
-    NoteFolderEventLinkModel.create({ folderId, eventId, createdBy, eventPermission }),
+  findEventLink: (folderId: string, eventId: string) =>
+    NoteFolderEventLinkModel.findOne({ folderId, eventId }).select('eventPermission occurrences').lean(),
+
+  setLinkOccurrences: (folderId: string, eventId: string, occurrences: NoteLinkDayRange[]) =>
+    NoteFolderEventLinkModel.updateOne({ folderId, eventId }, { $set: { occurrences } }),
+
+  createEventLink: (
+    folderId: string,
+    eventId: string,
+    createdBy: string,
+    eventPermission: NoteEventSharePermission,
+    occurrences: NoteLinkDayRange[] = [],
+  ) => NoteFolderEventLinkModel.create({ folderId, eventId, createdBy, eventPermission, occurrences }),
 
   updateEventLink: (folderId: string, eventId: string, eventPermission: NoteEventSharePermission) =>
     NoteFolderEventLinkModel.findOneAndUpdate(

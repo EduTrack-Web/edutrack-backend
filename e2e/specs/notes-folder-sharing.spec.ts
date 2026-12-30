@@ -168,8 +168,10 @@ test('liên kết sự kiện: ghi chú thêm sau tự chia sẻ cho người đ
 
   await page.goto(`/calendar?linkedEventId=${eventId}`)
   await page.getByRole('button', { name: 'Gỡ liên kết danh mục Tài liệu họp' }).click()
-  await page.getByRole('dialog').last().getByRole('button', { name: 'Gỡ liên kết', exact: true }).click()
-  await expect(page.getByRole('list', { name: 'Danh mục đã liên kết' })).toHaveCount(0)
+  await expect(page.getByText('Sẽ gỡ khi lưu')).toBeVisible()
+  expect((await (await apiAs(joined)).get(`/notes/${later}`)).status).toBe(200)
+  await page.getByRole('dialog').getByRole('button', { name: 'Cập nhật', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   expect((await (await apiAs(joined)).get(`/notes/${later}`)).status).toBe(403)
 })
 

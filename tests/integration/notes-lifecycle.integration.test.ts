@@ -107,7 +107,7 @@ describe('Tích hợp vòng đời ghi chú: service + repository + MongoDB th�
     const eventId = await newEvent(owner.id, [{ email: friend.email, status: 'accepted', role: 'viewer' }])
     const note = await noteEventLinksService.createLinkedNote(owner.id, eventId, 'view', { title: 'Ghi chú thử' })
     assert.equal((await noteEventLinksService.getForNote(owner.id, note.id)).length, 1)
-    assert.equal((await noteEventLinksService.getForEvent(owner.id, eventId)).length, 1)
+    assert.equal((await noteEventLinksService.getForEvent(owner.id, eventId)).notes.length, 1)
     assert.equal((await notesService.getNote(friend.id, note.id)).access.role, 'view')
     await noteSharesService.setCollaborator(owner.id, note.id, { userId: friend.id, permission: 'edit' })
     assert.equal((await notesService.getNote(friend.id, note.id)).access.role, 'edit')

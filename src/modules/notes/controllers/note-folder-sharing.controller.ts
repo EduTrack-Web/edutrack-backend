@@ -74,15 +74,17 @@ export const unlinkFolderEvent: RequestHandler = async (request, response) => {
     userIdFrom(response.locals),
     folderId,
     pathValue(request.params.eventId),
+    { ...request.query },
   )
   await afterAccessReduced(ownerId, folderId)
   response.json({ success: true, data: {}, message: 'Đã gỡ liên kết danh mục với sự kiện.' })
 }
 
 export const getEventFolders: RequestHandler = async (request, response) => {
-  const folders = await noteFolderSharingService.getFoldersForEvent(
+  const linked = await noteFolderSharingService.getFoldersForEvent(
     userIdFrom(response.locals),
     pathValue(request.params.eventId),
+    request.query.occurrence,
   )
-  response.json({ success: true, data: { folders } })
+  response.json({ success: true, data: linked })
 }

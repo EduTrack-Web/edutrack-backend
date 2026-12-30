@@ -6,6 +6,10 @@ const noteFolderEventLinkSchema = new Schema(
     eventId: { type: Schema.Types.ObjectId, ref: 'Event', required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     eventPermission: { type: String, enum: ['none', 'view', 'comment', 'edit'], default: 'view', required: true },
+    occurrences: {
+      type: [{ _id: false, from: { type: String, default: null }, to: { type: String, default: null } }],
+      default: undefined,
+    },
   },
   { timestamps: true, versionKey: false },
 )

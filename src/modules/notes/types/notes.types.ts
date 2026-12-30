@@ -84,12 +84,19 @@ export interface SharedNoteFolder extends NoteFolder {
   owner?: NoteShareUser
 }
 
+export interface NoteLinkDayRange {
+  from: string | null
+  to: string | null
+}
+
 export interface NoteFolderEvent {
   id: string
   title: string
   entryType: string
   startDate: string
   endDate: string
+  occurrences?: NoteLinkDayRange[]
+  occurrenceDate?: string
   eventPermission: NoteEventSharePermission
 }
 
@@ -104,6 +111,7 @@ export interface NoteLinkedFolder {
   name: string
   role: NoteAccessRole
   eventPermission: NoteEventSharePermission
+  occurrences?: NoteLinkDayRange[]
 }
 
 export interface NotePlacement {

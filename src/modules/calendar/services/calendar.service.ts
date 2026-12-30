@@ -11,6 +11,8 @@ import { UserModel } from '@/modules/auth/models/user.model.js'
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
 import { notificationService } from '@/modules/notifications/services/notification.service.js'
 import { noteEventLinksService } from '@/modules/notes/services/note-event-links.service.js'
+import { daysBetween } from '@/modules/notes/services/note-link-occurrences.js'
+import { noteLinkSeriesService } from '@/modules/notes/services/note-link-series.service.js'
 import { sendEventInvitationEmail } from '@/modules/auth/services/email.service.js'
 import type {
   CalendarEventResponse,
@@ -459,6 +461,7 @@ export const calendarService = {
         }
 
         const createdStandalone = await EventModel.create(rawEventData)
+        await noteLinkSeriesService.detachOccurrence(eventId, String(createdStandalone._id), targetDateKey, baseStartKey)
         const populated = await calendarRepository.findEventById(
           rawOwnerId,
           String(createdStandalone._id),
@@ -563,6 +566,13 @@ export const calendarService = {
         }
 
         const createdFollowing = await EventModel.create(rawEventData)
+        await noteLinkSeriesService.splitFollowing(
+          eventId,
+          String(createdFollowing._id),
+          targetDateKey,
+          baseStartKey,
+          daysBetween(targetDateKey, toDateKey(newStart, eventZone)),
+        )
         await EventModel.updateMany(
           {
             userId: new Types.ObjectId(rawOwnerId),
@@ -657,6 +667,12 @@ export const calendarService = {
           }
 
           const createdWeekdaySeries = await EventModel.create(rawEventData)
+          await noteLinkSeriesService.copyAll(
+            eventId,
+            String(createdWeekdaySeries._id),
+            daysBetween(targetDateKey, toDateKey(newStart, eventZone)),
+            remainingDays.length === 0,
+          )
           const populated = await calendarRepository.findEventById(
             rawOwnerId,
             String(createdWeekdaySeries._id),
@@ -738,6 +754,13 @@ export const calendarService = {
     const updated = await calendarRepository.updateEvent(rawOwnerId, eventId, data, googleColorFields)
     if (!updated) {
       throw new AppError(404, 'EVENT_NOT_FOUND', 'Không tìm thấy sự kiện yêu cầu')
+    }
+    if (existing.recurrence && existing.recurrence.frequency !== 'none' && data.startDate) {
+      const zone = existing.timeZone || 'Asia/Ho_Chi_Minh'
+      await noteLinkSeriesService.moveDays(
+        eventId,
+        daysBetween(toDateKey(existing.startDate, zone), toDateKey(data.startDate, zone)),
+      )
     }
 
     const result = mapEventResponse(updated as unknown as RawEventDoc)
@@ -892,6 +915,7 @@ export const calendarService = {
             },
           },
         )
+        await noteLinkSeriesService.detachOccurrence(eventId, null, targetDateKey, baseStartKey)
         if (existing.entryType === 'event' && googleDeleteScope === 'both') {
           void googleCalendarSyncService.enqueueLocalEventPush(rawOwnerId, eventId).then(() => {
             wakeUpGoogleSyncWorker()
@@ -931,6 +955,7 @@ export const calendarService = {
             },
           },
         )
+        await noteLinkSeriesService.splitFollowing(eventId, null, targetDateKey, baseStartKey)
         const followingDocs = await EventModel.find({
           userId: rawOwnerId,
           recurringEventId: eventId,
@@ -1045,6 +1070,7 @@ export const calendarService = {
           originalStartDate: targetDate,
           remindersSent: [],
         })
+        await noteLinkSeriesService.detachOccurrence(eventId, String(createdStandalone._id), targetDateKey, baseStartKey)
         const standaloneResp = mapEventResponse(createdStandalone as unknown as RawEventDoc)
         dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
           action: 'completed',
@@ -1114,6 +1140,7 @@ export const calendarService = {
           { $set: { recurringEventId: createdFollowing._id } },
         )
 
+        await noteLinkSeriesService.splitFollowing(eventId, String(createdFollowing._id), targetDateKey, baseStartKey)
         const followingResp = mapEventResponse(createdFollowing as unknown as RawEventDoc)
         dashboardRealtimeHub.emitToUsers([rawOwnerId, userId], 'dashboard:event-changed', {
           action: 'completed',
