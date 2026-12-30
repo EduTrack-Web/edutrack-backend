@@ -7,6 +7,7 @@ import {
   NOTE_SHARE_SEARCH_LIMIT,
   NOTE_SHARE_SEARCH_MIN_LENGTH,
 } from '@/modules/notes/config/notes.config.js'
+import { noteAccessRequestsRepository } from '@/modules/notes/repositories/note-access-requests.repository.js'
 import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
 import { noteSharesRepository } from '@/modules/notes/repositories/note-shares.repository.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
@@ -102,6 +103,15 @@ export interface EventNoteAccessResolver {
   getHighestPermissionsForUser: (userId: string) => PromiseLike<Record<string, NotePermission>>
 }
 
+export interface PendingAccessRequestResolver {
+  resolvePendingForUser: (
+    noteId: string,
+    requesterId: string,
+    permissions: readonly NotePermission[],
+    respondedBy: string,
+  ) => PromiseLike<unknown>
+}
+
 const PERMISSION_RANK: Record<NotePermission, number> = { view: 1, comment: 2, edit: 3 }
 
 const maxPermission = (
@@ -125,6 +135,7 @@ export const createNoteSharesService = (
   repository: NoteSharesRepositoryContract,
   noteRepository: NotesAccessRepositoryContract,
   eventAccessResolver?: EventNoteAccessResolver,
+  accessRequests?: PendingAccessRequestResolver,
 ) => {
   const getNoteAccess = async (userId: string, noteId: string): Promise<ResolvedNoteAccess | null> => {
     requireNoteId(noteId)
@@ -260,6 +271,9 @@ export const createNoteSharesService = (
       const targetUser = await repository.findActiveUserById(targetUserId)
       if (!targetUser) throw new AppError(404, 'SHARE_USER_NOT_FOUND', 'Không tìm thấy người dùng phù hợp.')
       await repository.upsertShare(noteId, targetUserId, permission, userId)
+      const coveredPermissions = (Object.keys(PERMISSION_RANK) as NotePermission[])
+        .filter((item) => PERMISSION_RANK[item] <= PERMISSION_RANK[permission])
+      await accessRequests?.resolvePendingForUser(noteId, targetUserId, coveredPermissions, userId)
       return {
         ...toShareUser(targetUser as PersistedUser),
         permission,
@@ -321,4 +335,5 @@ export const noteSharesService = createNoteSharesService(
   noteSharesRepository,
   notesRepository,
   eventNoteAccessResolver,
+  noteAccessRequestsRepository,
 )

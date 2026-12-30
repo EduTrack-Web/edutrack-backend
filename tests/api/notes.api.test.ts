@@ -117,6 +117,48 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
     assert.equal(again.body.code, 'NOTE_ACCESS_ALREADY_GRANTED')
   })
 
+  it('[US-46] số yêu cầu truy cập: sidebar về 0 khi đã xem, số trên ghi chú chỉ mất khi đã xử lý', async () => {
+    const [requester, second] = [await seedUser(), await seedUser()]
+    const [asRequester, asSecond] = [clientFor(server.baseUrl, requester), clientFor(server.baseUrl, second)]
+    const id = await newNote(asOwner, 'Đếm yêu cầu')
+    const otherId = await newNote(asOwner, 'Ghi chú khác')
+    const unseen = async (client = asOwner) => (await client.get('/notes/access-requests/unseen-count')).body.data.unseenCount
+    const pendingIn = async (client: ApiClient, noteId: string) => {
+      const { notes } = (await client.get('/notes')).body.data
+      return notes.find((note: { id: string }) => note.id === noteId)?.pendingAccessRequestCount
+    }
+    const before = await unseen()
+
+    assert.equal((await asRequester.post(`/notes/${id}/access-requests`, { requestedPermission: 'view' })).status, 201)
+    assert.equal((await asSecond.post(`/notes/${id}/access-requests`, { requestedPermission: 'edit' })).status, 201)
+    assert.equal((await asSecond.post(`/notes/${otherId}/access-requests`, { requestedPermission: 'view' })).status, 201)
+    assert.ok(await NotificationModel.exists({ userId: owner.id, link: `/notes/${id}?share=1` }))
+    assert.equal(await unseen(), before + 3)
+    assert.equal(await unseen(asRequester), 0)
+    assert.equal(await pendingIn(asOwner, id), 2)
+    assert.equal((await asOwner.get(`/notes/${id}`)).body.data.note.pendingAccessRequestCount, 2)
+
+    assert.equal((await asOwner.post('/notes/access-requests/seen', { noteId: 'abc' })).status, 404)
+    assert.equal((await asOwner.post('/notes/access-requests/seen', { noteId: id })).body.data.unseenCount, before + 1)
+    assert.equal((await asOwner.post('/notes/access-requests/seen', {})).body.data.unseenCount, 0)
+    assert.equal(await pendingIn(asOwner, id), 2)
+
+    assert.equal((await asOwner.put(`/notes/${id}/collaborators`, { userId: requester.id, permission: 'comment' })).status, 200)
+    assert.equal(await pendingIn(asOwner, id), 1, 'Chia sẻ trực tiếp đủ quyền thì yêu cầu được khép lại')
+    assert.equal(await pendingIn(asRequester, id), undefined, 'Người không quản lý quyền không thấy số')
+    assert.equal((await asOwner.put(`/notes/${id}/collaborators`, { userId: second.id, permission: 'view' })).status, 200)
+    assert.equal(await pendingIn(asOwner, id), 1, 'Cấp thấp hơn mức xin thì yêu cầu vẫn chờ')
+
+    const request = await NoteAccessRequestModel.findOne({ noteId: id, requesterId: second.id }).lean()
+    assert.equal((await asOwner.patch(`/notes/${id}/access-requests/${String(request?._id)}`, { decision: 'rejected' })).status, 200)
+    assert.equal(await pendingIn(asOwner, id), undefined)
+    assert.equal((await asSecond.post(`/notes/${id}/access-requests`, { requestedPermission: 'edit' })).status, 201)
+    assert.equal(await unseen(), 1, 'Xin lại sau khi bị từ chối thì được đếm lại')
+
+    assert.equal((await asOwner.delete(`/notes/${id}`)).status, 200)
+    assert.equal(await unseen(), 0, 'Ghi chú trong thùng rác không được đếm')
+  })
+
   it('[US-38.AC2][US-38.AC3][US-44.AC1][US-44.AC2][US-44.AC3] thẻ cá nhân: biên 10/11 thẻ, 50/51 ký tự, trùng tên và xóa thẻ', async () => {
     const id = await newNote(asOwner, 'Gắn thẻ')
     const ids: string[] = []

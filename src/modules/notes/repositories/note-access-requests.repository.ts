@@ -1,5 +1,13 @@
+import { Types } from 'mongoose'
+
 import { NoteAccessRequestModel } from '@/modules/notes/models/note-access-request.model.js'
+import { NoteModel } from '@/modules/notes/models/note.model.js'
 import type { NotePermission } from '@/modules/notes/types/notes.types.js'
+
+const unseenFilter = async (ownerId: string, noteId?: string) => {
+  const notes = await NoteModel.find({ ownerId, deletedAt: null, ...(noteId ? { _id: noteId } : {}) }).select('_id').lean()
+  return { noteId: { $in: notes.map((note) => note._id) }, status: 'pending' as const, ownerSeenAt: null }
+}
 
 export const noteAccessRequestsRepository = {
   findPendingByNoteId: (noteId: string) =>
@@ -31,6 +39,7 @@ export const noteAccessRequestsRepository = {
           status: 'pending',
           respondedBy: null,
           respondedAt: null,
+          ownerSeenAt: null,
         },
       },
       { returnDocument: 'after', upsert: true, runValidators: true },
@@ -51,6 +60,36 @@ export const noteAccessRequestsRepository = {
     )
       .populate('requesterId', 'fullName username avatarUrl')
       .lean(),
+
+  resolvePendingForUser: (
+    noteId: string,
+    requesterId: string,
+    permissions: readonly NotePermission[],
+    respondedBy: string,
+  ) =>
+    NoteAccessRequestModel.updateOne(
+      { noteId, requesterId, status: 'pending', requestedPermission: { $in: permissions } },
+      { $set: { status: 'approved', respondedBy, respondedAt: new Date() } },
+    ),
+
+  countPendingByNoteIds: async (noteIds: readonly string[]): Promise<Record<string, number>> => {
+    if (noteIds.length === 0) return {}
+    const rows = await NoteAccessRequestModel.aggregate<{ _id: unknown; count: number }>([
+      { $match: { noteId: { $in: noteIds.map((id) => new Types.ObjectId(id)) }, status: 'pending' } },
+      { $group: { _id: '$noteId', count: { $sum: 1 } } },
+    ])
+    return Object.fromEntries(rows.map((row) => [String(row._id), row.count]))
+  },
+
+  countUnseenByOwner: async (ownerId: string): Promise<number> =>
+    NoteAccessRequestModel.countDocuments(await unseenFilter(ownerId)),
+
+  markSeenByOwner: async (ownerId: string, noteId?: string) =>
+    NoteAccessRequestModel.updateMany(
+      await unseenFilter(ownerId, noteId),
+      { $set: { ownerSeenAt: new Date() } },
+      { timestamps: false },
+    ),
 
   deleteByNoteId: (noteId: string) =>
     NoteAccessRequestModel.deleteMany({ noteId }),

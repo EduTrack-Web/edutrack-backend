@@ -61,6 +61,9 @@ export interface NoteAccessRequestsRepositoryContract {
     respondedBy: string,
   ) => PromiseLike<unknown | null>
   deleteByNoteId: (noteId: string) => PromiseLike<unknown>
+  countPendingByNoteIds?: (noteIds: readonly string[]) => PromiseLike<Record<string, number>>
+  countUnseenByOwner?: (ownerId: string) => PromiseLike<number>
+  markSeenByOwner?: (ownerId: string, noteId?: string) => PromiseLike<unknown>
 }
 
 interface Dependencies {
@@ -208,7 +211,7 @@ export const createNoteAccessRequestsService = ({
         userId: String(persistedNote.ownerId),
         title: `Yêu cầu quyền ${PERMISSION_LABELS[requestedPermission]} ghi chú`,
         message: `${requesterName} yêu cầu quyền ${PERMISSION_LABELS[requestedPermission]} cho ghi chú "${persistedNote.title}".`,
-        link: `/notes/${noteId}`,
+        link: `/notes/${noteId}?share=1`,
       })
     } catch {
       return item
@@ -228,6 +231,30 @@ export const createNoteAccessRequestsService = ({
     }
     const pending = await requests.findPendingByNoteId(noteId)
     return pending.map((entry) => toRequestItem(entry as PersistedAccessRequest))
+  },
+
+  async withPendingCounts<T extends { id: string; access: { canManageAccess: boolean } }>(
+    notes: readonly T[],
+  ): Promise<(T & { pendingAccessRequestCount?: number })[]> {
+    const manageableIds = notes.filter((note) => note.access.canManageAccess).map((note) => note.id)
+    const counts = await requests.countPendingByNoteIds?.(manageableIds) ?? {}
+    return notes.map((note) => {
+      const count = counts[note.id]
+      return count ? { ...note, pendingAccessRequestCount: count } : note
+    })
+  },
+
+  async countUnseen(userId: string): Promise<number> {
+    return await requests.countUnseenByOwner?.(userId) ?? 0
+  },
+
+  async markSeen(userId: string, input: unknown): Promise<number> {
+    const noteId = typeof input === 'object' && input !== null && 'noteId' in input ? input.noteId : undefined
+    if (noteId !== undefined && (typeof noteId !== 'string' || !isValidObjectId(noteId))) {
+      throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
+    }
+    await requests.markSeenByOwner?.(userId, noteId)
+    return this.countUnseen(userId)
   },
 
   async respondToRequest(

@@ -37,6 +37,8 @@ import {
   deleteNoteComment,
   getNoteAccessRequests,
   getNoteComments,
+  getUnseenNoteAccessRequestCount,
+  markNoteAccessRequestsSeen,
   respondNoteAccessRequest,
 } from '@/modules/notes/controllers/note-collaboration.controller.js'
 import {
@@ -55,6 +57,8 @@ notesRouter.use(authenticate)
 notesRouter.get('/', getNotes)
 notesRouter.post('/', requireCsrf, createNote)
 notesRouter.get('/linkable-events', searchLinkableEvents)
+notesRouter.get('/access-requests/unseen-count', getUnseenNoteAccessRequestCount)
+notesRouter.post('/access-requests/seen', requireCsrf, markNoteAccessRequestsSeen)
 notesRouter.get('/events/:eventId/linked-notes', getLinkedNotes)
 notesRouter.post('/events/:eventId/linked-notes', requireCsrf, createLinkedNote)
 notesRouter.post('/:noteId/copies', requireCsrf, duplicateNote)
