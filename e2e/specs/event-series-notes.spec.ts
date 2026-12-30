@@ -166,6 +166,8 @@ test.describe('Ghi chú và danh mục trong sự kiện lặp lại', () => {
     await expect(picker.getByRole('button', { name: 'Áp dụng cho' })).toHaveCount(0)
     await picker.getByRole('button', { name: /^Liên kết ghi chú/ }).click()
     await save(page)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
     await expect.poll(() => noteTitles(seeded, eventId, 0)).toEqual(['Bản cũ'])
+    await page.unrouteAll({ behavior: 'wait' })
   })
 })
