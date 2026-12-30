@@ -62,6 +62,8 @@ import {
   unlinkFolderEvent,
   updateFolderEvent,
 } from '@/modules/notes/controllers/note-folder-sharing.controller.js'
+import { addNoteFile, getNoteFile, requireNoteFileAccess } from '@/modules/notes/controllers/note-files.controller.js'
+import { uploadNoteFile } from '@/modules/notes/middleware/note-file-upload.js'
 import {
   getNoteCollaborators,
   removeNoteCollaborator,
@@ -96,6 +98,8 @@ notesRouter.get('/:noteId', getNote)
 notesRouter.patch('/:noteId', requireCsrf, updateNote)
 notesRouter.delete('/:noteId', requireCsrf, moveNoteToTrash)
 notesRouter.patch('/:noteId/placement', requireCsrf, updateNotePlacement)
+notesRouter.post('/:noteId/files', requireCsrf, requireNoteFileAccess, uploadNoteFile, addNoteFile)
+notesRouter.get('/:noteId/files/:fileId', getNoteFile)
 notesRouter.get('/:noteId/tags', getNoteTags)
 notesRouter.put('/:noteId/tags', requireCsrf, setNoteTags)
 notesRouter.delete('/:noteId/tags/:tagId', requireCsrf, removeNoteTag)

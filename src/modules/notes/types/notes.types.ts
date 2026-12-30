@@ -1,7 +1,7 @@
 import type { NoteBackground } from '@/modules/notes/config/notes.config.js'
 
 export interface NoteContentMark {
-  type: 'bold' | 'italic' | 'underline' | 'textStyle'
+  type: 'bold' | 'italic' | 'underline' | 'strike' | 'textStyle' | 'highlight' | 'link'
   attrs?: Readonly<Record<string, unknown>>
 }
 
@@ -50,6 +50,13 @@ export interface NoteSummary {
 export interface NoteDetail extends NoteSummary {
   content: NoteContentNode
   hasPendingAccessRequest?: boolean
+}
+
+export interface NoteFileInfo {
+  id: string
+  name: string
+  size: number
+  mimeType: string
 }
 
 export interface TrashedNoteSummary extends NoteSummary {

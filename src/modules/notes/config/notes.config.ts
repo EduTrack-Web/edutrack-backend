@@ -3,6 +3,12 @@ export const NOTE_TITLE_MAX_LENGTH = 200
 export const NOTE_CONTENT_MAX_BYTES = 500 * 1024
 export const NOTE_CONTENT_MAX_DEPTH = 20
 export const NOTE_CONTENT_MAX_NODES = 10_000
+export const NOTE_CONTENT_FORMAT = 2
+export const NOTE_INDENT_MAX = 6
+export const NOTE_LINK_MAX_LENGTH = 2_048
+export const NOTE_FORMULA_MAX_LENGTH = 2_000
+export const NOTE_TABLE_MAX_ROWS = 100
+export const NOTE_TABLE_MAX_COLUMNS = 20
 
 export const NOTE_TRASH_RETENTION_DAYS = 30
 export const NOTE_TRASH_RETENTION_MS = NOTE_TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000
@@ -38,6 +44,18 @@ export const NOTE_IMAGE_ERROR_MESSAGES = {
   unsupportedType: 'Ảnh phải có định dạng JPEG, PNG hoặc WebP.',
   invalidContent: 'Nội dung tệp không khớp với định dạng ảnh được hỗ trợ.',
 } as const
+
+export const NOTE_FILE_MAX_SIZE_MB = 10
+export const NOTE_FILE_MAX_SIZE_BYTES = NOTE_FILE_MAX_SIZE_MB * 1024 * 1024
+export const NOTE_FILE_MAX_PER_NOTE = 30
+export const NOTE_FILE_MIME_TYPES: Readonly<Record<string, string>> = {
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+}
 
 export type NoteImageMimeType = (typeof NOTE_IMAGE_ALLOWED_MIME_TYPES)[number]
 export type NoteImageFormat = (typeof NOTE_IMAGE_ALLOWED_FORMATS)[number]

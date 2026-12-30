@@ -4,12 +4,28 @@ import {
   NOTE_CONTENT_MAX_BYTES,
   NOTE_CONTENT_MAX_DEPTH,
   NOTE_CONTENT_MAX_NODES,
+  NOTE_FILE_MAX_SIZE_BYTES,
+  NOTE_FILE_MIME_TYPES,
+  NOTE_FORMULA_MAX_LENGTH,
+  NOTE_INDENT_MAX,
+  NOTE_LINK_MAX_LENGTH,
+  NOTE_TABLE_MAX_COLUMNS,
+  NOTE_TABLE_MAX_ROWS,
 } from '@/modules/notes/config/notes.config.js'
 import type { NoteContentMark, NoteContentNode } from '@/modules/notes/types/notes.types.js'
 
-const blockTypes = new Set(['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList', 'image'])
-const inlineTypes = new Set(['text', 'hardBreak'])
-const allowedMarks = new Set(['bold', 'italic', 'underline', 'textStyle'])
+const quoteTypes = new Set(['paragraph', 'heading', 'bulletList', 'orderedList', 'taskList'])
+const cellTypes = new Set([...quoteTypes, 'blockquote', 'codeBlock', 'image', 'mathBlock'])
+const blockTypes = new Set([...cellTypes, 'horizontalRule', 'table', 'noteFile'])
+const inlineTypes = new Set(['text', 'hardBreak', 'mathInline'])
+const allowedMarks = new Set(['bold', 'italic', 'underline', 'strike', 'textStyle', 'highlight', 'link'])
+const extendedTypes = new Set(['blockquote', 'codeBlock', 'horizontalRule', 'table', 'noteFile', 'mathInline', 'mathBlock'])
+const extendedMarks = new Set(['strike', 'highlight', 'link'])
+const textAlignments = new Set(['center', 'right', 'justify'])
+const imageAlignments = new Set(['left', 'center', 'right'])
+const linkProtocols = new Set(['http:', 'https:', 'mailto:'])
+const fileMimeTypes = new Set(Object.values(NOTE_FILE_MIME_TYPES))
+const fileIdPattern = /^[0-9a-f]{24}$/
 const textColorPattern = /^#[0-9a-f]{6}$/i
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -22,6 +38,52 @@ const contentError = (): AppError =>
   new AppError(422, 'INVALID_NOTE_CONTENT', 'Nội dung ghi chú không hợp lệ.', {
     content: 'Nội dung ghi chú không đúng định dạng được hỗ trợ.',
   })
+
+const isIntegerBetween = (value: unknown, min: number, max: number): boolean =>
+  Number.isSafeInteger(value) && Number(value) >= min && Number(value) <= max
+
+const validateLinkHref = (value: unknown): string => {
+  if (typeof value !== 'string' || value.length > NOTE_LINK_MAX_LENGTH) throw contentError()
+  if (!URL.canParse(value) || !linkProtocols.has(new URL(value).protocol)) throw contentError()
+  return value
+}
+
+const validateTextAttrs = (value: Record<string, unknown>): Record<string, unknown> => {
+  const { textAlign = null, indent = 0 } = value
+  if (textAlign !== null && textAlign !== 'left' && !textAlignments.has(String(textAlign))) throw contentError()
+  if (!isIntegerBetween(indent, 0, NOTE_INDENT_MAX)) throw contentError()
+  return {
+    ...(textAlignments.has(String(textAlign)) ? { textAlign } : {}),
+    ...(indent ? { indent } : {}),
+  }
+}
+
+const validateFormula = (value: unknown): Readonly<Record<string, unknown>> => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['latex']) || typeof value.latex !== 'string') throw contentError()
+  if (!value.latex.trim() || value.latex.length > NOTE_FORMULA_MAX_LENGTH) throw contentError()
+  return { latex: value.latex }
+}
+
+const validateFileAttrs = (value: unknown): Readonly<Record<string, unknown>> => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['fileId', 'name', 'size', 'mimeType'])) throw contentError()
+  const { fileId, name, size, mimeType } = value
+  if (typeof fileId !== 'string' || !fileIdPattern.test(fileId)) throw contentError()
+  if (typeof name !== 'string' || !name || name.length > 255 || !fileMimeTypes.has(String(mimeType))) throw contentError()
+  if (!isIntegerBetween(size, 1, NOTE_FILE_MAX_SIZE_BYTES)) throw contentError()
+  return { fileId, name, size, mimeType }
+}
+
+const validateCellAttrs = (value: unknown): Readonly<Record<string, unknown>> => {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['colspan', 'rowspan', 'colwidth'])) throw contentError()
+  const { colspan = 1, rowspan = 1, colwidth = null } = value
+  if (!isIntegerBetween(colspan, 1, NOTE_TABLE_MAX_COLUMNS) || !isIntegerBetween(rowspan, 1, NOTE_TABLE_MAX_ROWS)) {
+    throw contentError()
+  }
+  if (colwidth !== null && (
+    !Array.isArray(colwidth) || colwidth.length !== colspan || !colwidth.every((width) => isIntegerBetween(width, 0, 5_000))
+  )) throw contentError()
+  return { colspan, rowspan, colwidth }
+}
 
 const validateMarks = (value: unknown): readonly NoteContentMark[] => {
   if (!Array.isArray(value)) throw contentError()
@@ -37,13 +99,20 @@ const validateMarks = (value: unknown): readonly NoteContentMark[] => {
       if (typeof mark.attrs.color !== 'string' || !textColorPattern.test(mark.attrs.color)) throw contentError()
       return { type: 'textStyle', attrs: { color: mark.attrs.color.toLowerCase() } }
     }
+    if (mark.type === 'highlight' || mark.type === 'link') {
+      const key = mark.type === 'link' ? 'href' : 'color'
+      if (!hasOnlyKeys(mark, ['type', 'attrs']) || !isRecord(mark.attrs) || !hasOnlyKeys(mark.attrs, [key])) throw contentError()
+      if (mark.type === 'link') return { type: 'link', attrs: { href: validateLinkHref(mark.attrs.href) } }
+      if (typeof mark.attrs.color !== 'string' || !textColorPattern.test(mark.attrs.color)) throw contentError()
+      return { type: 'highlight', attrs: { color: mark.attrs.color.toLowerCase() } }
+    }
     if (!hasOnlyKeys(mark, ['type'])) throw contentError()
-    return { type: mark.type as 'bold' | 'italic' | 'underline' }
+    return { type: mark.type as 'bold' | 'italic' | 'underline' | 'strike' }
   })
 }
 
 const validateImageAttrs = (value: unknown): Readonly<Record<string, unknown>> => {
-  if (!isRecord(value) || !hasOnlyKeys(value, ['src', 'alt', 'title', 'publicId', 'width', 'height'])) {
+  if (!isRecord(value) || !hasOnlyKeys(value, ['src', 'alt', 'title', 'publicId', 'width', 'height', 'align'])) {
     throw contentError()
   }
   if (typeof value.src !== 'string' || typeof value.publicId !== 'string') throw contentError()
@@ -55,7 +124,17 @@ const validateImageAttrs = (value: unknown): Readonly<Record<string, unknown>> =
       throw contentError()
     }
   }
+  const { align, ...attrs } = value
+  if (align === undefined || align === null) return attrs
+  if (!imageAlignments.has(String(align))) throw contentError()
   return value
+}
+
+const textAttrsOf = (value: unknown): { attrs?: Readonly<Record<string, unknown>> } => {
+  if (value === undefined) return {}
+  if (!isRecord(value) || !hasOnlyKeys(value, ['textAlign', 'indent'])) throw contentError()
+  const attrs = validateTextAttrs(value)
+  return Object.keys(attrs).length > 0 ? { attrs } : {}
 }
 
 const validateChildren = (
@@ -91,17 +170,20 @@ const validateNode = (
       if (!hasOnlyKeys(value, ['type', 'marks'])) throw contentError()
       return { type: 'hardBreak', ...(value.marks === undefined ? {} : { marks: validateMarks(value.marks) }) }
     case 'paragraph':
-      if (!hasOnlyKeys(value, ['type', 'content'])) throw contentError()
+      if (!hasOnlyKeys(value, ['type', 'attrs', 'content'])) throw contentError()
       return {
         type: 'paragraph',
+        ...textAttrsOf(value.attrs),
         ...(value.content === undefined ? {} : { content: validateChildren(value.content, inlineTypes, depth, counter) }),
       }
     case 'heading': {
       if (!hasOnlyKeys(value, ['type', 'attrs', 'content']) || !isRecord(value.attrs)) throw contentError()
-      if (!hasOnlyKeys(value.attrs, ['level']) || ![1, 2, 3].includes(Number(value.attrs.level))) throw contentError()
+      if (!hasOnlyKeys(value.attrs, ['level', 'textAlign', 'indent']) || ![1, 2, 3].includes(Number(value.attrs.level))) {
+        throw contentError()
+      }
       return {
         type: 'heading',
-        attrs: { level: Number(value.attrs.level) },
+        attrs: { level: Number(value.attrs.level), ...validateTextAttrs(value.attrs) },
         ...(value.content === undefined ? {} : { content: validateChildren(value.content, inlineTypes, depth, counter) }),
       }
     }
@@ -144,10 +226,64 @@ const validateNode = (
         content: validateChildren(value.content, new Set(['paragraph', 'taskList']), depth, counter),
       }
     }
+    case 'blockquote':
+      if (!hasOnlyKeys(value, ['type', 'content'])) throw contentError()
+      return { type: 'blockquote', content: validateChildren(value.content, quoteTypes, depth, counter) }
+    case 'codeBlock': {
+      if (!hasOnlyKeys(value, ['type', 'attrs', 'content'])) throw contentError()
+      if (value.attrs !== undefined && (!isRecord(value.attrs) || !hasOnlyKeys(value.attrs, []))) throw contentError()
+      const content = value.content === undefined ? [] : validateChildren(value.content, new Set(['text']), depth, counter)
+      if (content.some((child) => child.marks?.length)) throw contentError()
+      return { type: 'codeBlock', ...(content.length > 0 ? { content } : {}) }
+    }
+    case 'horizontalRule':
+      if (!hasOnlyKeys(value, ['type'])) throw contentError()
+      return { type: 'horizontalRule' }
+    case 'mathInline':
+    case 'mathBlock':
+      if (!hasOnlyKeys(value, ['type', 'attrs', 'marks'])) throw contentError()
+      return {
+        type: value.type,
+        attrs: validateFormula(value.attrs),
+        ...(value.marks === undefined ? {} : { marks: validateMarks(value.marks) }),
+      }
+    case 'noteFile':
+      if (!hasOnlyKeys(value, ['type', 'attrs'])) throw contentError()
+      return { type: 'noteFile', attrs: validateFileAttrs(value.attrs) }
+    case 'table': {
+      if (!hasOnlyKeys(value, ['type', 'content'])) throw contentError()
+      const rows = validateChildren(value.content, new Set(['tableRow']), depth, counter)
+      if (rows.length < 1 || rows.length > NOTE_TABLE_MAX_ROWS) throw contentError()
+      return { type: 'table', content: rows }
+    }
+    case 'tableRow': {
+      if (!hasOnlyKeys(value, ['type', 'content'])) throw contentError()
+      const cells = value.content === undefined
+        ? []
+        : validateChildren(value.content, new Set(['tableCell', 'tableHeader']), depth, counter)
+      const columns = cells.reduce((total, cell) => total + Number(cell.attrs?.colspan), 0)
+      if (columns > NOTE_TABLE_MAX_COLUMNS) throw contentError()
+      return { type: 'tableRow', content: cells }
+    }
+    case 'tableCell':
+    case 'tableHeader':
+      if (!hasOnlyKeys(value, ['type', 'attrs', 'content'])) throw contentError()
+      return {
+        type: value.type,
+        attrs: validateCellAttrs(value.attrs ?? {}),
+        content: validateChildren(value.content, cellTypes, depth, counter),
+      }
     default:
       throw contentError()
   }
 }
+
+// Nội dung mà giao diện bản cũ không đọc được, lưu lại từ đó sẽ làm mất dữ liệu
+export const usesExtendedFormat = (node: NoteContentNode): boolean =>
+  extendedTypes.has(node.type)
+  || Boolean(node.marks?.some((mark) => extendedMarks.has(mark.type)))
+  || ['textAlign', 'indent', 'align'].some((key) => node.attrs?.[key] !== undefined)
+  || (node.content ?? []).some(usesExtendedFormat)
 
 export const validateNoteContent = (value: unknown): NoteContentNode => {
   let serialized: string
@@ -168,14 +304,16 @@ export const validateNoteContent = (value: unknown): NoteContentNode => {
 export const extractPlainText = (node: NoteContentNode): string => {
   if (node.type === 'text') return node.text ?? ''
   if (node.type === 'hardBreak') return '\n'
+  if (node.type === 'mathInline' || node.type === 'mathBlock') return String(node.attrs?.latex ?? '')
+  if (node.type === 'noteFile') return String(node.attrs?.name ?? '')
   const separator = ['paragraph', 'listItem', 'taskItem'].includes(node.type) ? '\n' : ' '
   return (node.content ?? []).map(extractPlainText).join(separator).replace(/\s+/g, ' ').trim()
 }
 
 export const isBlankNoteContent = (node: NoteContentNode): boolean => {
-  const hasImage = (current: NoteContentNode): boolean =>
-    current.type === 'image' || (current.content ?? []).some(hasImage)
-  return !extractPlainText(node) && !hasImage(node)
+  const hasObject = (current: NoteContentNode): boolean =>
+    current.type === 'image' || current.type === 'table' || (current.content ?? []).some(hasObject)
+  return !extractPlainText(node) && !hasObject(node)
 }
 
 export const createNoteContentPreview = (document: NoteContentNode): NoteContentNode => {
@@ -253,3 +391,14 @@ export const extractNoteImagePublicIds = (node: NoteContentNode): string[] => {
   visit(node)
   return [...publicIds]
 }
+
+export const extractNoteFileIds = (node: NoteContentNode): string[] => [...new Set([
+  ...(node.type === 'noteFile' ? [String(node.attrs?.fileId)] : []),
+  ...(node.content ?? []).flatMap(extractNoteFileIds),
+])]
+
+export const replaceNoteFileIds = (node: NoteContentNode, ids: ReadonlyMap<string, string>): NoteContentNode => ({
+  ...node,
+  ...(node.type === 'noteFile' ? { attrs: { ...node.attrs, fileId: ids.get(String(node.attrs?.fileId)) } } : {}),
+  ...(node.content ? { content: node.content.map((child) => replaceNoteFileIds(child, ids)) } : {}),
+})

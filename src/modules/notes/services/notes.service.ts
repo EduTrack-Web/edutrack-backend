@@ -3,6 +3,7 @@ import { isValidObjectId } from 'mongoose'
 import { AppError } from '@/shared/errors/app-error.js'
 import {
   NOTE_BACKGROUND_VALUES,
+  NOTE_CONTENT_FORMAT,
   NOTE_DEFAULT_TITLE,
   NOTE_PURGE_BATCH_SIZE,
   NOTE_SEARCH_QUERY_MAX_LENGTH,
@@ -18,15 +19,19 @@ import { noteEventLinksRepository } from '@/modules/notes/repositories/note-even
 import { noteCommentsRepository } from '@/modules/notes/repositories/note-comments.repository.js'
 import { noteAccessRequestsRepository } from '@/modules/notes/repositories/note-access-requests.repository.js'
 import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
+import { noteFilesCleanup } from '@/modules/notes/services/note-files.service.js'
 import { noteFolderTrashService } from '@/modules/notes/services/note-folder-trash.service.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
 import type { NoteAccess, NoteContentNode, NoteDetail, NoteRealtimeUpdatePayload, NoteShareUser, NoteSummary, TrashedNoteSummary } from '@/modules/notes/types/notes.types.js'
 import {
   createNoteContentPreview,
+  extractNoteFileIds,
   extractNoteImagePublicIds,
   extractPlainText,
   isBlankNoteContent,
+  replaceNoteFileIds,
+  usesExtendedFormat,
   validateNoteContent,
   validateNoteImageReferences,
 } from '@/modules/notes/validation/note-content.validation.js'
@@ -120,6 +125,18 @@ export interface NoteSharedTrashContract {
   findTrashed: (userId: string) => PromiseLike<unknown[]>
   moveToTrash: (userId: string, noteIds: readonly string[], deletedAt: Date, purgeAt: Date) => PromiseLike<PersistedNote[]>
   restore: (userId: string, noteId: string) => PromiseLike<PersistedNote | null>
+}
+
+export interface NoteFilesContract {
+  hasAll: (noteId: string, fileIds: readonly string[]) => PromiseLike<boolean>
+  copy: (
+    sourceNoteId: string,
+    targetNoteId: string,
+    ownerId: string,
+    ids: ReadonlyMap<string, string>,
+  ) => PromiseLike<void>
+  newId: () => string
+  deleteByNote: (noteId: string) => PromiseLike<void>
 }
 
 export interface NoteAccessContract {
@@ -223,6 +240,11 @@ const normalizeBackground = (value: unknown): NoteBackground | undefined => {
   return value as NoteBackground
 }
 
+const fileReferenceError = (): AppError =>
+  new AppError(422, 'INVALID_NOTE_CONTENT', 'Nội dung ghi chú không hợp lệ.', {
+    content: 'Ghi chú có tệp không thuộc ghi chú này.',
+  })
+
 const imagePublicIdsFrom = (note: PersistedNote): string[] =>
   extractNoteImagePublicIds(validateNoteContent(note.content))
 
@@ -300,6 +322,7 @@ export const createNotesService = (
   linkCleanup?: NoteEventLinkCleanupContract,
   collaborationHooks?: NoteCollaborationHooksContract,
   sharedTrash?: NoteSharedTrashContract,
+  files?: NoteFilesContract,
 ) => ({
   async getUserNotes(
     userId: string,
@@ -351,6 +374,7 @@ export const createNotesService = (
       userId,
       new Set(),
     )
+    if (extractNoteFileIds(content).length > 0) throw fileReferenceError()
     const note = await repository.createNote(userId, title, content, extractPlainText(content), background ?? 'default')
     const detail = toDetail(note as PersistedNote)
     dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
@@ -375,7 +399,8 @@ export const createNotesService = (
     if (!resolved) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
     const sourceNote = resolved.note as PersistedNote
     const sourceContent = validateNoteContent(sourceNote.content)
-    const duplicatedImages = await imageCleanup.duplicateContent(sourceContent, userId)
+    const fileIds = new Map(files ? extractNoteFileIds(sourceContent).map((id) => [id, files.newId()]) : [])
+    const duplicatedImages = await imageCleanup.duplicateContent(replaceNoteFileIds(sourceContent, fileIds), userId)
     const prefix = payload.language === 'en' ? 'Copy of ' : 'Bản sao của '
     const title = `${prefix}${sourceNote.title}`.slice(0, NOTE_TITLE_MAX_LENGTH)
     let duplicated: unknown | null = null
@@ -388,10 +413,14 @@ export const createNotesService = (
         sourceNote.background ?? 'default',
       )
       const duplicatedId = String((duplicated as PersistedNote)._id)
+      if (fileIds.size > 0) await files?.copy(noteId, duplicatedId, userId, fileIds)
       await tagAssignments.copyTagAssignments(userId, noteId, duplicatedId)
       return toDetail(duplicated as PersistedNote)
     } catch (error) {
-      if (duplicated) await repository.deleteOwnedActiveNote(userId, String((duplicated as PersistedNote)._id))
+      if (duplicated) {
+        await files?.deleteByNote(String((duplicated as PersistedNote)._id))
+        await repository.deleteOwnedActiveNote(userId, String((duplicated as PersistedNote)._id))
+      }
       await imageCleanup.destroyMany(duplicatedImages.createdPublicIds)
       throw error
     }
@@ -461,8 +490,16 @@ export const createNotesService = (
       throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.')
     }
     const payload = input as Record<string, unknown>
-    if (!Object.keys(payload).every((key) => ['title', 'content', 'background'].includes(key))) {
+    if (!Object.keys(payload).every((key) => ['title', 'content', 'background', 'contentFormat'].includes(key))) {
       throw new AppError(422, 'VALIDATION_ERROR', 'Dữ liệu không hợp lệ.')
+    }
+    if (payload.contentFormat !== NOTE_CONTENT_FORMAT
+      && usesExtendedFormat(validateNoteContent((resolved.note as PersistedNote).content))) {
+      throw new AppError(
+        409,
+        'NOTE_CLIENT_OUTDATED',
+        'Ghi chú có nội dung mà trang đang mở chưa hỗ trợ. Vui lòng tải lại trang rồi sửa tiếp.',
+      )
     }
 
     const { title, content, background } = parseNoteInput(
@@ -470,6 +507,8 @@ export const createNotesService = (
       userId,
       new Set(imagePublicIdsFrom(resolved.note as PersistedNote)),
     )
+    const fileIds = extractNoteFileIds(content)
+    if (fileIds.length > 0 && !await files?.hasAll(noteId, fileIds)) throw fileReferenceError()
     const note = await repository.updateActiveNoteById(noteId, {
       title,
       content,
@@ -561,6 +600,7 @@ export const createNotesService = (
     await imageCleanup.destroyMany(imagePublicIdsFrom(note as PersistedNote))
     const deleted = await repository.deleteOwnedTrashedNote(userId, noteId)
     if (!deleted) throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú trong thùng rác.')
+    await files?.deleteByNote(noteId)
     await tagAssignments.deleteAssignmentsForNote(noteId)
     await accessControl.deleteSharesForNote(noteId)
     await linkCleanup?.deleteByNote(noteId)
@@ -583,6 +623,7 @@ export const createNotesService = (
         await imageCleanup.destroyMany(imagePublicIdsFrom(note))
         const removed = await repository.deleteExpiredTrashedNote(String(note._id), now)
         if (removed) {
+          await files?.deleteByNote(String(note._id))
           await tagAssignments.deleteAssignmentsForNote(String(note._id))
           await accessControl.deleteSharesForNote(String(note._id))
           await linkCleanup?.deleteByNote(String(note._id))
@@ -620,5 +661,6 @@ export const notesService = createNotesService(
     emitNoteUpdated: (payload) => notesRealtimeHub.emitNoteUpdated(payload),
   },
   noteFolderTrashService,
+  noteFilesCleanup,
 )
 

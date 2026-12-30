@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express'
 
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { noteAccessRequestsService } from '@/modules/notes/services/note-access-requests.service.js'
+import { NOTE_CONTENT_FORMAT } from '@/modules/notes/config/notes.config.js'
 import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
 import { noteFolderAccessRepository } from '@/modules/notes/repositories/note-folder-access.repository.js'
 import { noteFolderSharingService } from '@/modules/notes/services/note-folder-sharing.service.js'
@@ -140,7 +141,7 @@ export const getNote: RequestHandler = async (request, response) => {
     noteAccessRequestsService.withPendingCounts([detail]),
     noteOrganizerService.getPlacement(userId, detail.id),
   ])
-  response.json({ success: true, data: { note: { ...note, ...placement } } })
+  response.json({ success: true, data: { note: { ...note, ...placement }, contentFormat: NOTE_CONTENT_FORMAT } })
 }
 
 export const updateNote: RequestHandler = async (request, response) => {
