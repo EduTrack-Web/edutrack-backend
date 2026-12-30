@@ -22,6 +22,9 @@ import { chatGroupsRepository } from '@/modules/chat/repositories/chat-groups.re
 import { NoteAccessRequestModel } from '@/modules/notes/models/note-access-request.model.js'
 import { NoteEventLinkModel } from '@/modules/notes/models/note-event-link.model.js'
 import { NoteShareModel } from '@/modules/notes/models/note-share.model.js'
+import { noteFolderAccessRepository } from '@/modules/notes/repositories/note-folder-access.repository.js'
+import { NoteFolderEventLinkModel } from '@/modules/notes/models/note-folder-event-link.model.js'
+import { NoteFolderShareModel } from '@/modules/notes/models/note-folder-share.model.js'
 import { NoteFolderModel } from '@/modules/notes/models/note-folder.model.js'
 import { NotePlacementModel } from '@/modules/notes/models/note-placement.model.js'
 import { NoteTagAssignmentModel } from '@/modules/notes/models/note-tag-assignment.model.js'
@@ -187,6 +190,7 @@ export const accountDeletionService = {
     }
     const removedEventIds = plan.removedEvents.map((event) => event.id)
     await NoteEventLinkModel.deleteMany({ eventId: { $in: removedEventIds } })
+    await NoteFolderEventLinkModel.deleteMany({ eventId: { $in: removedEventIds } })
     await NotificationModel.deleteMany({ eventId: { $in: removedEventIds }, type: 'event_invitation' })
     await EventModel.deleteMany({ _id: { $in: removedEventIds } })
     await CalendarCategoryModel.deleteMany({ _id: { $in: plan.removedCategoryIds } })
@@ -217,7 +221,12 @@ export const accountDeletionService = {
     }
     await removeFriendships(userId)
 
+    const folderIds = (await NoteFolderModel.distinct('_id', { ownerId: userId })).map(String)
+    await noteFolderAccessRepository.deleteSharing(folderIds)
+    await NotePlacementModel.updateMany({ folderId: { $in: folderIds }, userId: { $ne: userId } }, { folderId: null })
+
     await Promise.all([
+      NoteFolderShareModel.deleteMany({ userId }),
       ChatGroupMemberModel.deleteMany({ userId }),
       ChatGroupInvitationModel.deleteMany({ $or: [{ inviteeId: userId }, { invitedById: userId }] }),
       ChatGroupJoinRequestModel.deleteMany({ userId }),

@@ -199,6 +199,36 @@ class NotesRealtimeHub {
     this.namespace?.to(noteRoom(noteId)).emit('notes:comment-deleted', { noteId, commentId })
   }
 
+  recheckAccess(noteIds: readonly string[]): void {
+    void Promise.all(noteIds.map((noteId) => this.recheckNote(noteId))).catch((error: unknown) => {
+      console.error('[NotesRealtime] Không kiểm tra lại được quyền:', error instanceof Error ? error.message : 'Unknown error')
+    })
+  }
+
+  private async recheckNote(noteId: string): Promise<void> {
+    const entries = [...this.viewersByNoteId.get(noteId) ?? []]
+    let hasChanged = false
+    for (const [socketId, entry] of entries) {
+      const resolved = await noteSharesService.getNoteAccess(entry.userId, noteId)
+      const role = resolved?.access.role
+      if (role === entry.role) continue
+      hasChanged = true
+      const socket = this.namespace?.sockets.get(socketId)
+      if (role) {
+        entry.role = role
+      } else {
+        await socket?.leave(noteRoom(noteId))
+        ;(socket?.data as NoteSocketData | undefined)?.joinedNoteIds.delete(noteId)
+        this.removeViewer(noteId, socketId)
+        this.namespace?.to(noteRoom(noteId)).emit('notes:cursor-removed', { noteId, userId: entry.userId })
+      }
+      socket?.emit('notes:access-changed', { noteId })
+    }
+    if (hasChanged) {
+      this.namespace?.to(noteRoom(noteId)).emit('notes:presence-updated', { noteId, viewers: this.snapshotViewers(noteId) })
+    }
+  }
+
   private addViewer(noteId: string, socketId: string, entry: ActiveViewerEntry): NotePresenceViewer[] {
     const bySocket = this.viewersByNoteId.get(noteId) ?? new Map<string, ActiveViewerEntry>()
     bySocket.set(socketId, entry)

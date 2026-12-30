@@ -20,7 +20,7 @@ export const noteOrganizerRepository = {
   moveFolderContents: async (userId: string, folderId: string, parentId: string | null): Promise<void> => {
     await Promise.all([
       NoteFolderModel.updateMany({ ownerId: userId, parentId: folderId }, { $set: { parentId } }),
-      NotePlacementModel.updateMany({ userId, folderId }, { $set: { folderId: parentId } }),
+      NotePlacementModel.updateMany({ folderId }, { $set: { folderId: parentId } }),
     ])
   },
 

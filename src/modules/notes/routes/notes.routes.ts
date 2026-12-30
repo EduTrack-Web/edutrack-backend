@@ -53,6 +53,17 @@ import {
   updateNotePreferences,
 } from '@/modules/notes/controllers/note-organizer.controller.js'
 import {
+  getEventFolders,
+  getFolderSharing,
+  linkFolderEvent,
+  removeFolderCollaborator,
+  removeNoteFromFolder,
+  searchFolderCandidates,
+  setFolderCollaborator,
+  unlinkFolderEvent,
+  updateFolderEvent,
+} from '@/modules/notes/controllers/note-folder-sharing.controller.js'
+import {
   getNoteCollaborators,
   removeNoteCollaborator,
   searchShareUsers,
@@ -111,6 +122,15 @@ noteFoldersRouter.get('/', getNoteFolders)
 noteFoldersRouter.post('/', requireCsrf, createNoteFolder)
 noteFoldersRouter.patch('/:folderId', requireCsrf, updateNoteFolder)
 noteFoldersRouter.delete('/:folderId', requireCsrf, deleteNoteFolder)
+noteFoldersRouter.get('/events/:eventId', getEventFolders)
+noteFoldersRouter.get('/:folderId/sharing', getFolderSharing)
+noteFoldersRouter.get('/:folderId/collaborator-candidates', searchFolderCandidates)
+noteFoldersRouter.put('/:folderId/collaborators', requireCsrf, setFolderCollaborator)
+noteFoldersRouter.delete('/:folderId/collaborators/:userId', requireCsrf, removeFolderCollaborator)
+noteFoldersRouter.post('/:folderId/events', requireCsrf, linkFolderEvent)
+noteFoldersRouter.patch('/:folderId/events/:eventId', requireCsrf, updateFolderEvent)
+noteFoldersRouter.delete('/:folderId/events/:eventId', requireCsrf, unlinkFolderEvent)
+noteFoldersRouter.delete('/:folderId/notes/:noteId', requireCsrf, removeNoteFromFolder)
 
 noteImagesRouter.use(authenticate)
 noteImagesRouter.post('/', requireCsrf, uploadNoteImage, uploadImage)

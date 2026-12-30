@@ -2,6 +2,8 @@ import type { RequestHandler } from 'express'
 
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { noteAccessRequestsService } from '@/modules/notes/services/note-access-requests.service.js'
+import { noteFolderAccessRepository } from '@/modules/notes/repositories/note-folder-access.repository.js'
+import { noteFolderSharingService } from '@/modules/notes/services/note-folder-sharing.service.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
 import { noteOrganizerService } from '@/modules/notes/services/note-organizer.service.js'
 import { noteTagsService } from '@/modules/notes/services/note-tags.service.js'
@@ -22,27 +24,36 @@ const tagIdsFrom = (value: unknown): string[] => {
 export const getNotes: RequestHandler = async (request, response) => {
   const userId = userIdFrom(response.locals)
   const tagFilter = await noteTagsService.resolveTagFilter(userId, tagIdsFrom(request.query.tagIds))
-  const notes = await noteAccessRequestsService.withPendingCounts(
-    await notesService.getUserNotes(userId, request.query.q, tagFilter.noteIds),
-  )
+  const [userNotes, sharedFolders, ownFolders] = await Promise.all([
+    notesService.getUserNotes(userId, request.query.q, tagFilter.noteIds),
+    noteFolderSharingService.listSharedFolders(userId),
+    noteOrganizerService.listFolders(userId),
+  ])
+  const notes = await noteAccessRequestsService.withPendingCounts(userNotes)
+  const folderIds = new Set([...ownFolders, ...sharedFolders].map((folder) => folder.id))
   const noteIds = notes.map((note) => note.id)
   const isFullList = !tagFilter.noteIds && !(typeof request.query.q === 'string' && request.query.q.trim())
-  const [tagsByNoteId, placements, folders, defaultView] = await Promise.all([
+  const [tagsByNoteId, placements, sharedFolderIds, defaultView] = await Promise.all([
     noteTagsService.getTagsForNotes(userId, noteIds),
     noteOrganizerService.getPlacementsForNotes(userId, noteIds, isFullList),
-    noteOrganizerService.listFolders(userId),
+    noteFolderAccessRepository.findSharedFolderIds(ownFolders.map((folder) => folder.id)),
     noteOrganizerService.getDefaultView(userId),
   ])
   response.json({
     success: true,
     data: {
-      notes: notes.map((note) => ({
-        ...note,
-        ...(placements[note.id] ?? { isPinned: false, folderId: null }),
-        tags: tagsByNoteId[note.id] ?? [],
-      })),
+      notes: notes.map((note) => {
+        const { isPinned = false, folderId = null } = placements[note.id] ?? {}
+        return {
+          ...note,
+          isPinned,
+          folderId: folderId && folderIds.has(folderId) ? folderId : null,
+          tags: tagsByNoteId[note.id] ?? [],
+        }
+      }),
       invalidTagIds: tagFilter.invalidTagIds,
-      folders,
+      folders: ownFolders.map((folder) => ({ ...folder, isShared: sharedFolderIds.has(folder.id) })),
+      sharedFolders,
       defaultView,
     },
   })
@@ -66,7 +77,11 @@ export const duplicateNote: RequestHandler = async (request, response) => {
   const sourceNoteId = noteIdFrom(request.params.noteId)
   const note = await notesService.duplicateNote(userId, sourceNoteId, request.body)
   const { folderId } = await noteOrganizerService.getPlacement(userId, sourceNoteId)
-  const placement = await noteOrganizerService.placeInFolder(userId, note.id, folderId)
+  const placement = await noteOrganizerService.placeInFolder(
+    userId,
+    note.id,
+    await noteOrganizerService.resolveFolderForNewNote(userId, { folderId }).catch(() => null),
+  )
   response.status(201).json({ success: true, data: { note: { ...note, ...placement } }, message: 'Đã nhân bản ghi chú.' })
 }
 

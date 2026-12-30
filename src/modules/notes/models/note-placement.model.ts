@@ -13,6 +13,7 @@ const notePlacementSchema = new Schema(
 notePlacementSchema.index({ userId: 1, noteId: 1 }, { unique: true })
 notePlacementSchema.index({ noteId: 1 })
 notePlacementSchema.index({ userId: 1, folderId: 1 })
+notePlacementSchema.index({ folderId: 1 })
 
 export type NotePlacementDocument = InferSchemaType<typeof notePlacementSchema>
 export const NotePlacementModel = model('NotePlacement', notePlacementSchema)

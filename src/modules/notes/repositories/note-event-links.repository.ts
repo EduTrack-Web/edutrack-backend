@@ -1,3 +1,4 @@
+import { NoteFolderEventLinkModel } from '@/modules/notes/models/note-folder-event-link.model.js'
 import { NoteEventLinkModel } from '@/modules/notes/models/note-event-link.model.js'
 import type { NoteEventSharePermission } from '@/modules/notes/types/notes.types.js'
 
@@ -36,9 +37,13 @@ export const noteEventLinksRepository = {
     ).lean(),
   delete: (noteId: string, eventId: string) => NoteEventLinkModel.deleteOne({ noteId, eventId }),
   deleteByNote: (noteId: string) => NoteEventLinkModel.deleteMany({ noteId }),
-  deleteByEvent: (eventId: string) => NoteEventLinkModel.deleteMany({ eventId }),
-  deleteByEvents: (eventIds: readonly string[]) =>
-    eventIds.length === 0
-      ? Promise.resolve({ deletedCount: 0 })
-      : NoteEventLinkModel.deleteMany({ eventId: { $in: eventIds } }),
+  deleteByEvent: async (eventId: string) => {
+    await NoteFolderEventLinkModel.deleteMany({ eventId })
+    return NoteEventLinkModel.deleteMany({ eventId })
+  },
+  deleteByEvents: async (eventIds: readonly string[]) => {
+    if (eventIds.length === 0) return { deletedCount: 0 }
+    await NoteFolderEventLinkModel.deleteMany({ eventId: { $in: eventIds } })
+    return NoteEventLinkModel.deleteMany({ eventId: { $in: eventIds } })
+  },
 }

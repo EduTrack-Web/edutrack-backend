@@ -9,6 +9,7 @@ import {
   type NoteListView,
 } from '@/modules/notes/config/notes.config.js'
 import { noteOrganizerRepository } from '@/modules/notes/repositories/note-organizer.repository.js'
+import { noteFolderAccessService } from '@/modules/notes/services/note-folder-access.service.js'
 import { noteSharesService } from '@/modules/notes/services/note-shares.service.js'
 import type { NoteFolder, NotePlacement } from '@/modules/notes/types/notes.types.js'
 import { requireNoteIds } from '@/modules/notes/validation/note-ids.validation.js'
@@ -51,7 +52,11 @@ export interface NoteOrganizerRepositoryContract {
 }
 
 export interface NoteOrganizerAccessContract {
-  getNoteAccess: (userId: string, noteId: string) => PromiseLike<unknown | null>
+  getNoteAccess: (userId: string, noteId: string) => PromiseLike<{ access?: { role: string } } | null>
+}
+
+export interface NoteOrganizerFolderAccessContract {
+  getFolderRole: (userId: string, folderId: string) => PromiseLike<string | null>
 }
 
 const idOrNull = (value: unknown): string | null => (value ? String(value) : null)
@@ -76,6 +81,9 @@ const DEPTH_MESSAGE = `Danh mục chỉ được lồng tối đa ${NOTE_FOLDER_
 
 const folderNotFound = (): AppError =>
   new AppError(404, 'NOTE_FOLDER_NOT_FOUND', 'Danh mục không còn tồn tại.')
+
+const ownNotesOnly = (): AppError =>
+  new AppError(403, 'NOTE_FOLDER_OWN_NOTES_ONLY', 'Bạn chỉ thêm được ghi chú của mình vào danh mục được chia sẻ.')
 
 const payloadFrom = (input: unknown, allowedKeys: readonly string[]): Record<string, unknown> => {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) throw invalid()
@@ -127,9 +135,26 @@ const requireDestination = (folders: readonly NoteFolder[], value: unknown): str
 export const createNoteOrganizerService = (
   repository: NoteOrganizerRepositoryContract,
   noteAccess: NoteOrganizerAccessContract,
+  folderAccess?: NoteOrganizerFolderAccessContract,
 ) => {
   const listFolders = async (userId: string): Promise<NoteFolder[]> =>
     (await repository.findFolders(userId)).map(toFolder)
+
+  const resolvePlacementFolder = async (
+    userId: string,
+    value: unknown,
+  ): Promise<{ folderId: string | null; isSharedWithMe: boolean }> => {
+    const folders = await listFolders(userId)
+    if (typeof value !== 'string' || !folderAccess || folders.some((folder) => folder.id === value)) {
+      return { folderId: requireDestination(folders, value), isSharedWithMe: false }
+    }
+    const role = await folderAccess.getFolderRole(userId, value)
+    if (!role) throw folderNotFound()
+    if (role !== 'edit') {
+      throw new AppError(403, 'NOTE_FOLDER_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa danh mục này.')
+    }
+    return { folderId: value, isSharedWithMe: true }
+  }
 
   const savePlacement = async (
     userId: string,
@@ -223,7 +248,8 @@ export const createNoteOrganizerService = (
     },
 
     async updatePlacement(userId: string, noteId: string, input: unknown): Promise<NotePlacement> {
-      if (!isValidObjectId(noteId) || !await noteAccess.getNoteAccess(userId, noteId)) {
+      const resolved = isValidObjectId(noteId) ? await noteAccess.getNoteAccess(userId, noteId) : null
+      if (!resolved) {
         throw new AppError(404, 'NOTE_NOT_FOUND', 'Không tìm thấy ghi chú.')
       }
       const payload = payloadFrom(input, ['isPinned', 'folderId'])
@@ -232,7 +258,11 @@ export const createNoteOrganizerService = (
         if (typeof payload.isPinned !== 'boolean') throw invalid({ isPinned: 'Trạng thái ghim không hợp lệ.' })
         update.isPinned = payload.isPinned
       }
-      if ('folderId' in payload) update.folderId = requireDestination(await listFolders(userId), payload.folderId)
+      if ('folderId' in payload) {
+        const destination = await resolvePlacementFolder(userId, payload.folderId)
+        if (destination.isSharedWithMe && resolved.access?.role !== 'owner') throw ownNotesOnly()
+        update.folderId = destination.folderId
+      }
       if (Object.keys(update).length === 0) throw invalid()
       return savePlacement(userId, noteId, update)
     },
@@ -241,10 +271,11 @@ export const createNoteOrganizerService = (
       const { noteIds: rawIds, folderId: rawFolderId } = payloadFrom(input, ['noteIds', 'folderId'])
       if (rawFolderId === undefined) throw invalid({ folderId: 'Vui lòng chọn danh mục.' })
       const requestedIds = requireNoteIds(rawIds)
-      const folderId = requireDestination(await listFolders(userId), rawFolderId)
+      const { folderId, isSharedWithMe } = await resolvePlacementFolder(userId, rawFolderId)
       const allowedIds = new Set(await repository.findOwnedActiveNoteIds(userId, requestedIds))
+      if (isSharedWithMe && allowedIds.size === 0) throw ownNotesOnly()
       for (const noteId of requestedIds) {
-        if (!allowedIds.has(noteId) && await noteAccess.getNoteAccess(userId, noteId)) allowedIds.add(noteId)
+        if (!isSharedWithMe && !allowedIds.has(noteId) && await noteAccess.getNoteAccess(userId, noteId)) allowedIds.add(noteId)
       }
       const noteIds = requestedIds.filter((noteId) => allowedIds.has(noteId))
       if (noteIds.length > 0) await repository.saveFolderForNotes(userId, noteIds, folderId)
@@ -253,7 +284,7 @@ export const createNoteOrganizerService = (
 
     async resolveFolderForNewNote(userId: string, input: unknown): Promise<string | null> {
       const folderId = typeof input === 'object' && input !== null && 'folderId' in input ? input.folderId : null
-      return folderId ? requireDestination(await listFolders(userId), folderId) : null
+      return folderId ? (await resolvePlacementFolder(userId, folderId)).folderId : null
     },
 
     async placeInFolder(userId: string, noteId: string, folderId: string | null): Promise<NotePlacement> {
@@ -275,4 +306,8 @@ export const createNoteOrganizerService = (
   }
 }
 
-export const noteOrganizerService = createNoteOrganizerService(noteOrganizerRepository, noteSharesService)
+export const noteOrganizerService = createNoteOrganizerService(
+  noteOrganizerRepository,
+  noteSharesService,
+  noteFolderAccessService,
+)
