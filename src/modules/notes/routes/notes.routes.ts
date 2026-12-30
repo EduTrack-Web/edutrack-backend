@@ -42,6 +42,14 @@ import {
   respondNoteAccessRequest,
 } from '@/modules/notes/controllers/note-collaboration.controller.js'
 import {
+  createNoteFolder,
+  deleteNoteFolder,
+  getNoteFolders,
+  updateNoteFolder,
+  updateNotePlacement,
+  updateNotePreferences,
+} from '@/modules/notes/controllers/note-organizer.controller.js'
+import {
   getNoteCollaborators,
   removeNoteCollaborator,
   searchShareUsers,
@@ -50,12 +58,14 @@ import {
 
 export const notesRouter = Router()
 export const noteTagsRouter = Router()
+export const noteFoldersRouter = Router()
 export const noteImagesRouter = Router()
 export const trashedNotesRouter = Router()
 
 notesRouter.use(authenticate)
 notesRouter.get('/', getNotes)
 notesRouter.post('/', requireCsrf, createNote)
+notesRouter.put('/preferences', requireCsrf, updateNotePreferences)
 notesRouter.get('/linkable-events', searchLinkableEvents)
 notesRouter.get('/access-requests/unseen-count', getUnseenNoteAccessRequestCount)
 notesRouter.post('/access-requests/seen', requireCsrf, markNoteAccessRequestsSeen)
@@ -69,6 +79,7 @@ notesRouter.delete('/:noteId/events/:eventId', requireCsrf, unlinkEvent)
 notesRouter.get('/:noteId', getNote)
 notesRouter.patch('/:noteId', requireCsrf, updateNote)
 notesRouter.delete('/:noteId', requireCsrf, moveNoteToTrash)
+notesRouter.patch('/:noteId/placement', requireCsrf, updateNotePlacement)
 notesRouter.get('/:noteId/tags', getNoteTags)
 notesRouter.put('/:noteId/tags', requireCsrf, setNoteTags)
 notesRouter.delete('/:noteId/tags/:tagId', requireCsrf, removeNoteTag)
@@ -88,6 +99,12 @@ noteTagsRouter.get('/', getUserTags)
 noteTagsRouter.post('/', requireCsrf, createTag)
 noteTagsRouter.patch('/:tagId', requireCsrf, updateTag)
 noteTagsRouter.delete('/:tagId', requireCsrf, deleteTag)
+
+noteFoldersRouter.use(authenticate)
+noteFoldersRouter.get('/', getNoteFolders)
+noteFoldersRouter.post('/', requireCsrf, createNoteFolder)
+noteFoldersRouter.patch('/:folderId', requireCsrf, updateNoteFolder)
+noteFoldersRouter.delete('/:folderId', requireCsrf, deleteNoteFolder)
 
 noteImagesRouter.use(authenticate)
 noteImagesRouter.post('/', requireCsrf, uploadNoteImage, uploadImage)

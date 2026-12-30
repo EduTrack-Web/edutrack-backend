@@ -13,6 +13,13 @@ export const NOTE_TAG_MAX_PER_NOTE = 10
 export const NOTE_TAG_DEFAULT_COLOR = '#548383'
 export const NOTE_TAG_COLOR_PATTERN = /^#[0-9a-f]{6}$/i
 
+export const NOTE_FOLDER_NAME_MAX_LENGTH = 60
+export const NOTE_FOLDER_MAX_DEPTH = 5
+export const NOTE_FOLDER_MAX_COUNT = 200
+
+export const NOTE_LIST_VIEW_VALUES = ['all', 'tags', 'folders'] as const
+export type NoteListView = (typeof NOTE_LIST_VIEW_VALUES)[number]
+
 export const NOTE_SEARCH_QUERY_MAX_LENGTH = 100
 export const NOTE_SHARE_SEARCH_MIN_LENGTH = 2
 export const NOTE_SHARE_SEARCH_LIMIT = 10

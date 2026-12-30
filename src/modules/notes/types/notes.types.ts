@@ -62,6 +62,17 @@ export interface NoteTag {
   createdAt: string
 }
 
+export interface NoteFolder {
+  id: string
+  name: string
+  parentId: string | null
+}
+
+export interface NotePlacement {
+  isPinned: boolean
+  folderId: string | null
+}
+
 export interface NoteCollaborator extends NoteShareUser {
   permission: NotePermission
   isCurrentUser: boolean

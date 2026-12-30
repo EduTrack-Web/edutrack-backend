@@ -14,6 +14,8 @@ import { ChatGroupModel } from '@/modules/chat/models/chat-group.model.js'
 import { DirectChatMessageModel } from '@/modules/chat/models/direct-chat-message.model.js'
 import { FriendshipModel } from '@/modules/chat/models/friendship.model.js'
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
+import { NoteFolderModel } from '@/modules/notes/models/note-folder.model.js'
+import { NotePlacementModel } from '@/modules/notes/models/note-placement.model.js'
 import { NoteShareModel } from '@/modules/notes/models/note-share.model.js'
 import { NoteModel } from '@/modules/notes/models/note.model.js'
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
@@ -36,6 +38,13 @@ describe('Xóa tài khoản: chuyển quyền và dọn dữ liệu (MongoDB th�
     const personal = await NoteModel.create({ ownerId: owner.id, title: 'Ghi chú riêng' })
     await NoteShareModel.create({ noteId: shared._id, userId: viewer.id, permission: 'view', grantedBy: owner.id })
     await NoteShareModel.create({ noteId: shared._id, userId: editor.id, permission: 'edit', grantedBy: owner.id })
+
+    const folder = await NoteFolderModel.create({ ownerId: owner.id, name: 'Môn học' })
+    await NotePlacementModel.create([
+      { userId: owner.id, noteId: shared._id, isPinned: true, folderId: folder._id },
+      { userId: editor.id, noteId: shared._id, isPinned: true },
+      { userId: owner.id, noteId: personal._id, isPinned: true },
+    ])
 
     const team = await CalendarCategoryModel.create({ userId: owner.id, name: 'Lịch nhóm', sharedWith: [{ email: editor.email, role: 'editor' }] })
     const own = await CalendarCategoryModel.create({ userId: owner.id, name: 'Lịch riêng' })
@@ -61,6 +70,8 @@ describe('Xóa tài khoản: chuyển quyền và dọn dữ liệu (MongoDB th�
     assert.deepEqual(preview.groups, { transfer: [{ name: 'Nhóm học', to: 'Người Sửa' }], dissolve: [] })
 
     await accountDeletionService.purge(owner.id)
+    assert.equal(await NoteFolderModel.countDocuments({ ownerId: owner.id }), 0)
+    assert.deepEqual((await NotePlacementModel.find().lean()).map((item) => String(item.userId)), [editor.id])
     await accountRepository.deleteUserAndData(owner.id)
 
     assert.equal(String((await NoteModel.findById(shared._id).lean())?.ownerId), editor.id)

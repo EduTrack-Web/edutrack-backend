@@ -3,6 +3,7 @@ import type { RequestHandler } from 'express'
 import type { AuthenticatedRequestLocals } from '@/shared/middleware/authenticate.js'
 import { noteAccessRequestsService } from '@/modules/notes/services/note-access-requests.service.js'
 import { noteImageService } from '@/modules/notes/services/note-image.service.js'
+import { noteOrganizerService } from '@/modules/notes/services/note-organizer.service.js'
 import { noteTagsService } from '@/modules/notes/services/note-tags.service.js'
 import { notesService } from '@/modules/notes/services/notes.service.js'
 
@@ -24,12 +25,25 @@ export const getNotes: RequestHandler = async (request, response) => {
   const notes = await noteAccessRequestsService.withPendingCounts(
     await notesService.getUserNotes(userId, request.query.q, tagFilter.noteIds),
   )
-  const tagsByNoteId = await noteTagsService.getTagsForNotes(userId, notes.map((note) => note.id))
+  const noteIds = notes.map((note) => note.id)
+  const isFullList = !tagFilter.noteIds && !(typeof request.query.q === 'string' && request.query.q.trim())
+  const [tagsByNoteId, placements, folders, defaultView] = await Promise.all([
+    noteTagsService.getTagsForNotes(userId, noteIds),
+    noteOrganizerService.getPlacementsForNotes(userId, noteIds, isFullList),
+    noteOrganizerService.listFolders(userId),
+    noteOrganizerService.getDefaultView(userId),
+  ])
   response.json({
     success: true,
     data: {
-      notes: notes.map((note) => ({ ...note, tags: tagsByNoteId[note.id] ?? [] })),
+      notes: notes.map((note) => ({
+        ...note,
+        ...(placements[note.id] ?? { isPinned: false, folderId: null }),
+        tags: tagsByNoteId[note.id] ?? [],
+      })),
       invalidTagIds: tagFilter.invalidTagIds,
+      folders,
+      defaultView,
     },
   })
 }
@@ -39,18 +53,21 @@ export const getTrashedNotes: RequestHandler = async (_request, response) => {
   response.json({ success: true, data: { notes } })
 }
 
-export const createNote: RequestHandler = async (_request, response) => {
-  const note = await notesService.createNote(userIdFrom(response.locals))
-  response.status(201).json({ success: true, data: { note }, message: 'Đã tạo ghi chú.' })
+export const createNote: RequestHandler = async (request, response) => {
+  const userId = userIdFrom(response.locals)
+  const folderId = await noteOrganizerService.resolveFolderForNewNote(userId, request.body)
+  const note = await notesService.createNote(userId)
+  const placement = await noteOrganizerService.placeInFolder(userId, note.id, folderId)
+  response.status(201).json({ success: true, data: { note: { ...note, ...placement } }, message: 'Đã tạo ghi chú.' })
 }
 
 export const duplicateNote: RequestHandler = async (request, response) => {
-  const note = await notesService.duplicateNote(
-    userIdFrom(response.locals),
-    noteIdFrom(request.params.noteId),
-    request.body,
-  )
-  response.status(201).json({ success: true, data: { note }, message: 'Đã nhân bản ghi chú.' })
+  const userId = userIdFrom(response.locals)
+  const sourceNoteId = noteIdFrom(request.params.noteId)
+  const note = await notesService.duplicateNote(userId, sourceNoteId, request.body)
+  const { folderId } = await noteOrganizerService.getPlacement(userId, sourceNoteId)
+  const placement = await noteOrganizerService.placeInFolder(userId, note.id, folderId)
+  response.status(201).json({ success: true, data: { note: { ...note, ...placement } }, message: 'Đã nhân bản ghi chú.' })
 }
 
 export const getUserTags: RequestHandler = async (_request, response) => {
@@ -101,9 +118,13 @@ export const removeNoteTag: RequestHandler = async (request, response) => {
 }
 
 export const getNote: RequestHandler = async (request, response) => {
-  const detail = await notesService.getNote(userIdFrom(response.locals), noteIdFrom(request.params.noteId))
-  const [note] = await noteAccessRequestsService.withPendingCounts([detail])
-  response.json({ success: true, data: { note } })
+  const userId = userIdFrom(response.locals)
+  const detail = await notesService.getNote(userId, noteIdFrom(request.params.noteId))
+  const [[note], placement] = await Promise.all([
+    noteAccessRequestsService.withPendingCounts([detail]),
+    noteOrganizerService.getPlacement(userId, detail.id),
+  ])
+  response.json({ success: true, data: { note: { ...note, ...placement } } })
 }
 
 export const updateNote: RequestHandler = async (request, response) => {

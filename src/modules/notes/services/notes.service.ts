@@ -12,6 +12,7 @@ import {
 } from '@/modules/notes/config/notes.config.js'
 import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
+import { noteOrganizerRepository } from '@/modules/notes/repositories/note-organizer.repository.js'
 import { noteTagsRepository } from '@/modules/notes/repositories/note-tags.repository.js'
 import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
 import { noteCommentsRepository } from '@/modules/notes/repositories/note-comments.repository.js'
@@ -101,6 +102,7 @@ export interface NoteEventLinkCleanupContract {
 export interface NoteCollaborationHooksContract {
   deleteCommentsByNote?: (noteId: string) => PromiseLike<unknown>
   deleteAccessRequestsByNote?: (noteId: string) => PromiseLike<unknown>
+  deletePlacementsByNote?: (noteId: string) => PromiseLike<unknown>
   emitNoteUpdated?: (payload: NoteRealtimeUpdatePayload) => void
 }
 
@@ -490,6 +492,7 @@ export const createNotesService = (
     await linkCleanup?.deleteByNote(noteId)
     await collaborationHooks?.deleteCommentsByNote?.(noteId)
     await collaborationHooks?.deleteAccessRequestsByNote?.(noteId)
+    await collaborationHooks?.deletePlacementsByNote?.(noteId)
     dashboardRealtimeHub.emitToUser(userId, 'dashboard:note-changed', {
       action: 'deleted',
       noteId,
@@ -511,6 +514,7 @@ export const createNotesService = (
           await linkCleanup?.deleteByNote(String(note._id))
           await collaborationHooks?.deleteCommentsByNote?.(String(note._id))
           await collaborationHooks?.deleteAccessRequestsByNote?.(String(note._id))
+          await collaborationHooks?.deletePlacementsByNote?.(String(note._id))
           deleted += 1
         }
       } catch {
@@ -538,6 +542,7 @@ export const notesService = createNotesService(
   {
     deleteCommentsByNote: (noteId) => noteCommentsRepository.deleteByNoteId(noteId),
     deleteAccessRequestsByNote: (noteId) => noteAccessRequestsRepository.deleteByNoteId(noteId),
+    deletePlacementsByNote: (noteId) => noteOrganizerRepository.deletePlacementsByNote(noteId),
     emitNoteUpdated: (payload) => notesRealtimeHub.emitNoteUpdated(payload),
   },
 )

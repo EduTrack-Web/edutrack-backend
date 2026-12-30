@@ -22,6 +22,8 @@ import { chatGroupsRepository } from '@/modules/chat/repositories/chat-groups.re
 import { NoteAccessRequestModel } from '@/modules/notes/models/note-access-request.model.js'
 import { NoteEventLinkModel } from '@/modules/notes/models/note-event-link.model.js'
 import { NoteShareModel } from '@/modules/notes/models/note-share.model.js'
+import { NoteFolderModel } from '@/modules/notes/models/note-folder.model.js'
+import { NotePlacementModel } from '@/modules/notes/models/note-placement.model.js'
 import { NoteTagAssignmentModel } from '@/modules/notes/models/note-tag-assignment.model.js'
 import { NoteTagModel } from '@/modules/notes/models/note-tag.model.js'
 import { NoteModel } from '@/modules/notes/models/note.model.js'
@@ -226,6 +228,8 @@ export const accountDeletionService = {
       NoteAccessRequestModel.deleteMany({ requesterId: userId }),
       NoteTagModel.deleteMany({ ownerId: userId }),
       NoteTagAssignmentModel.deleteMany({ userId }),
+      NoteFolderModel.deleteMany({ ownerId: userId }),
+      NotePlacementModel.deleteMany({ userId }),
       NotificationModel.deleteMany({ userId }),
     ])
   },

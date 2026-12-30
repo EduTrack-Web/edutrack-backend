@@ -10,6 +10,7 @@ import { healthRouter } from '@/modules/health/routes/health.routes.js'
 import {
   noteImagesRouter,
   notesRouter,
+  noteFoldersRouter,
   noteTagsRouter,
   trashedNotesRouter,
 } from '@/modules/notes/routes/notes.routes.js'
@@ -22,6 +23,7 @@ apiRouter.use('/auth', authRouter)
 apiRouter.use('/users', usersRouter)
 apiRouter.use('/notes', notesRouter)
 apiRouter.use('/note-tags', noteTagsRouter)
+apiRouter.use('/note-folders', noteFoldersRouter)
 apiRouter.use('/note-images', noteImagesRouter)
 apiRouter.use('/trash/notes', trashedNotesRouter)
 apiRouter.use('/chat', chatRouter)
