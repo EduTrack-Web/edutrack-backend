@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { apiAs, expect, findOne, test, type Seeded } from '../fixtures.js'
+import { apiAs, expect, findOne, saveNoteByLeaving, test, type Seeded } from '../fixtures.js'
 
 type Json = { type: string; attrs?: Record<string, unknown>; marks?: unknown[]; text?: string; content?: Json[] }
 
@@ -15,12 +15,6 @@ const openNewNote = async (page: Page, seeded: Seeded) => {
   await page.goto(`/notes/${id}`)
   await editor(page).click()
   return id
-}
-const save = async (page: Page) => {
-  const response = page.waitForResponse((item) => item.request().method() === 'PATCH' && item.url().includes('/notes/'))
-  await page.getByRole('button', { name: 'Lưu', exact: true }).click()
-  const result = await response
-  expect(result.status(), result.request().postData() ?? '').toBe(200)
 }
 const storedContent = async (id: string) => (await findOne<{ content: Json }>('Note', { _id: id })).content.content ?? []
 
@@ -61,7 +55,7 @@ test.describe('Ghi chú: dán nội dung (DEV-24)', () => {
     test(`[US-36.AC1] dán ${name}: lưu được và còn nguyên sau khi tải lại`, async ({ member: { page, seeded } }) => {
       const id = await openNewNote(page, seeded)
       await paste(page, { 'text/plain': text, ...(html ? { 'text/html': html } : {}) })
-      await save(page)
+      await saveNoteByLeaving(page)
       const content = JSON.stringify(await storedContent(id))
       for (const marker of json) expect(content).toMatch(marker)
       await page.reload()
@@ -81,7 +75,7 @@ test.describe('Ghi chú: dán nội dung (DEV-24)', () => {
     await page.keyboard.press('Control+B')
     await page.keyboard.press('Enter')
     await page.keyboard.type('0. mục không')
-    await save(page)
+    await saveNoteByLeaving(page)
     const content = JSON.stringify(await storedContent(id))
     expect(content).toContain('`npm test`')
     expect(content).toMatch(/"hardBreak"/)
@@ -92,7 +86,7 @@ test.describe('Ghi chú: dán nội dung (DEV-24)', () => {
     const id = await openNewNote(page, seeded)
     await paste(page, { 'text/plain': 'x', 'text/html': '<p>Trước ảnh</p><img src="https://example.com/a.png"><p>Sau ảnh</p>' })
     await expect(page.getByText('Ảnh dán từ nơi khác chưa được lưu.')).toBeVisible()
-    await save(page)
+    await saveNoteByLeaving(page)
     const content = JSON.stringify(await storedContent(id))
     expect(content).toContain('Sau ảnh')
     expect(content).not.toContain('"image"')

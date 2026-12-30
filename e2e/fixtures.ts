@@ -62,6 +62,16 @@ export const apiAs = async (seeded: Seeded) => {
   return { get: (p: string) => call('GET', p), post: (p: string, b?: unknown) => call('POST', p, b), put: (p: string, b?: unknown) => call('PUT', p, b), patch: (p: string, b?: unknown) => call('PATCH', p, b), delete: (p: string, b?: unknown) => call('DELETE', p, b) }
 }
 
+export const saveNoteByLeaving = async (page: Page): Promise<void> => {
+  const noteUrl = page.url()
+  await page.getByRole('button', { name: 'Trở lại danh sách ghi chú' }).click()
+  const save = page.getByRole('dialog', { name: 'Nội dung chưa được lưu' }).getByRole('button', { name: 'Lưu', exact: true })
+  await expect(save.or(page.getByRole('heading', { name: 'Ghi chú', level: 1 }))).toBeVisible()
+  if (await save.isVisible()) await save.click()
+  await expect(page).toHaveURL(/\/notes$/)
+  await page.goto(noteUrl)
+}
+
 interface Fixtures {
   member: { page: Page; seeded: Seeded }
 }
