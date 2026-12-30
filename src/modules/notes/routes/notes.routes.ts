@@ -46,6 +46,7 @@ import {
   deleteNoteFolder,
   getNoteFolders,
   updateNoteFolder,
+  moveNotes,
   updateNotePlacement,
   updateNotePreferences,
 } from '@/modules/notes/controllers/note-organizer.controller.js'
@@ -66,6 +67,7 @@ notesRouter.use(authenticate)
 notesRouter.get('/', getNotes)
 notesRouter.post('/', requireCsrf, createNote)
 notesRouter.put('/preferences', requireCsrf, updateNotePreferences)
+notesRouter.patch('/placements', requireCsrf, moveNotes)
 notesRouter.get('/linkable-events', searchLinkableEvents)
 notesRouter.get('/access-requests/unseen-count', getUnseenNoteAccessRequestCount)
 notesRouter.post('/access-requests/seen', requireCsrf, markNoteAccessRequestsSeen)

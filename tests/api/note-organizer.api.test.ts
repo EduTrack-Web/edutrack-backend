@@ -152,6 +152,33 @@ describe('API ghim ghi chú, danh mục và kiểu xem mặc định', { skip: s
     assert.equal(await NoteModel.countDocuments({ ownerId: friend.id }), 1)
   })
 
+  it('chuyển nhiều ghi chú một lần: giữ ghim, bỏ qua ghi chú không có quyền, chặn dữ liệu sai', async () => {
+    const [first, second, trashed, sharedToMe, foreign] = [
+      await newNote(asOwner), await newNote(asOwner), await newNote(asOwner), await newNote(asFriend), await newNote(asFriend),
+    ]
+    await asFriend.put(`/notes/${sharedToMe}/collaborators`, { userId: owner.id, permission: 'view' })
+    await asOwner.delete(`/notes/${trashed}`)
+    await pin(asOwner, first)
+    const folderId = await newFolder(asOwner, 'Gom lại')
+    const move = (body: unknown) => asOwner.patch('/notes/placements', body)
+    const moved = await move({ noteIds: [first, second, second, trashed, sharedToMe, foreign], folderId })
+    assert.equal(moved.status, 200, moved.text)
+    assert.deepEqual(moved.body.data, { noteIds: [first, second, sharedToMe], folderId })
+    assert.deepEqual([(await listed(asOwner, first))?.folderId, (await listed(asOwner, first))?.isPinned], [folderId, true])
+    assert.equal((await listed(asOwner, sharedToMe))?.folderId, folderId)
+    assert.equal((await listed(asFriend, sharedToMe))?.folderId, null)
+    assert.equal((await move({ noteIds: [first], folderId: null })).status, 200)
+    assert.equal((await listed(asOwner, first))?.folderId, null)
+
+    const friendFolder = await newFolder(asFriend, 'Của bạn')
+    assert.equal((await move({ noteIds: [first], folderId: friendFolder })).body.code, 'NOTE_FOLDER_NOT_FOUND')
+    assert.deepEqual((await move({ noteIds: [foreign], folderId })).body.data.noteIds, [])
+    for (const body of [{}, { noteIds: [], folderId }, { noteIds: [first] }, { noteIds: ['x'], folderId }, { noteIds: [{ $ne: 1 }], folderId }, { noteIds: Array(201).fill(first), folderId }, { noteIds: [first], folderId, isPinned: true }]) {
+      assert.equal((await move(body)).status, 422, JSON.stringify(body))
+    }
+    assert.equal((await listed(asOwner, first))?.folderId, null)
+  })
+
   it('danh mục lồng tối đa 5 cấp và không chuyển được vào chính nó hoặc danh mục con', async () => {
     const chain: string[] = []
     for (let level = 1; level <= 5; level += 1) chain.push(await newFolder(asOwner, `Cấp ${level}`, chain.at(-1) ?? null))

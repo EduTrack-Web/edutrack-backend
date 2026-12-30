@@ -2,6 +2,7 @@ import { isValidObjectId } from 'mongoose'
 
 import { AppError } from '@/shared/errors/app-error.js'
 import {
+  NOTE_BULK_MOVE_MAX_COUNT,
   NOTE_FOLDER_MAX_COUNT,
   NOTE_FOLDER_MAX_DEPTH,
   NOTE_FOLDER_NAME_MAX_LENGTH,
@@ -41,6 +42,8 @@ export interface NoteOrganizerRepositoryContract {
     noteId: string,
     update: { isPinned?: boolean; folderId?: string | null },
   ) => PromiseLike<unknown>
+  saveFolderForNotes: (userId: string, noteIds: readonly string[], folderId: string | null) => PromiseLike<unknown>
+  findOwnedActiveNoteIds: (userId: string, noteIds: readonly string[]) => PromiseLike<string[]>
   deletePlacements: (userId: string, noteIds: readonly string[]) => PromiseLike<unknown>
   findOwnedOrTrashedNoteIds: (userId: string, noteIds: readonly string[]) => PromiseLike<string[]>
   findDefaultView: (userId: string) => PromiseLike<NoteListView | undefined>
@@ -232,6 +235,24 @@ export const createNoteOrganizerService = (
       if ('folderId' in payload) update.folderId = requireDestination(await listFolders(userId), payload.folderId)
       if (Object.keys(update).length === 0) throw invalid()
       return savePlacement(userId, noteId, update)
+    },
+
+    async moveNotes(userId: string, input: unknown): Promise<{ noteIds: string[]; folderId: string | null }> {
+      const { noteIds: rawIds, folderId: rawFolderId } = payloadFrom(input, ['noteIds', 'folderId'])
+      if (rawFolderId === undefined || !Array.isArray(rawIds) || rawIds.length === 0
+        || rawIds.length > NOTE_BULK_MOVE_MAX_COUNT
+        || !rawIds.every((id): id is string => typeof id === 'string' && isValidObjectId(id))) {
+        throw invalid({ noteIds: `Chỉ chuyển được từ 1 đến ${NOTE_BULK_MOVE_MAX_COUNT} ghi chú mỗi lần.` })
+      }
+      const requestedIds = [...new Set(rawIds)]
+      const folderId = requireDestination(await listFolders(userId), rawFolderId)
+      const allowedIds = new Set(await repository.findOwnedActiveNoteIds(userId, requestedIds))
+      for (const noteId of requestedIds) {
+        if (!allowedIds.has(noteId) && await noteAccess.getNoteAccess(userId, noteId)) allowedIds.add(noteId)
+      }
+      const noteIds = requestedIds.filter((noteId) => allowedIds.has(noteId))
+      if (noteIds.length > 0) await repository.saveFolderForNotes(userId, noteIds, folderId)
+      return { noteIds, folderId }
     },
 
     async resolveFolderForNewNote(userId: string, input: unknown): Promise<string | null> {

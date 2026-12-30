@@ -41,6 +41,11 @@ export const updateNotePlacement: RequestHandler = async (request, response) => 
   response.json({ success: true, data: { placement }, message: 'Đã cập nhật ghi chú.' })
 }
 
+export const moveNotes: RequestHandler = async (request, response) => {
+  const result = await noteOrganizerService.moveNotes(userIdFrom(response.locals), request.body)
+  response.json({ success: true, data: result, message: 'Đã chuyển ghi chú.' })
+}
+
 export const updateNotePreferences: RequestHandler = async (request, response) => {
   const defaultView = await noteOrganizerService.setDefaultView(userIdFrom(response.locals), request.body)
   response.json({ success: true, data: { defaultView }, message: 'Đã đặt kiểu xem mặc định.' })

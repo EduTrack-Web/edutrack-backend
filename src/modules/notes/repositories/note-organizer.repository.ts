@@ -38,6 +38,23 @@ export const noteOrganizerRepository = {
       { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean(),
 
+  saveFolderForNotes: (userId: string, noteIds: readonly string[], folderId: string | null) =>
+    NotePlacementModel.bulkWrite(
+      noteIds.map((noteId) => ({
+        updateOne: {
+          filter: { userId, noteId },
+          update: { $set: { folderId }, $setOnInsert: { isPinned: false } },
+          upsert: true,
+        },
+      })),
+      { ordered: false },
+    ),
+
+  findOwnedActiveNoteIds: async (userId: string, noteIds: readonly string[]): Promise<string[]> => {
+    const notes = await NoteModel.find({ _id: { $in: noteIds }, ownerId: userId, deletedAt: null }).select('_id').lean()
+    return notes.map((note) => String(note._id))
+  },
+
   deletePlacements: (userId: string, noteIds: readonly string[]) =>
     NotePlacementModel.deleteMany({ userId, noteId: { $in: noteIds } }),
 

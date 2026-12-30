@@ -16,6 +16,7 @@ export const NOTE_TAG_COLOR_PATTERN = /^#[0-9a-f]{6}$/i
 export const NOTE_FOLDER_NAME_MAX_LENGTH = 60
 export const NOTE_FOLDER_MAX_DEPTH = 5
 export const NOTE_FOLDER_MAX_COUNT = 200
+export const NOTE_BULK_MOVE_MAX_COUNT = 200
 
 export const NOTE_LIST_VIEW_VALUES = ['all', 'tags', 'folders'] as const
 export type NoteListView = (typeof NOTE_LIST_VIEW_VALUES)[number]
