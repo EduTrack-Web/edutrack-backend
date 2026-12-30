@@ -1,5 +1,12 @@
 import { notificationRepository } from '../repositories/notification.repository.js'
-import type { CreateNotificationInput, NotificationResponse } from '../types/notification.types.js'
+import {
+  NOTIFICATION_GROUPS,
+  type CreateNotificationInput,
+  type NotificationGroup,
+  type NotificationHistoryQuery,
+  type NotificationResponse,
+  type NotificationUnreadCounts,
+} from '../types/notification.types.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
 interface RawNotificationDoc {
@@ -36,7 +43,50 @@ export const onNotificationCreated = (listener: (userId: string) => void): void 
   notifyRecipient = listener
 }
 
+let notifyChanged: ((userId: string) => void) | undefined
+
+export const onNotificationsChanged = (listener: (userId: string) => void): void => {
+  notifyChanged = listener
+}
+
 export const notificationService = {
+  getHistory: async (
+    userId: string,
+    query: NotificationHistoryQuery,
+  ): Promise<{ notifications: NotificationResponse[]; nextCursor: string | null; unreadCounts: NotificationUnreadCounts }> => {
+    const [docs, counts] = await Promise.all([
+      notificationRepository.findHistory(userId, query),
+      Promise.all(NOTIFICATION_GROUPS.map((group) => notificationRepository.countUnreadByGroup(userId, group))),
+    ])
+    const notifications = docs
+      .slice(0, query.limit)
+      .map((doc) => mapNotificationResponse(doc as unknown as RawNotificationDoc))
+    const last = docs.length > query.limit ? notifications.at(-1) : undefined
+    const [calendar = 0, chat = 0, notes = 0, system = 0] = counts
+    return {
+      notifications,
+      nextCursor: last ? `${last.createdAt}_${last.id}` : null,
+      unreadCounts: { all: calendar + chat + notes + system, calendar, chat, notes, system },
+    }
+  },
+
+  setReadState: async (userId: string, notificationIds: readonly string[], isRead: boolean): Promise<void> => {
+    await notificationRepository.setReadState(userId, notificationIds, isRead)
+    notifyChanged?.(userId)
+  },
+
+  deleteMany: async (userId: string, notificationIds: readonly string[]): Promise<number> => {
+    const { deletedCount } = await notificationRepository.deleteMany(userId, notificationIds)
+    notifyChanged?.(userId)
+    return deletedCount
+  },
+
+  deleteRead: async (userId: string, group?: NotificationGroup): Promise<number> => {
+    const { deletedCount } = await notificationRepository.deleteRead(userId, group)
+    notifyChanged?.(userId)
+    return deletedCount
+  },
+
   getNotifications: async (
     userId: string,
   ): Promise<{ notifications: NotificationResponse[]; unreadCount: number }> => {
@@ -56,11 +106,13 @@ export const notificationService = {
     if (!updated) {
       throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Không tìm thấy thông báo yêu cầu.')
     }
+    notifyChanged?.(userId)
     return mapNotificationResponse(updated as unknown as RawNotificationDoc)
   },
 
-  markAllAsRead: async (userId: string): Promise<void> => {
-    await notificationRepository.markAllAsRead(userId)
+  markAllAsRead: async (userId: string, group?: NotificationGroup): Promise<void> => {
+    await (group ? notificationRepository.markGroupAsRead(userId, group) : notificationRepository.markAllAsRead(userId))
+    notifyChanged?.(userId)
   },
 
   deleteNotification: async (userId: string, notificationId: string): Promise<void> => {
@@ -68,6 +120,7 @@ export const notificationService = {
     if (!deleted) {
       throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Không tìm thấy thông báo yêu cầu.')
     }
+    notifyChanged?.(userId)
   },
 
   createNotification: async (data: CreateNotificationInput): Promise<NotificationResponse | null> => {

@@ -10,7 +10,7 @@ import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-messag
 import { chatMessagesService } from '@/modules/chat/services/chat-messages.service.js'
 import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
-import { onNotificationCreated } from '@/modules/notifications/services/notification.service.js'
+import { onNotificationCreated, onNotificationsChanged } from '@/modules/notifications/services/notification.service.js'
 import type {
   ChatConversationClearedEvent,
   ChatConversationReadEvent,
@@ -70,6 +70,7 @@ interface ClientToServerEvents {
 
 interface ServerToClientEvents {
   'notification:created': () => void
+  'notification:changed': () => void
   'chat:message-created': (message: ChatMessageItem) => void
   'chat:message-updated': (payload: ChatMessageUpdatedEvent) => void
   'chat:message-reaction-updated': (payload: ChatMessageReactionUpdatedEvent) => void
@@ -185,6 +186,7 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
   })
   activeChatIo = io
   onNotificationCreated((userId) => { io.to(userRoom(userId)).emit('notification:created') })
+  onNotificationsChanged((userId) => { io.to(userRoom(userId)).emit('notification:changed') })
 
   io.use(async (socket, next) => {
     const token = readCookie(socket.handshake.headers.cookie, 'edutrack_access')
