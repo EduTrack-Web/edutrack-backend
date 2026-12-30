@@ -292,3 +292,20 @@ test.describe('Ghi chú: dán công thức và bảng có màu', () => {
     await expect(page.locator('.note-preview [data-cell-tone]').first()).toBeVisible()
   })
 })
+
+test('hộp công thức trên điện thoại: có nút đóng, hai nút nằm cùng một hàng', async ({ member: { page, seeded } }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await openNewNote(page, seeded)
+  const insert = page.getByRole('toolbar', { name: 'Định dạng ghi chú' }).getByRole('button', { name: 'Chèn', exact: true })
+  await insert.evaluate((button) => button.scrollIntoView({ inline: 'center', block: 'center' }))
+  const dialog = page.getByRole('dialog', { name: 'Chèn công thức' })
+  await expect(async () => {
+    await insert.click()
+    await page.getByRole('dialog', { name: 'Chèn', exact: true }).getByRole('button', { name: 'Công thức', exact: true }).click({ timeout: 1500 })
+    await expect(dialog).toBeVisible()
+  }).toPass()
+  const [cancel, submit] = await Promise.all(['Hủy', 'Chèn'].map((name) => dialog.getByRole('button', { name, exact: true }).boundingBox()))
+  expect(cancel?.y).toBe(submit?.y)
+  await dialog.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+})

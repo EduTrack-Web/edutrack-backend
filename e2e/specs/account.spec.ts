@@ -86,7 +86,7 @@ test.describe('Phân hệ Tài khoản & xác thực', () => {
     const dialog = page.getByRole('dialog')
     await dialog.locator('input[type=password]').fill(VALID_PASSWORD)
     await dialog.locator('#confirmPhrase').fill('xin xoa')
-    const submit = dialog.getByRole('button', { name: 'Xác nhận xóa tài khoản vĩnh viễn' })
+    const submit = dialog.getByRole('button', { name: 'Xóa vĩnh viễn', exact: true })
     await expect(submit).toBeDisabled()
     expect(await findDocs('User', { _id: seeded.user.id })).toHaveLength(1)
     await dialog.locator('#confirmPhrase').fill(seeded.user.username.toUpperCase())
