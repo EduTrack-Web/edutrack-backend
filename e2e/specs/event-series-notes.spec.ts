@@ -29,81 +29,82 @@ const openOn = async (page: Page, eventId: string, index: number) => {
   await expect(page).toHaveURL(/\/calendar\/\w+$/)
 }
 const section = (page: Page) => page.getByRole('region', { name: 'Ghi chú liên quan' })
-const addFrom = async (page: Page, item: string, title: string, scope?: string) => {
+const addFrom = async (page: Page, item: string, title: string) => {
   await section(page).getByRole('button', { name: 'Tạo ghi chú', exact: true }).click()
   await page.getByRole('menuitem', { name: item }).click()
   const picker = page.getByRole('dialog', { name: item })
   await picker.getByRole('button', { name: title }).click()
-  if (scope) {
-    await picker.getByRole('button', { name: 'Áp dụng cho' }).click()
-    await page.getByRole('option', { name: scope }).click()
-  }
   return picker
 }
 const save = async (page: Page) => {
   await page.getByRole('dialog').getByRole('button', { name: /^(Lưu|Cập nhật)$/ }).click()
 }
+const scopeDialog = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Cập nhật sự kiện lặp lại' }).last()
+const saveFor = async (page: Page, scope: string) => {
+  await save(page)
+  await scopeDialog(page).getByText(scope, { exact: true }).click()
+  await scopeDialog(page).getByRole('button', { name: 'Lưu thay đổi' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+const THIS = 'Chỉ lần này'
+const FOLLOWING = 'Lần này và các lần tiếp theo'
+const ALL = 'Tất cả các lần trong chuỗi'
 const NOTE = 'Chọn từ ghi chú đã có'
 const FOLDER = 'Chọn danh mục ghi chú'
 const noteTitles = async (seeded: Seeded, eventId: string, index: number) =>
   ((await (await apiAs(seeded)).get(`/notes/events/${eventId}/linked-notes?occurrence=${week(index).toISOString()}`)).body.data.notes as { title: string }[]).map((note) => note.title)
 
 test.describe('Ghi chú và danh mục trong sự kiện lặp lại', () => {
-  test('gắn ghi chú cho một lần, danh mục từ lần này trở đi; lần khác không bị gắn theo', async ({ member: { page, seeded } }) => {
+  test('gắn ghi chú và danh mục: bấm Cập nhật thì hỏi một lần cho cả hai, lần khác không bị gắn theo', async ({ member: { page, seeded } }) => {
     const eventId = await newSeries(seeded)
     await newNote(seeded, 'Đề cương')
     await newFolder(seeded, 'Đề thi', await newFolder(seeded, 'Tài liệu'))
     await openOn(page, eventId, 1)
 
     const notePicker = await addFrom(page, NOTE, 'Đề cương')
-    await expect(notePicker.getByRole('button', { name: 'Áp dụng cho' })).toHaveText(/Chỉ lần này/)
+    await expect(notePicker.getByRole('button', { name: 'Áp dụng cho' })).toHaveCount(0)
     await notePicker.getByRole('button', { name: /^Liên kết ghi chú/ }).click()
-    const folderPicker = await addFrom(page, FOLDER, 'Đề thi', 'Lần này và các lần tiếp theo')
+    const folderPicker = await addFrom(page, FOLDER, 'Đề thi')
     await expect(folderPicker.getByText('Tài liệu', { exact: true })).toHaveCount(2)
     await folderPicker.getByRole('button', { name: /^Liên kết danh mục/ }).click()
     await expect(section(page).getByText('Chờ lưu')).toHaveCount(2)
-    await expect(section(page).getByText(`Chỉ ngày ${dayText(1)}`)).toBeVisible()
-    await expect(section(page).getByText(`Từ ngày ${dayText(1)}`)).toBeVisible()
-    expect(await findDocs('NoteEventLink', { eventId })).toEqual([])
     await save(page)
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(scopeDialog(page)).toBeVisible()
+    expect(await findDocs('NoteEventLink', { eventId })).toEqual([])
+    await scopeDialog(page).getByRole('button', { name: 'Hủy' }).click()
+    await expect(section(page).getByText('Chờ lưu')).toHaveCount(2)
+    await saveFor(page, FOLLOWING)
+    expect(await findDocs('Event', { recurringEventId: eventId })).toEqual([])
 
     await openOn(page, eventId, 0)
     await expect(section(page).getByRole('button', { name: /^Ghi chú liên quan 0/ })).toBeVisible()
     await expect(section(page).getByText('Danh mục: Đề thi')).toHaveCount(0)
     await openOn(page, eventId, 2)
     await expect(section(page).getByText('Danh mục: Đề thi')).toBeVisible()
-    await expect(section(page).getByRole('button', { name: 'Mở ghi chú: Đề cương' })).toHaveCount(0)
+    await section(page).getByRole('button', { name: /^Ghi chú liên quan 1/ }).click()
+    await expect(section(page).getByText(`Từ ngày ${dayText(1)}`)).toHaveCount(2)
 
-    await addFrom(page, NOTE, 'Đề cương', 'Tất cả các lần trong chuỗi')
+    await addFrom(page, NOTE, 'Đề cương')
     await page.getByRole('button', { name: /^Liên kết ghi chú/ }).click()
-    await save(page)
+    await saveFor(page, ALL)
     await expect.poll(() => Promise.all([0, 1, 2].map((index) => noteTitles(seeded, eventId, index)))).toEqual([['Đề cương'], ['Đề cương'], ['Đề cương']])
   })
 
-  test('gỡ liên kết hỏi phạm vi, hoàn tác được, chỉ có hiệu lực khi lưu', async ({ member: { page, seeded } }) => {
+  test('gỡ liên kết hoàn tác được, chỉ hỏi phạm vi khi lưu', async ({ member: { page, seeded } }) => {
     const eventId = await newSeries(seeded)
     const noteId = await newNote(seeded, 'Biên bản')
     await post(seeded, `/notes/${noteId}/events`, { eventId, eventPermission: 'view' })
     await openOn(page, eventId, 1)
     await section(page).getByRole('button', { name: /^Ghi chú liên quan/ }).click()
-    await expect(section(page).getByText('Tất cả các lần')).toBeVisible()
 
     const remove = section(page).getByRole('button', { name: 'Gỡ liên kết: Biên bản' })
-    const question = page.getByRole('dialog').filter({ hasText: 'Gỡ liên kết khỏi sự kiện lặp lại' }).last()
     await remove.click()
-    await expect(question.getByText('“Biên bản” đang gắn với một chuỗi lặp lại.')).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(section(page).getByText('Sẽ gỡ khi lưu')).toHaveCount(0)
-    await remove.click()
-    await question.getByRole('button', { name: 'Gỡ liên kết', exact: true }).click()
     await expect(section(page).getByText('Sẽ gỡ khi lưu')).toBeVisible()
     await section(page).getByRole('button', { name: 'Hoàn tác' }).click()
     await expect(section(page).getByText('Sẽ gỡ khi lưu')).toHaveCount(0)
     await remove.click()
-    await question.getByRole('button', { name: 'Gỡ liên kết', exact: true }).click()
     expect(await noteTitles(seeded, eventId, 1)).toEqual(['Biên bản'])
-    await save(page)
+    await saveFor(page, THIS)
     await expect.poll(() => Promise.all([0, 1, 2].map((index) => noteTitles(seeded, eventId, index)))).toEqual([['Biên bản'], [], ['Biên bản']])
   })
 
@@ -120,6 +121,62 @@ test.describe('Ghi chú và danh mục trong sự kiện lặp lại', () => {
     const [single] = await findDocs<{ _id: unknown }>('Event', { recurringEventId: eventId })
     expect(await noteTitles(seeded, String(single?._id), 1)).toEqual(['Riêng tuần này'])
     expect(await findDocs('NoteEventLink', { noteId })).toHaveLength(1)
+  })
+
+  test('mở lần lặp bằng cách bấm trên lịch: gắn ghi chú vẫn được hỏi; gỡ ghi chú chỉ của một ngày thì không', async ({ member: { page, seeded } }) => {
+    const eventId = await newSeries(seeded)
+    await newNote(seeded, 'Từ lịch')
+    const openByClick = async () => {
+      await page.goto('/calendar')
+      await page.getByRole('button', { name: 'Ngày', exact: true }).click()
+      for (let index = 0; index < 14; index += 1) await page.getByRole('button', { name: 'Sau', exact: true }).click()
+      await page.getByTitle(/^Học nhóm/).first().click()
+      await expect(page.getByRole('textbox', { name: 'Ngày bắt đầu' })).toHaveValue(dayText(1))
+    }
+    await openByClick()
+    await (await addFrom(page, NOTE, 'Từ lịch')).getByRole('button', { name: /^Liên kết ghi chú/ }).click()
+    await saveFor(page, THIS)
+    expect(await Promise.all([0, 1, 2].map((index) => noteTitles(seeded, eventId, index)))).toEqual([[], ['Từ lịch'], []])
+
+    await openByClick()
+    await section(page).getByRole('button', { name: /^Ghi chú liên quan/ }).click()
+    await section(page).getByRole('button', { name: 'Gỡ liên kết: Từ lịch' }).click()
+    await save(page)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(await noteTitles(seeded, eventId, 1)).toEqual([])
+  })
+
+  test('đổi tên rồi tạo ghi chú mới cho một lần: chỉ lần đó đổi tên và có ghi chú', async ({ member: { page, seeded } }) => {
+    const eventId = await newSeries(seeded)
+    await openOn(page, eventId, 1)
+    await page.getByPlaceholder('Thêm tiêu đề sự kiện').fill('Buổi ôn tập')
+    await section(page).getByRole('button', { name: 'Tạo ghi chú', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Tạo ghi chú mới' }).click()
+    const prompt = page.getByRole('dialog', { name: 'Lưu để tạo ghi chú mới?' })
+    await expect(prompt.getByRole('button', { name: 'Áp dụng cho' })).toHaveText(/Chỉ lần này/)
+    await prompt.getByRole('button', { name: /tạo ghi chú/i }).click()
+    await expect(page).toHaveURL(/\/notes\/[a-f\d]{24}\?returnEventId=/)
+    const [series] = await findDocs<{ title: string }>('Event', { _id: eventId })
+    const [single] = await findDocs<{ _id: unknown; title: string }>('Event', { recurringEventId: eventId })
+    expect([series?.title, single?.title]).toEqual(['Học nhóm', 'Buổi ôn tập'])
+    expect(await findDocs('NoteEventLink', { eventId })).toEqual([])
+    expect(await findDocs('NoteEventLink', { eventId: String(single?._id) })).toHaveLength(1)
+  })
+
+  test('chưa tải xong liên kết thì chưa cho thêm, để không gắn nhầm cho cả chuỗi', async ({ member: { page, seeded } }) => {
+    const eventId = await newSeries(seeded)
+    let release = () => undefined as void
+    const held = new Promise<void>((resolve) => { release = resolve })
+    await page.route(/\/linked-notes\?occurrence=/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await openOn(page, eventId, 1)
+    const add = section(page).getByRole('button', { name: 'Tạo ghi chú', exact: true })
+    await expect(add).toBeDisabled()
+    release()
+    await expect(add).toBeEnabled()
+    await page.unrouteAll({ behavior: 'wait' })
   })
 
   test('sự kiện mới: gắn ghi chú và danh mục trước khi lưu, áp dụng cho mọi lần', async ({ member: { page, seeded } }) => {
