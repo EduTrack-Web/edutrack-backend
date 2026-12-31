@@ -330,3 +330,32 @@ test.describe('điện thoại', () => {
     await expect.poll(async () => (await findDocs<{ name: string; color: string }>('NoteTag', { name: 'Lý' }))[0]?.color).toBe('#123456')
   })
 })
+
+test('đổi tên danh mục trong lúc danh sách đang tải: câu trả lời cũ không ghi đè tên mới', async ({ member: { page, seeded } }) => {
+  const { newFolder } = await setup(seeded)
+  await newFolder('Toán')
+  await page.goto('/notes?view=folders')
+  await expect(folderButton(page, 'Toán')).toBeVisible()
+  let fetched = 0
+  let release = () => undefined as void
+  const held = new Promise<void>((resolve) => { release = () => resolve() })
+  await page.route(/\/api\/v1\/notes(\?[^/]*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    fetched += 1
+    await held
+    await route.fulfill({ response })
+  })
+  await page.getByPlaceholder('Tìm theo tiêu đề hoặc nội dung').fill('x')
+  await page.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' }).click()
+  await expect.poll(() => fetched).toBeGreaterThan(0)
+  await page.getByRole('button', { name: 'Tùy chọn danh mục Toán' }).click()
+  await page.getByRole('button', { name: 'Đổi tên' }).click()
+  await page.locator('#note-folder-name').fill('Giải tích')
+  await page.keyboard.press('Enter')
+  await expect(folderButton(page, 'Giải tích')).toBeVisible()
+  release()
+  await page.waitForTimeout(1_000)
+  await expect(folderButton(page, 'Giải tích')).toBeVisible()
+  await expect(folderButton(page, 'Toán')).toHaveCount(0)
+})

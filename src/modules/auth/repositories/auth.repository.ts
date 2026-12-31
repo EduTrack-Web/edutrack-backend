@@ -38,6 +38,18 @@ export const authRepository = {
 
   findOtpById: (id: string) => OtpModel.findById(id).select('+codeHash'),
 
+  reserveOtpAttempt: (id: string, maxAttempts: number) =>
+    OtpModel.findOneAndUpdate({ _id: id, attempts: { $lt: maxAttempts } }, { $inc: { attempts: 1 } }, { returnDocument: 'after' }),
+
+  consumeOtp: (id: string) =>
+    OtpModel.findOneAndUpdate({ _id: id, usedAt: { $exists: false } }, { $set: { usedAt: new Date() } }, { returnDocument: 'after' }),
+
+  recordFailedLogin: (userId: string) =>
+    UserModel.findByIdAndUpdate(userId, { $inc: { failedLoginAttempts: 1 } }, { returnDocument: 'after' }).select('+failedLoginAttempts'),
+
+  lockLogin: (userId: string, until: Date) =>
+    UserModel.updateOne({ _id: userId }, { $set: { lockUntil: until, failedLoginAttempts: 0 } }),
+
   createSession: (data: Record<string, unknown>) => SessionModel.create(data),
 
   findSessionByHash: (tokenHash: string) => SessionModel.findOne({ tokenHash }).select('+tokenHash'),
