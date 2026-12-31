@@ -20,7 +20,7 @@ test.describe('Tổng quan', () => {
   test('[US-71.AC1] giới hạn số mục mỗi danh sách và thao tác lời mời kết bạn', async ({ member: { page, seeded } }) => {
     for (let index = 1; index <= 8; index += 1) await createItem(seeded, `Sắp diễn ra ${index}`, index * MINUTE)
     for (let index = 1; index <= 6; index += 1) await createItem(seeded, `Trễ hạn ${index}`, -(index + 1) * MINUTE, 'task', { endDate: new Date(Date.now() - index * MINUTE).toISOString() })
-    for (let index = 1; index <= 7; index += 1) await (await apiAs(seeded)).post('/notes', {})
+    for (let index = 1; index <= 7; index += 1) await (await apiAs(seeded)).post('/notes', { title: 'Ghi chú thử' })
     const asker = await seedUser({ fullName: 'Người Xin Kết Bạn' })
     expect((await (await apiAs(asker)).post('/chat/friend-requests', { identifier: seeded.user.email })).status).toBeLessThan(300)
     await page.goto('/dashboard')
@@ -29,7 +29,7 @@ test.describe('Tổng quan', () => {
     await expect(page.getByRole('heading', { name: 'Sự kiện sắp tới', exact: true }).locator('xpath=../../div[2]/*')).toHaveCount(6)
     await expect(items('Thời hạn hoàn thành')).toHaveCount(4)
     await expect(items('Nhiệm vụ quá hạn')).toHaveCount(4)
-    await expect(page.getByRole('link', { name: /Ghi chú không tiêu đề/ })).toHaveCount(5)
+    await expect(page.getByRole('link', { name: /Ghi chú thử/ })).toHaveCount(5)
     await expect(page.getByRole('region', { name: 'Chỉ số tổng quan' })).toBeVisible()
     await page.getByRole('button', { name: 'Đồng ý', exact: true }).click()
     await expect.poll(async () => (await findDocs<{ status: string }>('Friendship', { $or: [{ userAId: asker.user.id }, { userBId: asker.user.id }] }))[0]?.status).toBe('accepted')

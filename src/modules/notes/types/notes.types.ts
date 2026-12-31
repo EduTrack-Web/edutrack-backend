@@ -1,7 +1,7 @@
 import type { NoteBackground } from '@/modules/notes/config/notes.config.js'
 
 export interface NoteContentMark {
-  type: 'bold' | 'italic' | 'underline' | 'textStyle'
+  type: 'bold' | 'italic' | 'underline' | 'strike' | 'textStyle' | 'highlight' | 'link'
   attrs?: Readonly<Record<string, unknown>>
 }
 
@@ -23,6 +23,8 @@ export interface NoteAccess {
   canComment: boolean
   canManageAccess: boolean
   isSharedWithMe: boolean
+  sharedFolderId?: string
+  canTrash?: boolean
 }
 
 export interface NoteShareUser {
@@ -50,9 +52,17 @@ export interface NoteDetail extends NoteSummary {
   hasPendingAccessRequest?: boolean
 }
 
+export interface NoteFileInfo {
+  id: string
+  name: string
+  size: number
+  mimeType: string
+}
+
 export interface TrashedNoteSummary extends NoteSummary {
   deletedAt: string
   purgeAt: string
+  deletedBy?: NoteShareUser
 }
 
 export interface NoteTag {
@@ -60,6 +70,53 @@ export interface NoteTag {
   name: string
   color: string
   createdAt: string
+}
+
+export interface NoteFolder {
+  id: string
+  name: string
+  parentId: string | null
+  isShared?: boolean
+}
+
+export interface SharedNoteFolder extends NoteFolder {
+  permission: NotePermission
+  owner?: NoteShareUser
+}
+
+export interface NoteLinkDayRange {
+  from: string | null
+  to: string | null
+}
+
+export interface NoteFolderEvent {
+  id: string
+  title: string
+  entryType: string
+  startDate: string
+  endDate: string
+  occurrences?: NoteLinkDayRange[]
+  occurrenceDate?: string
+  eventPermission: NoteEventSharePermission
+}
+
+export interface NoteFolderSharing {
+  collaborators: NoteCollaborator[]
+  events: NoteFolderEvent[]
+  inheritedFrom: { id: string; name: string }[]
+}
+
+export interface NoteLinkedFolder {
+  id: string
+  name: string
+  role: NoteAccessRole
+  eventPermission: NoteEventSharePermission
+  occurrences?: NoteLinkDayRange[]
+}
+
+export interface NotePlacement {
+  isPinned: boolean
+  folderId: string | null
 }
 
 export interface NoteCollaborator extends NoteShareUser {
@@ -94,11 +151,18 @@ export interface NoteRealtimeUpdatePayload {
   }
 }
 
+export interface NoteCommentAnchor {
+  before: string
+  after: string
+  start: number
+}
+
 export interface NoteCommentItem {
   id: string
   noteId: string
   content: string
   quote?: string
+  anchor?: NoteCommentAnchor
   createdAt: string
   author: NoteShareUser
   canDelete: boolean

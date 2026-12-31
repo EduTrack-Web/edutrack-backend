@@ -1,12 +1,25 @@
 import { NoteModel } from '@/modules/notes/models/note.model.js'
-import type { NoteBackground } from '@/modules/notes/config/notes.config.js'
+import { NOTE_DEFAULT_TITLE, type NoteBackground } from '@/modules/notes/config/notes.config.js'
 import type { NoteContentNode } from '@/modules/notes/types/notes.types.js'
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
+// Ghi chú do chính chủ xóa chỉ chủ mới thấy
+const TRASHED_BY_OTHERS = {
+  deletedAt: { $ne: null },
+  deletedBy: { $ne: null },
+  $expr: { $ne: ['$deletedBy', '$ownerId'] },
+}
+
 export const notesRepository = {
   findNotesByUserId: (userId: string) =>
     NoteModel.find({ ownerId: userId, deletedAt: null }).sort({ updatedAt: -1 }).lean(),
+
+  findUntitledNotesWithoutText: (userId: string) =>
+    NoteModel.find({ ownerId: userId, deletedAt: null, title: NOTE_DEFAULT_TITLE, plainText: '' })
+      .sort({ updatedAt: -1 })
+      .select('title content updatedAt')
+      .lean(),
 
   findAccessibleNotes: (
     userId: string,
@@ -41,10 +54,7 @@ export const notesRepository = {
   findOwnedTrashedNoteById: (userId: string, noteId: string) =>
     NoteModel.findOne({ _id: noteId, ownerId: userId, deletedAt: { $ne: null } }),
 
-  createNote: (userId: string, title: string, content: NoteContentNode) =>
-    NoteModel.create({ ownerId: userId, title, content, plainText: '' }),
-
-  createDuplicatedNote: (
+  createNote: (
     userId: string,
     title: string,
     content: NoteContentNode,
@@ -74,17 +84,50 @@ export const notesRepository = {
     { returnDocument: 'after', runValidators: true },
   ),
 
+  findTrashedByOthers: (noteIds: readonly string[]) =>
+    NoteModel.find({ _id: { $in: noteIds }, ...TRASHED_BY_OTHERS }).sort({ deletedAt: -1 }).lean(),
+
+  moveNotesToTrashById: async (
+    noteIds: readonly string[],
+    deletedBy: string,
+    deletedAt: Date,
+    purgeAt: Date,
+  ) => {
+    const filter = { _id: { $in: noteIds } }
+    await NoteModel.updateMany({ ...filter, deletedAt: null }, { $set: { deletedAt, purgeAt, deletedBy } })
+    return NoteModel.find({ ...filter, deletedAt, deletedBy }).lean()
+  },
+
+  restoreNoteTrashedByOthers: (noteId: string) =>
+    NoteModel.findOneAndUpdate(
+      { _id: noteId, ...TRASHED_BY_OTHERS },
+      { $set: { deletedAt: null, purgeAt: null, deletedBy: null } },
+      { returnDocument: 'after', runValidators: true },
+    ),
+
   moveOwnedNoteToTrash: (userId: string, noteId: string, deletedAt: Date, purgeAt: Date) =>
     NoteModel.findOneAndUpdate(
       { _id: noteId, ownerId: userId, deletedAt: null },
-      { $set: { deletedAt, purgeAt } },
+      { $set: { deletedAt, purgeAt, deletedBy: userId } },
       { returnDocument: 'after', runValidators: true },
     ),
+
+  moveOwnedNotesToTrash: async (
+    userId: string,
+    noteIds: readonly string[],
+    deletedAt: Date,
+    purgeAt: Date,
+  ): Promise<string[]> => {
+    const filter = { _id: { $in: noteIds }, ownerId: userId }
+    await NoteModel.updateMany({ ...filter, deletedAt: null }, { $set: { deletedAt, purgeAt, deletedBy: userId } })
+    const moved = await NoteModel.find({ ...filter, deletedAt }).select('_id').lean()
+    return moved.map((note) => String(note._id))
+  },
 
   restoreOwnedNote: (userId: string, noteId: string) =>
     NoteModel.findOneAndUpdate(
       { _id: noteId, ownerId: userId, deletedAt: { $ne: null } },
-      { $set: { deletedAt: null, purgeAt: null } },
+      { $set: { deletedAt: null, purgeAt: null, deletedBy: null } },
       { returnDocument: 'after', runValidators: true },
     ),
 

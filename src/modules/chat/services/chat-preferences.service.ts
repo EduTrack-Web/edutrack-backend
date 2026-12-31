@@ -17,12 +17,14 @@ interface PersistedChatPreference {
   phoneVisibility?: ChatProfileVisibility
   genderVisibility?: ChatProfileVisibility
   dateOfBirthVisibility?: ChatProfileVisibility
+  composerGuideSeenAt?: Date | null
 }
 
 export interface ChatPreferencesRepositoryContract {
   findByUserId: (userId: string) => PromiseLike<unknown | null>
   findByUserIds: (userIds: readonly string[]) => PromiseLike<unknown[]>
   upsertByUserId: (userId: string, update: ChatPreferencesUpdate) => PromiseLike<unknown | null>
+  markComposerGuideSeen?: (userId: string) => PromiseLike<unknown>
 }
 
 const DEFAULT_PREFERENCES: ChatPreferences = {
@@ -59,6 +61,18 @@ const toPreferences = (raw: unknown | null): ChatPreferences => {
 export const createChatPreferencesService = (repository: ChatPreferencesRepositoryContract) => ({
   async getPreferences(userId: string): Promise<ChatPreferences> {
     return toPreferences(await repository.findByUserId(userId))
+  },
+
+  async getOwnSettings(userId: string): Promise<{ preferences: ChatPreferences; composerGuideSeen: boolean }> {
+    const stored = await repository.findByUserId(userId)
+    return {
+      preferences: toPreferences(stored),
+      composerGuideSeen: Boolean((stored as PersistedChatPreference | null)?.composerGuideSeenAt),
+    }
+  },
+
+  async markComposerGuideSeen(userId: string): Promise<void> {
+    await repository.markComposerGuideSeen?.(userId)
   },
 
   async updatePreferences(userId: string, rawInput: unknown): Promise<ChatPreferences> {

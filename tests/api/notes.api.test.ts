@@ -3,7 +3,9 @@ import { skipWithoutMongo } from '../support/isolated-env.js'
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 
+import { EventModel } from '@/modules/calendar/models/event.model.js'
 import { NoteAccessRequestModel } from '@/modules/notes/models/note-access-request.model.js'
+import { NoteEventLinkModel } from '@/modules/notes/models/note-event-link.model.js'
 import { NoteShareModel } from '@/modules/notes/models/note-share.model.js'
 import { NoteModel } from '@/modules/notes/models/note.model.js'
 import { NotificationModel } from '@/modules/notifications/models/notification.model.js'
@@ -32,7 +34,7 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
   after(async () => { await server?.stop(); await dropTestDatabase() })
 
   const newNote = async (client: ApiClient, title?: string, text = ''): Promise<string> => {
-    const created = await client.post('/notes', {})
+    const created = await client.post('/notes', { title: 'Ghi chú thử' })
     assert.equal(created.status, 201, created.text)
     const id = created.body.data.note.id as string
     if (title !== undefined) {
@@ -54,6 +56,57 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
     assert.equal((await NoteModel.findById(note.id).lean())?.title.length, 200)
     const blank = await asOwner.patch(`/notes/${note.id}`, { title: '   ', content: doc('x') })
     assert.equal(blank.body.data.note.title, 'Ghi chú không tiêu đề')
+  })
+
+  it('liệt kê ghi chú trống của riêng mình; tạo kèm nội dung và tạo từ sự kiện', async () => {
+    const start = new Date(Date.now() + 86_400_000)
+    const event = await EventModel.create({
+      userId: owner.id, title: 'Buổi học', entryType: 'event', startDate: start, endDate: new Date(start.getTime() + 3_600_000),
+    })
+    const linkedPath = `/notes/events/${String(event._id)}/linked-notes`
+    const blankIds = async (client: typeof asOwner) =>
+      ((await client.get('/notes/blank')).body.data.notes as { id: string }[]).map((note) => note.id)
+    const before = await blankIds(asOwner)
+    const blank = (await asOwner.post('/notes', undefined)).body.data.note.id as string
+    const fromEvent = (await asOwner.post(linkedPath, { eventPermission: 'view' })).body.data.note.id as string
+    assert.deepEqual(new Set(await blankIds(asOwner)), new Set([...before, blank, fromEvent]))
+    assert.deepEqual(await blankIds(asFriend), [])
+    await asOwner.patch(`/notes/${blank}`, { title: '', content: doc('có chữ') })
+    await asOwner.delete(`/notes/${fromEvent}`)
+    assert.deepEqual(await blankIds(asOwner), before)
+
+    const created = await asOwner.post('/notes', { title: 'Đủ ý', content: doc('Đạo hàm'), background: 'blue' })
+    assert.equal(created.status, 201, created.text)
+    const stored = await NoteModel.findById(created.body.data.note.id).lean()
+    assert.deepEqual([stored?.title, stored?.plainText, stored?.background], ['Đủ ý', 'Đạo hàm', 'blue'])
+    assert.equal((await asOwner.post('/notes', { title: 'a'.repeat(201) })).body.fieldErrors.title.length > 0, true)
+    assert.equal((await asOwner.post('/notes', { title: 'x', content: { type: 'doc', content: [{ type: 'script' }] } })).status, 422)
+
+    const linked = await asOwner.post(linkedPath, { eventPermission: 'comment', title: 'Biên bản họp', content: doc('Ý chính') })
+    assert.equal(linked.status, 201, linked.text)
+    assert.equal(linked.body.data.note.title, 'Biên bản họp')
+    const link = await NoteEventLinkModel.findOne({ noteId: linked.body.data.note.id }).lean()
+    assert.equal(link?.eventPermission, 'comment')
+  })
+
+  it('[US-37.AC1][US-37.AC3] chuyển nhiều ghi chú vào thùng rác: chỉ ghi chú của mình, không đổi lần xóa trước', async () => {
+    const mine = [await newNote(asOwner, 'Rác 1'), await newNote(asOwner, 'Rác 2')]
+    const shared = await newNote(asFriend, 'Của bạn')
+    assert.equal((await asFriend.put(`/notes/${shared}/collaborators`, { userId: owner.id, permission: 'edit' })).status, 200)
+    const already = await newNote(asOwner, 'Đã xóa trước')
+    await asOwner.delete(`/notes/${already}`)
+    const deletedAt = (await NoteModel.findById(already).lean())?.deletedAt
+    const moved = await asOwner.post('/notes/trash', { noteIds: [...mine, mine[0], shared, already] })
+    assert.equal(moved.status, 200, moved.text)
+    assert.deepEqual(new Set(moved.body.data.noteIds), new Set(mine))
+    assert.equal((await NoteModel.findById(shared).lean())?.deletedAt ?? null, null)
+    assert.deepEqual((await NoteModel.findById(already).lean())?.deletedAt, deletedAt)
+    const purge = await NoteModel.findById(mine[0]).lean()
+    assert.equal(Number(purge?.purgeAt) - Number(purge?.deletedAt), 30 * 86_400_000)
+    assert.equal((await asOwner.put(`/trash/notes/${mine[0]}`, {})).status, 200)
+    for (const noteIds of [undefined, [], ['x'], Array.from({ length: 201 }, () => mine[0])]) {
+      assert.equal((await asOwner.post('/notes/trash', { noteIds })).status, 422)
+    }
   })
 
   it('[US-41.AC1][US-41.AC2][US-41.AC3][US-41.AC4][US-37.AC3] chia sẻ theo mức quyền, đổi và gỡ quyền', async () => {
@@ -87,6 +140,17 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
       assert.equal(result.status, 422)
       assert.ok(result.body.fieldErrors.content)
     }
+    for (const anchor of ['x', [], { before: 'a', after: 'b' }, { before: 'a'.repeat(61), after: '', start: 0 }, { before: '', after: '', start: -1 }]) {
+      assert.equal((await asOwner.post(`/notes/${id}/comments`, { content: 'Ý kiến', quote: 'đoạn', anchor })).status, 422, JSON.stringify(anchor))
+    }
+    const anchor = { before: 'trước', after: 'sau', start: 12 }
+    const anchored = await asOwner.post(`/notes/${id}/comments`, { content: 'Ý kiến', quote: 'đoạn', anchor })
+    assert.deepEqual([anchored.status, anchored.body.data.comment.anchor], [201, anchor])
+    assert.deepEqual((await asFriend.get(`/notes/${id}/comments`)).body.data.comments[1].anchor, anchor)
+    assert.equal((await asOwner.post(`/notes/${id}/comments`, { content: 'Không trích', anchor })).body.data.comment.anchor, undefined)
+    for (const { id: extraId } of (await asOwner.get(`/notes/${id}/comments`)).body.data.comments.slice(1)) {
+      assert.equal((await asOwner.delete(`/notes/${id}/comments/${extraId}`)).status, 200)
+    }
     const visible = await asFriend.get(`/notes/${id}/comments`)
     assert.equal(visible.status, 200)
     assert.equal(visible.body.data.comments.length, 1)
@@ -115,6 +179,48 @@ describe('API ghi chú (HTTP thật + MongoDB thật)', { skip: skipWithoutMongo
     const again = await ask()
     assert.equal(again.status, 409)
     assert.equal(again.body.code, 'NOTE_ACCESS_ALREADY_GRANTED')
+  })
+
+  it('[US-46] số yêu cầu truy cập: sidebar về 0 khi đã xem, số trên ghi chú chỉ mất khi đã xử lý', async () => {
+    const [requester, second] = [await seedUser(), await seedUser()]
+    const [asRequester, asSecond] = [clientFor(server.baseUrl, requester), clientFor(server.baseUrl, second)]
+    const id = await newNote(asOwner, 'Đếm yêu cầu')
+    const otherId = await newNote(asOwner, 'Ghi chú khác')
+    const unseen = async (client = asOwner) => (await client.get('/notes/access-requests/unseen-count')).body.data.unseenCount
+    const pendingIn = async (client: ApiClient, noteId: string) => {
+      const { notes } = (await client.get('/notes')).body.data
+      return notes.find((note: { id: string }) => note.id === noteId)?.pendingAccessRequestCount
+    }
+    const before = await unseen()
+
+    assert.equal((await asRequester.post(`/notes/${id}/access-requests`, { requestedPermission: 'view' })).status, 201)
+    assert.equal((await asSecond.post(`/notes/${id}/access-requests`, { requestedPermission: 'edit' })).status, 201)
+    assert.equal((await asSecond.post(`/notes/${otherId}/access-requests`, { requestedPermission: 'view' })).status, 201)
+    assert.ok(await NotificationModel.exists({ userId: owner.id, link: `/notes/${id}?share=1` }))
+    assert.equal(await unseen(), before + 3)
+    assert.equal(await unseen(asRequester), 0)
+    assert.equal(await pendingIn(asOwner, id), 2)
+    assert.equal((await asOwner.get(`/notes/${id}`)).body.data.note.pendingAccessRequestCount, 2)
+
+    assert.equal((await asOwner.post('/notes/access-requests/seen', { noteId: 'abc' })).status, 404)
+    assert.equal((await asOwner.post('/notes/access-requests/seen', { noteId: id })).body.data.unseenCount, before + 1)
+    assert.equal((await asOwner.post('/notes/access-requests/seen', {})).body.data.unseenCount, 0)
+    assert.equal(await pendingIn(asOwner, id), 2)
+
+    assert.equal((await asOwner.put(`/notes/${id}/collaborators`, { userId: requester.id, permission: 'comment' })).status, 200)
+    assert.equal(await pendingIn(asOwner, id), 1, 'Chia sẻ trực tiếp đủ quyền thì yêu cầu được khép lại')
+    assert.equal(await pendingIn(asRequester, id), undefined, 'Người không quản lý quyền không thấy số')
+    assert.equal((await asOwner.put(`/notes/${id}/collaborators`, { userId: second.id, permission: 'view' })).status, 200)
+    assert.equal(await pendingIn(asOwner, id), 1, 'Cấp thấp hơn mức xin thì yêu cầu vẫn chờ')
+
+    const request = await NoteAccessRequestModel.findOne({ noteId: id, requesterId: second.id }).lean()
+    assert.equal((await asOwner.patch(`/notes/${id}/access-requests/${String(request?._id)}`, { decision: 'rejected' })).status, 200)
+    assert.equal(await pendingIn(asOwner, id), undefined)
+    assert.equal((await asSecond.post(`/notes/${id}/access-requests`, { requestedPermission: 'edit' })).status, 201)
+    assert.equal(await unseen(), 1, 'Xin lại sau khi bị từ chối thì được đếm lại')
+
+    assert.equal((await asOwner.delete(`/notes/${id}`)).status, 200)
+    assert.equal(await unseen(), 0, 'Ghi chú trong thùng rác không được đếm')
   })
 
   it('[US-38.AC2][US-38.AC3][US-44.AC1][US-44.AC2][US-44.AC3] thẻ cá nhân: biên 10/11 thẻ, 50/51 ký tự, trùng tên và xóa thẻ', async () => {

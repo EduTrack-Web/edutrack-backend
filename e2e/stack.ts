@@ -12,6 +12,7 @@ import mongoose from 'mongoose'
 import { createAccessToken } from '@/modules/auth/services/token.service.js'
 import { disconnectChatUserSockets } from '@/modules/chat/realtime/chat.realtime.js'
 import { chatAttachmentStorageService } from '@/modules/chat/services/chat-attachment-storage.service.js'
+import { noteFileStorageService } from '@/modules/notes/services/note-file-storage.service.js'
 
 import { befriend } from '../tests/support/fixtures.js'
 import { connectTestDatabase, dropTestDatabase, seedUser, startTestServer } from '../tests/support/test-context.js'
@@ -34,6 +35,11 @@ const uploadedFiles: Array<{ buffer: Buffer; mimeType: string }> = []
 chatAttachmentStorageService.uploadFile = async (file, meta) => {
   const index = uploadedFiles.push({ buffer: file.buffer, mimeType: meta.mimeType }) - 1
   return { publicId: `e2e-${index}`, url: `http://127.0.0.1:${PORTS.control}/files/${index}`, resourceType: meta.resourceType }
+}
+
+noteFileStorageService.upload = async (buffer) => {
+  const index = uploadedFiles.push({ buffer, mimeType: 'application/octet-stream' }) - 1
+  return { publicId: `e2e-note-${index}`, url: `http://127.0.0.1:${PORTS.control}/files/${index}` }
 }
 
 const main = async (): Promise<void> => {

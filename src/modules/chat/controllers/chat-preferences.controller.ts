@@ -12,8 +12,13 @@ const userIdFrom = (locals: Record<string, unknown>): string =>
   (locals.auth as AuthenticatedRequestLocals).userId
 
 export const getChatPreferences: RequestHandler = async (_request, response) => {
-  const preferences = await chatPreferencesService.getPreferences(userIdFrom(response.locals))
-  response.json({ success: true, data: { preferences } })
+  const data = await chatPreferencesService.getOwnSettings(userIdFrom(response.locals))
+  response.json({ success: true, data })
+}
+
+export const markChatComposerGuideSeen: RequestHandler = async (_request, response) => {
+  await chatPreferencesService.markComposerGuideSeen(userIdFrom(response.locals))
+  response.json({ success: true, data: { composerGuideSeen: true } })
 }
 
 export const updateChatPreferences: RequestHandler = async (request, response) => {

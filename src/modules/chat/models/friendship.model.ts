@@ -11,6 +11,8 @@ const friendshipSchema = new Schema(
     strangerChatAt: { type: Date },
     userALastReadAt: { type: Date, default: null },
     userBLastReadAt: { type: Date, default: null },
+    userAClearedAt: { type: Date },
+    userBClearedAt: { type: Date },
   },
   { timestamps: true },
 )

@@ -1,4 +1,5 @@
 import { NoteCommentModel } from '@/modules/notes/models/note-comment.model.js'
+import type { NoteCommentAnchor } from '@/modules/notes/types/notes.types.js'
 
 export const noteCommentsRepository = {
   findByNoteId: (noteId: string) =>
@@ -10,8 +11,8 @@ export const noteCommentsRepository = {
   findByIdInNote: (noteId: string, commentId: string) =>
     NoteCommentModel.findOne({ _id: commentId, noteId }).lean(),
 
-  create: async (noteId: string, authorId: string, content: string, quote = '') => {
-    const created = await NoteCommentModel.create({ noteId, authorId, content, quote })
+  create: async (noteId: string, authorId: string, content: string, quote = '', anchor?: NoteCommentAnchor) => {
+    const created = await NoteCommentModel.create({ noteId, authorId, content, quote, ...(anchor ? { anchor } : {}) })
     return NoteCommentModel.findById(created._id)
       .populate('authorId', 'fullName username avatarUrl')
       .lean()

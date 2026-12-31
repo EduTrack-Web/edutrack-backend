@@ -14,7 +14,7 @@ import { calendarRouter } from '@/modules/calendar/routes/calendar.routes.js'
 import { chatRouter } from '@/modules/chat/routes/chat.routes.js'
 import { dashboardRouter } from '@/modules/dashboard/routes/dashboard.routes.js'
 import { healthRouter } from '@/modules/health/routes/health.routes.js'
-import { noteImagesRouter, notesRouter, noteTagsRouter, trashedNotesRouter } from '@/modules/notes/routes/notes.routes.js'
+import { noteFoldersRouter, noteImagesRouter, notesRouter, noteTagsRouter, trashedNotesRouter } from '@/modules/notes/routes/notes.routes.js'
 import { notificationRouter } from '@/modules/notifications/routes/notification.routes.js'
 import { apiRouter } from '@/routes/index.js'
 
@@ -23,7 +23,7 @@ import {
 } from '../support/test-context.js'
 
 const MOUNTS: Array<[string, Router]> = [
-  ['/health', healthRouter], ['/auth', authRouter], ['/users', usersRouter], ['/notes', notesRouter], ['/note-tags', noteTagsRouter],
+  ['/health', healthRouter], ['/auth', authRouter], ['/users', usersRouter], ['/notes', notesRouter], ['/note-tags', noteTagsRouter], ['/note-folders', noteFoldersRouter],
   ['/note-images', noteImagesRouter], ['/trash/notes', trashedNotesRouter], ['/chat', chatRouter], ['/calendar', calendarRouter],
   ['/dashboard', dashboardRouter], ['/notifications', notificationRouter], ['/admin', adminRouter],
 ]

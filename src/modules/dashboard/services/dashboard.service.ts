@@ -48,6 +48,7 @@ export interface DashboardStatMetric {
 
 export interface DashboardConnectionRequestItem {
   id: string
+  userId: string
   direction: 'incoming' | 'outgoing'
   fullName: string
   username: string
@@ -254,6 +255,7 @@ const defaultDeps: DashboardServiceDependencies = {
     ])
     const mappedRequests: DashboardConnectionRequestItem[] = requests.map((req) => ({
       id: req.id,
+      userId: req.user.id,
       direction: req.direction,
       fullName: req.user.fullName,
       username: req.user.username,
@@ -355,12 +357,17 @@ const toSettledMetric = (
   return { value: null, error: fallbackError }
 }
 
+const countsAsUserEvent = (event: CalendarEventResponse): boolean => !event.googleSource?.isSystemCalendar
+
 interface SharedLoad {
   events?: Promise<CalendarEventResponse[]>
   userChecked?: boolean
 }
 
 export const createDashboardService = (deps: DashboardServiceDependencies = defaultDeps) => {
+  const loadUserEvents = async (userId: string): Promise<CalendarEventResponse[]> =>
+    (await deps.getCalendarEvents(userId)).filter(countsAsUserEvent)
+
   const requireActiveUser = async (userId: string): Promise<void> => {
     const user = await deps.findUserStatusById(userId)
     if (!user || user.status !== 'active') {
@@ -376,7 +383,7 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
     ): Promise<DashboardEventItem[]> {
       if (!shared.userChecked) await requireActiveUser(userId)
       const [events, holidays] = await Promise.all([
-        shared.events ?? deps.getCalendarEvents(userId),
+        shared.events ?? loadUserEvents(userId),
         fetchHolidaysInRange(deps.getHolidays, range.startDate, range.endDate),
       ])
 
@@ -415,7 +422,7 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
 
     async getDeadlines(userId: string, range: DashboardDateRange, shared: SharedLoad = {}): Promise<DashboardEventItem[]> {
       if (!shared.userChecked) await requireActiveUser(userId)
-      const events = await (shared.events ?? deps.getCalendarEvents(userId))
+      const events = await (shared.events ?? loadUserEvents(userId))
 
       const deadlineItems: DashboardEventItem[] = []
       for (const ev of events) {
@@ -496,11 +503,13 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
       now = new Date(),
     ): Promise<DashboardStatsResult> {
       await requireActiveUser(userId)
-      const events = deps.getCalendarEvents(userId)
+      const events = loadUserEvents(userId)
       events.catch(() => undefined)
       const shared: SharedLoad = { events, userChecked: true }
       const results = await Promise.allSettled([
-        this.getUpcomingEvents(userId, range, shared).then((items) => items.length),
+        this.getUpcomingEvents(userId, range, shared).then(
+          (items) => items.filter((item) => item.entryType !== 'holiday').length,
+        ),
         this.getDeadlines(userId, range, shared).then((items) => items.length),
         Promise.resolve(deps.countOverdueTasks(userId, now)),
         this.getRecentNotes(userId, shared).then((items) => items.length),
@@ -532,7 +541,7 @@ export const createDashboardService = (deps: DashboardServiceDependencies = defa
       const fetchSources = deps.findAnalyticsSources ?? dashboardRepository.findAnalyticsSources
 
       const [events, sources] = await Promise.all([
-        deps.getCalendarEvents(userId),
+        loadUserEvents(userId),
         fetchSources(userId, range.startDate, range.endDate, heatmapStart, heatmapEnd),
       ])
 

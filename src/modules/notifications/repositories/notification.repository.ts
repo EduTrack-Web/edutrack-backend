@@ -1,10 +1,61 @@
 import { Types } from 'mongoose'
 import { NotificationModel } from '../models/notification.model.js'
-import type { CreateNotificationInput, NotificationType } from '../types/notification.types.js'
+import type {
+  CreateNotificationInput,
+  NotificationGroup,
+  NotificationHistoryQuery,
+  NotificationType,
+} from '../types/notification.types.js'
 
 const isValidObjectId = (id: string): boolean => Types.ObjectId.isValid(id)
 
+const CHAT_TYPES: readonly NotificationType[] = ['chat_mention', 'friend_request', 'group_invitation']
+const NOTE_LINK = /^\/notes(?:[/?#]|$)/u
+
+const groupFilter = (group: NotificationGroup | undefined): Record<string, unknown> => {
+  switch (group) {
+    case undefined: return {}
+    case 'chat': return { type: { $in: CHAT_TYPES } }
+    case 'notes': return { type: 'system', link: NOTE_LINK }
+    case 'system': return { type: 'system', link: { $not: NOTE_LINK } }
+    case 'calendar': return { type: { $nin: [...CHAT_TYPES, 'system'] } }
+  }
+}
+
 export const notificationRepository = {
+  findHistory: (userId: string, { group, unreadOnly, before, limit }: NotificationHistoryQuery) =>
+    NotificationModel.find({
+      userId,
+      ...groupFilter(group),
+      ...(unreadOnly ? { isRead: false } : {}),
+      ...(before
+        ? { $or: [{ createdAt: { $lt: before.createdAt } }, { createdAt: before.createdAt, _id: { $lt: before.id } }] }
+        : {}),
+    })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .lean(),
+
+  countUnreadByGroup: (userId: string, group: NotificationGroup) =>
+    NotificationModel.countDocuments({ userId, isRead: false, ...groupFilter(group) }),
+
+  setReadState: (userId: string, notificationIds: readonly string[], isRead: boolean) =>
+    NotificationModel.updateMany({ userId, _id: { $in: notificationIds } }, { $set: { isRead } }),
+
+  markGroupAsRead: (userId: string, group: NotificationGroup) =>
+    NotificationModel.updateMany({ userId, isRead: false, ...groupFilter(group) }, { $set: { isRead: true } }),
+
+  deleteMany: (userId: string, notificationIds: readonly string[]) =>
+    NotificationModel.deleteMany({ userId, _id: { $in: notificationIds } }),
+
+  deleteRead: (userId: string, group: NotificationGroup | undefined) =>
+    NotificationModel.deleteMany({
+      userId,
+      isRead: true,
+      'metadata.status': { $ne: 'pending' },
+      ...groupFilter(group),
+    }),
+
   findByUserId: (userId: string, limit = 50) => {
     const userObjectId = isValidObjectId(userId) ? new Types.ObjectId(userId) : userId
     return NotificationModel.find({ $or: [{ userId: userObjectId }, { userId }] })

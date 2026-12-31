@@ -11,6 +11,23 @@ export type NotificationType =
   | 'group_invitation'
   | 'system'
 
+export const NOTIFICATION_GROUPS = ['calendar', 'chat', 'notes', 'system'] as const
+export type NotificationGroup = typeof NOTIFICATION_GROUPS[number]
+
+export interface NotificationCursor {
+  createdAt: Date
+  id: string
+}
+
+export interface NotificationHistoryQuery {
+  group?: NotificationGroup | undefined
+  unreadOnly: boolean
+  before?: NotificationCursor | undefined
+  limit: number
+}
+
+export type NotificationUnreadCounts = Record<NotificationGroup | 'all', number>
+
 export interface NotificationResponse {
   id: string
   userId: string

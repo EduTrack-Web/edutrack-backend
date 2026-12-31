@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Test tính ngày theo giờ của trình duyệt; máy chủ chạy UTC như production.
+const timezoneId = 'Asia/Ho_Chi_Minh'
+process.env.TZ = timezoneId
+
 export default defineConfig({
   testDir: 'e2e/specs',
   timeout: 60_000,
@@ -18,7 +22,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5199',
     locale: 'vi-VN',
-    timezoneId: 'Asia/Ho_Chi_Minh',
+    timezoneId,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -26,6 +30,7 @@ export default defineConfig({
   globalTeardown: './e2e/global-teardown.ts',
   webServer: {
     command: 'npx tsx e2e/stack.ts',
+    env: { TZ: 'UTC' },
     url: 'http://127.0.0.1:5194/health',
     timeout: 300_000,
     reuseExistingServer: false,

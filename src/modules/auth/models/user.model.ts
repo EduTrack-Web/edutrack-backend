@@ -1,5 +1,7 @@
 import { Schema, model, type InferSchemaType } from 'mongoose'
 
+import { NOTE_LIST_VIEW_VALUES } from '@/modules/notes/config/notes.config.js'
+
 const userSchema = new Schema(
   {
     fullName: { type: String, required: true, trim: true, minlength: 2, maxlength: 50 },
@@ -35,6 +37,9 @@ const userSchema = new Schema(
         showObservanceHolidays: { type: Boolean, default: true, required: true },
         weekStartsOn: { type: Number, enum: [0, 1], default: 1 },
         defaultCalendarInitialized: { type: Boolean, default: false },
+      },
+      notes: {
+        defaultView: { type: String, enum: NOTE_LIST_VIEW_VALUES },
       },
     },
   },

@@ -13,6 +13,13 @@ export interface ChatUserSummary {
   avatarUrl?: string
 }
 
+export interface UserProfileUpdatedEvent {
+  userId: string
+  fullName: string
+  username: string
+  avatarUrl: string | null
+}
+
 export type ChatProfileVisibility = 'everyone' | 'friends' | 'private'
 
 export type FriendshipSearchRelation = 'self' | 'none' | 'friend' | 'incoming' | 'outgoing'
@@ -65,6 +72,7 @@ export interface DirectConversationSummary {
     lastActiveAt?: string
   }
   isStranger?: boolean
+  isHidden?: boolean
   friendRequest?: { id: string; direction: 'incoming' | 'outgoing' }
   unreadCount: number
   participantLastReadAt?: string
@@ -248,6 +256,12 @@ export interface ChatConversationReadEvent {
   conversationId: string
   userId: string
   readAt: string
+}
+
+export interface ChatConversationClearedEvent {
+  conversationType: 'group' | 'direct'
+  conversationId: string
+  clearedAt: string
 }
 
 export interface ChatTypingEvent {

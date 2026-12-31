@@ -10,8 +10,9 @@ import { formatMessageSidebarPreview } from '@/modules/chat/services/chat-messag
 import { chatMessagesService } from '@/modules/chat/services/chat-messages.service.js'
 import { chatPreferencesService } from '@/modules/chat/services/chat-preferences.service.js'
 import { directConversationsService } from '@/modules/chat/services/direct-conversations.service.js'
-import { onNotificationCreated } from '@/modules/notifications/services/notification.service.js'
+import { onNotificationCreated, onNotificationsChanged } from '@/modules/notifications/services/notification.service.js'
 import type {
+  ChatConversationClearedEvent,
   ChatConversationReadEvent,
   ChatConversationUpdatedEvent,
   ChatGroupInvitationReceivedEvent,
@@ -28,6 +29,7 @@ import type {
   ChatTypingEvent,
   DirectChatMessageItem,
   DirectMessageReactionUpdatedEvent,
+  UserProfileUpdatedEvent,
 } from '@/modules/chat/types/chat.types.js'
 
 export const CHAT_SOCKET_SERVER_KEY = 'chatSocketServer'
@@ -69,6 +71,7 @@ interface ClientToServerEvents {
 
 interface ServerToClientEvents {
   'notification:created': () => void
+  'notification:changed': () => void
   'chat:message-created': (message: ChatMessageItem) => void
   'chat:message-updated': (payload: ChatMessageUpdatedEvent) => void
   'chat:message-reaction-updated': (payload: ChatMessageReactionUpdatedEvent) => void
@@ -78,6 +81,7 @@ interface ServerToClientEvents {
   'chat:direct-message-reaction-updated': (payload: DirectMessageReactionUpdatedEvent) => void
   'chat:conversation-updated': (payload: ChatConversationUpdatedEvent) => void
   'chat:conversation-read': (payload: ChatConversationReadEvent) => void
+  'chat:conversation-cleared': (payload: ChatConversationClearedEvent) => void
   'chat:group-membership-removed': (payload: ChatGroupMembershipRemovedEvent) => void
   'chat:group-updated': (payload: ChatGroupUpdatedEvent) => void
   'chat:group-membership-added': (payload: ChatGroupMembershipAddedEvent) => void
@@ -85,6 +89,7 @@ interface ServerToClientEvents {
   'chat:requests-changed': (payload: ChatRequestsChangedEvent) => void
   'chat:typing': (payload: ChatTypingEvent) => void
   'chat:presence-changed': (presence: ChatPresenceItem) => void
+  'user:profile-updated': (payload: UserProfileUpdatedEvent) => void
 }
 
 interface SocketData {
@@ -183,6 +188,7 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
   })
   activeChatIo = io
   onNotificationCreated((userId) => { io.to(userRoom(userId)).emit('notification:created') })
+  onNotificationsChanged((userId) => { io.to(userRoom(userId)).emit('notification:changed') })
 
   io.use(async (socket, next) => {
     const token = readCookie(socket.handshake.headers.cookie, 'edutrack_access')
@@ -408,6 +414,14 @@ export const publishConversationRead = (
   }
 }
 
+export const publishConversationCleared = (
+  io: ChatSocketServer,
+  userId: string,
+  payload: ChatConversationClearedEvent,
+): void => {
+  io.to(userRoom(userId)).emit('chat:conversation-cleared', payload)
+}
+
 export const publishChatMessageUpdated = (
   io: ChatSocketServer,
   payload: ChatMessageUpdatedEvent,
@@ -496,6 +510,18 @@ export const publishNewDirectMessage = (
     },
     updatedAt: message.createdAt,
   })
+}
+
+export const publishUserProfileUpdated = (
+  recipientUserIds: readonly string[],
+  payload: UserProfileUpdatedEvent,
+): void => {
+  if (!activeChatIo || recipientUserIds.length === 0) return
+  for (const socketId of socketIdsByUserId.get(payload.userId) ?? []) {
+    const socket = activeChatIo.sockets.sockets.get(socketId)
+    if (socket) socket.data.fullName = payload.fullName
+  }
+  activeChatIo.to(recipientUserIds.map(userRoom)).emit('user:profile-updated', payload)
 }
 
 export const disconnectChatUserSockets = (userId: string): void => {
