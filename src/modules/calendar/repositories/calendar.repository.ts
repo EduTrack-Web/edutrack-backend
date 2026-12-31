@@ -178,7 +178,8 @@ export const calendarRepository = {
   },
 
   findCategoryByName: (userId: string, name: string) => {
-    return CalendarCategoryModel.findOne({ userId, name: new RegExp(`^${name.trim()}$`, 'i') }).lean()
+    const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return CalendarCategoryModel.findOne({ userId, name: new RegExp(`^${escaped}$`, 'i') }).lean()
   },
 
   createCategory: (userId: string, data: CreateCategoryInput) => {
