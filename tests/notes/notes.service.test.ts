@@ -37,13 +37,13 @@ const persistedNote = (overrides: Partial<PersistedNote> = {}): PersistedNote =>
 
 const createRepository = (overrides: Partial<NotesRepositoryContract> = {}): NotesRepositoryContract => ({
   findNotesByUserId: async () => [],
+  findUntitledNotesWithoutText: async () => [],
   findAccessibleNotes: async () => [],
   findTrashedNotesByUserId: async () => [],
   findOwnedNoteById: async () => null,
   findActiveNoteById: async () => null,
   findOwnedTrashedNoteById: async () => null,
-  createNote: async () => persistedNote(),
-  createDuplicatedNote: async (_userId, title, content, plainText, background) => persistedNote({
+  createNote: async (_userId, title, content, plainText, background) => persistedNote({
     title,
     content,
     plainText,
@@ -53,6 +53,7 @@ const createRepository = (overrides: Partial<NotesRepositoryContract> = {}): Not
   updateOwnedNote: async () => null,
   updateActiveNoteById: async () => null,
   moveOwnedNoteToTrash: async () => null,
+  moveOwnedNotesToTrash: async () => [],
   restoreOwnedNote: async () => null,
   deleteOwnedTrashedNote: async () => null,
   findExpiredTrashedNotes: async () => [],
@@ -105,7 +106,7 @@ const createService = (
   createAccessControl(repository, accessOverrides),
 )
 
-test('creates an owned note immediately with the default title and empty JSON document', async () => {
+test('creates an owned note with the default title when only content is given', async () => {
   let receivedOwnerId = ''
   let receivedTitle = ''
   let receivedContent: NoteContentNode | undefined
@@ -118,13 +119,42 @@ test('creates an owned note immediately with the default title and empty JSON do
     },
   }))
 
-  const note = await service.createNote(ownerId)
+  const content: NoteContentNode = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bài tập' }] }] }
+  const note = await service.createNote(ownerId, { content })
 
   assert.equal(receivedOwnerId, ownerId)
   assert.equal(receivedTitle, NOTE_DEFAULT_TITLE)
-  assert.deepEqual(receivedContent, emptyContent)
+  assert.deepEqual(receivedContent, content)
   assert.equal(note.title, NOTE_DEFAULT_TITLE)
   assert.equal(note.version, 1)
+})
+
+test('creates a blank note immediately with the default title and an empty document', async () => {
+  for (const input of [undefined, null, {}, { title: '   ' }]) {
+    let received: unknown[] = []
+    const service = createService(createRepository({
+      createNote: async (...args) => { received = args; return persistedNote() },
+    }))
+    await service.createNote(ownerId, input)
+    assert.deepEqual(received, [ownerId, NOTE_DEFAULT_TITLE, emptyContent, '', 'default'])
+  }
+})
+
+test('lists only notes that have neither text nor images as blank', async () => {
+  const blankTask: NoteContentNode = {
+    type: 'doc',
+    content: [{ type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph' }] }] }],
+  }
+  const image: NoteContentNode = {
+    type: 'doc',
+    content: [{ type: 'image', attrs: { src: 'https://res.cloudinary.com/demo/image/upload/v1/a.png', publicId: 'a', alt: null, title: null } }],
+  }
+  const service = createService(createRepository({
+    findUntitledNotesWithoutText: async () => [
+      persistedNote({ _id: 'n1' }), persistedNote({ _id: 'n2', content: image }), persistedNote({ _id: 'n3', content: blankTask }),
+    ],
+  }))
+  assert.deepEqual((await service.getBlankNotes(ownerId)).map((note) => note.id), ['n1', 'n3'])
 })
 
 test('uses both owner id and note id when loading an editable note', async () => {
@@ -437,7 +467,7 @@ test('duplicates content, background and personal tag assignments with a localiz
   const duplicatedId = new Types.ObjectId().toString()
   const service = createService(createRepository({
     findOwnedNoteById: async () => persistedNote({ title: 'Kế hoạch', background: 'mint' }),
-    createDuplicatedNote: async (_userId, title, content, plainText, background) => persistedNote({
+    createNote: async (_userId, title, content, plainText, background) => persistedNote({
       _id: duplicatedId,
       title,
       content,

@@ -124,7 +124,7 @@ describe('Tích hợp lịch và nhắc nhở: job/service + MongoDB thật', { 
 
   it('[US-17.AC1] xóa sự kiện gỡ luôn liên kết ghi chú liên quan', async () => {
     const event = await newEvent(DAY)
-    await noteEventLinksService.createLinkedNote(owner.id, String(event._id))
+    await noteEventLinksService.createLinkedNote(owner.id, String(event._id), 'view', { title: 'Ghi chú thử' })
     assert.equal(await NoteEventLinkModel.countDocuments({ eventId: event._id }), 1)
     await calendarService.deleteEvent(owner.id, String(event._id))
     assert.equal(await NoteEventLinkModel.countDocuments({ eventId: event._id }), 0)

@@ -1,11 +1,11 @@
 import type { Browser, Page } from '@playwright/test'
 
-import { apiAs, expect, findDocs, findOne, seedUser, signIn, test, type Seeded } from '../fixtures.js'
+import { apiAs, expect, findDocs, findOne, saveNoteByLeaving, seedUser, signIn, test, type Seeded } from '../fixtures.js'
 
 const doc = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 const newNote = async (seeded: Seeded, title: string, text = 'nội dung') => {
   const api = await apiAs(seeded)
-  const id = (await api.post('/notes', {})).body.data.note.id as string
+  const id = (await api.post('/notes', { title: 'Ghi chú thử' })).body.data.note.id as string
   const saved = await api.patch(`/notes/${id}`, { title, content: doc(text) })
   expect(saved.status, JSON.stringify(saved.body)).toBe(200)
   return id
@@ -36,14 +36,13 @@ test.describe('Ghi chú: soạn thảo', () => {
     const title = page.locator('#note-title')
     await expect(title).toHaveValue('Tiêu đề sẽ bị xóa')
     await title.fill('')
-    await page.getByRole('button', { name: 'Lưu', exact: true }).click()
+    await saveNoteByLeaving(page)
     await expect.poll(async () => (await findOne<StoredNote>('Note', { _id: id })).title).toBe('Ghi chú không tiêu đề')
-    await page.reload()
     await expect(page.locator('#note-title')).toHaveAttribute('placeholder', 'Ghi chú không tiêu đề')
     await expect(page.locator('#note-title')).toHaveValue(/^(Ghi chú không tiêu đề)?$/)
   })
 
-  test('[US-36.AC1] đủ định dạng văn bản, 8 màu nền, tự lưu và lưu thủ công', async ({ member: { page, seeded } }) => {
+  test('[US-36.AC1] đủ định dạng văn bản, 8 màu nền, tự lưu và lưu khi rời trang', async ({ member: { page, seeded } }) => {
     const id = await newNote(seeded, 'Định dạng', 'gốc')
     await page.goto(`/notes/${id}`)
     const toolbar = page.getByRole('toolbar', { name: 'Định dạng ghi chú' })
@@ -89,8 +88,7 @@ test.describe('Ghi chú: soạn thảo', () => {
     const seen = new Set<string>()
     for (const name of ['Xanh lam', 'Xanh bạc hà', 'Vàng nhạt', 'Hồng nhạt', 'Tím nhạt', 'Trắng', 'Xanh navy', 'Theo giao diện sáng/tối']) {
       await colors.getByRole('button', { name }).click()
-      await page.getByRole('button', { name: 'Lưu', exact: true }).click()
-      await expect(page.getByText('Đã lưu', { exact: true })).toBeVisible()
+      await saveNoteByLeaving(page)
       await expect(colors.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
       seen.add((await findOne<StoredNote>('Note', { _id: id })).background)
     }
@@ -139,7 +137,7 @@ test.describe('Ghi chú: soạn thảo', () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
     let uploads = 0
     await page.goto(`/notes/${id}`)
-    const input = page.locator('.note-editor input[type="file"]')
+    const input = page.locator('.note-editor input[accept*="image"]')
     await input.setInputFiles({ name: 'tai-lieu.gif', mimeType: 'image/gif', buffer: png })
     await expect(page.getByText('Ảnh phải có định dạng JPEG, PNG hoặc WebP.')).toBeVisible()
     await input.setInputFiles({ name: 'to.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) })

@@ -13,6 +13,7 @@ const chatPreferenceSchema = new Schema(
     phoneVisibility: { type: String, enum: visibilityEnum, default: 'friends', required: true },
     genderVisibility: { type: String, enum: visibilityEnum, default: 'friends', required: true },
     requestsSeenAt: { type: Date },
+    composerGuideSeenAt: { type: Date },
     dateOfBirthVisibility: { type: String, enum: visibilityEnum, default: 'friends', required: true },
   },
   { timestamps: true, versionKey: false },

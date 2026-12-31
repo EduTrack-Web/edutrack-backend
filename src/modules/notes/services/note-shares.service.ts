@@ -7,9 +7,13 @@ import {
   NOTE_SHARE_SEARCH_LIMIT,
   NOTE_SHARE_SEARCH_MIN_LENGTH,
 } from '@/modules/notes/config/notes.config.js'
+import { noteAccessRequestsRepository } from '@/modules/notes/repositories/note-access-requests.repository.js'
 import { noteEventLinksRepository } from '@/modules/notes/repositories/note-event-links.repository.js'
 import { noteSharesRepository } from '@/modules/notes/repositories/note-shares.repository.js'
+import { findParticipantEventIdsOnce } from '@/modules/notes/repositories/note-folder-access.repository.js'
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
+import { noteFolderAccessService, type FolderNoteAccess } from '@/modules/notes/services/note-folder-access.service.js'
+import { maxPermission, PERMISSION_RANK } from '@/modules/notes/validation/note-permission.validation.js'
 import type {
   NoteAccess,
   NoteCollaborator,
@@ -102,29 +106,40 @@ export interface EventNoteAccessResolver {
   getHighestPermissionsForUser: (userId: string) => PromiseLike<Record<string, NotePermission>>
 }
 
-const PERMISSION_RANK: Record<NotePermission, number> = { view: 1, comment: 2, edit: 3 }
-
-const maxPermission = (
-  left: NotePermission | null | undefined,
-  right: NotePermission | null | undefined,
-): NotePermission | null => {
-  if (!left) return right ?? null
-  if (!right) return left
-  return PERMISSION_RANK[left] >= PERMISSION_RANK[right] ? left : right
+export interface FolderNoteAccessResolver {
+  getNoteAccess: (userId: string, noteId: string, noteOwnerId: string) => PromiseLike<FolderNoteAccess | null>
+  getNoteAccessByFolder: (userId: string) => PromiseLike<Record<string, FolderNoteAccess>>
 }
 
-const toSharedNoteAccess = (permission: NotePermission, canManageAccess: boolean): NoteAccess => ({
+export interface PendingAccessRequestResolver {
+  resolvePendingForUser: (
+    noteId: string,
+    requesterId: string,
+    permissions: readonly NotePermission[],
+    respondedBy: string,
+  ) => PromiseLike<unknown>
+}
+
+const toSharedNoteAccess = (
+  permission: NotePermission,
+  canManageAccess: boolean,
+  folder?: FolderNoteAccess | null,
+): NoteAccess => ({
   role: permission,
   canEdit: permission === 'edit',
   canComment: permission === 'edit' || permission === 'comment',
   canManageAccess,
   isSharedWithMe: true,
+  ...(folder ? { sharedFolderId: folder.folderId } : {}),
+  ...(folder?.permission === 'edit' ? { canTrash: true } : {}),
 })
 
 export const createNoteSharesService = (
   repository: NoteSharesRepositoryContract,
   noteRepository: NotesAccessRepositoryContract,
   eventAccessResolver?: EventNoteAccessResolver,
+  accessRequests?: PendingAccessRequestResolver,
+  folderAccess?: FolderNoteAccessResolver,
 ) => {
   const getNoteAccess = async (userId: string, noteId: string): Promise<ResolvedNoteAccess | null> => {
     requireNoteId(noteId)
@@ -137,16 +152,17 @@ export const createNoteSharesService = (
         access: { role: 'owner', canEdit: true, canComment: true, canManageAccess: true, isSharedWithMe: false },
       }
     }
-    const [share, inheritedPermission] = await Promise.all([
+    const [share, inheritedPermission, folder] = await Promise.all([
       repository.findShare(noteId, userId),
       eventAccessResolver ? eventAccessResolver.getHighestPermissionForNote(userId, noteId) : null,
+      folderAccess ? folderAccess.getNoteAccess(userId, noteId, String(persistedNote.ownerId)) : null,
     ])
     const directPermission = share ? (share as PersistedShare).permission : null
-    const effectivePermission = maxPermission(directPermission, inheritedPermission)
+    const effectivePermission = maxPermission(maxPermission(directPermission, inheritedPermission), folder?.permission)
     if (!effectivePermission) return null
     return {
       note,
-      access: toSharedNoteAccess(effectivePermission, directPermission === 'edit'),
+      access: toSharedNoteAccess(effectivePermission, directPermission === 'edit', folder),
     }
   }
 
@@ -163,21 +179,25 @@ export const createNoteSharesService = (
     getNoteAccess,
 
     getSharedNoteIds: async (userId: string): Promise<string[]> => {
-      const [directIds, inheritedPermissions] = await Promise.all([
+      const [directIds, inheritedPermissions, byFolder] = await Promise.all([
         repository.findSharedNoteIds(userId),
         eventAccessResolver
           ? eventAccessResolver.getHighestPermissionsForUser(userId)
           : Promise.resolve<Record<string, NotePermission>>({}),
+        folderAccess ? folderAccess.getNoteAccessByFolder(userId) : {},
       ])
-      return [...new Set([...directIds, ...Object.keys(inheritedPermissions)])]
+      return [...new Set([...directIds, ...Object.keys(inheritedPermissions), ...Object.keys(byFolder)])]
     },
 
     async getSharedAccessByNoteId(userId: string): Promise<Record<string, NoteAccess>> {
-      const [shares, inheritedPermissions] = await Promise.all([
+      const [shares, inheritedPermissions, byFolder] = await Promise.all([
         repository.findSharesForUser(userId),
         eventAccessResolver
           ? eventAccessResolver.getHighestPermissionsForUser(userId)
           : Promise.resolve<Record<string, NotePermission>>({}),
+        folderAccess
+          ? folderAccess.getNoteAccessByFolder(userId)
+          : Promise.resolve<Record<string, FolderNoteAccess>>({}),
       ])
       const result: Record<string, NoteAccess> = {}
       const directByNoteId = new Map<string, NotePermission>()
@@ -187,12 +207,16 @@ export const createNoteSharesService = (
         directByNoteId.set(String(share.noteId), share.permission)
       }
 
-      const allNoteIds = new Set([...directByNoteId.keys(), ...Object.keys(inheritedPermissions)])
+      const allNoteIds = new Set([...directByNoteId.keys(), ...Object.keys(inheritedPermissions), ...Object.keys(byFolder)])
       for (const noteId of allNoteIds) {
         const directPermission = directByNoteId.get(noteId) ?? null
-        const effectivePermission = maxPermission(directPermission, inheritedPermissions[noteId] ?? null)
+        const folder = byFolder[noteId]
+        const effectivePermission = maxPermission(
+          maxPermission(directPermission, inheritedPermissions[noteId]),
+          folder?.permission,
+        )
         if (effectivePermission) {
-          result[noteId] = toSharedNoteAccess(effectivePermission, directPermission === 'edit')
+          result[noteId] = toSharedNoteAccess(effectivePermission, directPermission === 'edit', folder)
         }
       }
       return result
@@ -260,6 +284,9 @@ export const createNoteSharesService = (
       const targetUser = await repository.findActiveUserById(targetUserId)
       if (!targetUser) throw new AppError(404, 'SHARE_USER_NOT_FOUND', 'Không tìm thấy người dùng phù hợp.')
       await repository.upsertShare(noteId, targetUserId, permission, userId)
+      const coveredPermissions = (Object.keys(PERMISSION_RANK) as NotePermission[])
+        .filter((item) => PERMISSION_RANK[item] <= PERMISSION_RANK[permission])
+      await accessRequests?.resolvePendingForUser(noteId, targetUserId, coveredPermissions, userId)
       return {
         ...toShareUser(targetUser as PersistedUser),
         permission,
@@ -301,7 +328,7 @@ const eventNoteAccessResolver: EventNoteAccessResolver = {
   },
 
   async getHighestPermissionsForUser(userId) {
-    const participantEventIds = await calendarRepository.findParticipantEventIds(userId)
+    const participantEventIds = await findParticipantEventIdsOnce(userId)
     if (participantEventIds.length === 0) return {}
     const sharedLinks = await noteEventLinksRepository.findSharedLinksByEventIds(participantEventIds)
     const permissionsByNoteId: Record<string, NotePermission> = {}
@@ -321,4 +348,6 @@ export const noteSharesService = createNoteSharesService(
   noteSharesRepository,
   notesRepository,
   eventNoteAccessResolver,
+  noteAccessRequestsRepository,
+  noteFolderAccessService,
 )

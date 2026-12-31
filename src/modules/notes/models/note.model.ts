@@ -19,6 +19,7 @@ const noteSchema = new Schema(
     background: { type: String, enum: NOTE_BACKGROUND_VALUES, required: true, default: 'default' },
     version: { type: Number, required: true, min: 1, default: 1 },
     deletedAt: { type: Date, default: null },
+    deletedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     purgeAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },

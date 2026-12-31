@@ -30,7 +30,7 @@ describe('Nghiệm thu Ghi chú (HTTP thật + MongoDB thật)', { skip: skipWit
   after(async () => { await server?.stop(); await dropTestDatabase() })
 
   const newNote = async (title: string) => {
-    const created = await asOwner.post('/notes', {})
+    const created = await asOwner.post('/notes', { title: 'Ghi chú thử' })
     const id = created.body.data.note.id as string
     assert.equal((await asOwner.patch(`/notes/${id}`, { title, content: doc(title) })).status, 200)
     return id

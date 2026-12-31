@@ -8,6 +8,7 @@ import {
   publishChatMessagePoll,
   publishChatMessageReaction,
   publishChatMessageUpdated,
+  publishConversationCleared,
   publishConversationUpdated,
   type ChatSocketServer,
 } from '@/modules/chat/realtime/chat.realtime.js'
@@ -119,6 +120,14 @@ export const deleteChatGroupMessageForMe: RequestHandler = async (request, respo
     pathValue(request.params.messageId),
   )
   response.json({ success: true, data: result })
+}
+
+export const clearChatGroupHistoryForMe: RequestHandler = async (request, response) => {
+  const userId = userIdFrom(response.locals)
+  const cleared = await chatMessagesService.clearHistoryForMe(userId, pathValue(request.params.groupId))
+  const io = response.app.get(CHAT_SOCKET_SERVER_KEY) as ChatSocketServer | undefined
+  if (io) publishConversationCleared(io, userId, cleared)
+  response.json({ success: true, data: cleared })
 }
 
 export const getChatGroupPinnedMessages: RequestHandler = async (request, response) => {

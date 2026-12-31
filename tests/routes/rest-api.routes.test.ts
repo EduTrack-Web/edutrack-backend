@@ -38,6 +38,7 @@ test('registers protected RESTful resources instead of returning not found', asy
       '/api/v1/users/me',
       '/api/v1/notes',
       '/api/v1/note-tags',
+      '/api/v1/note-folders',
       '/api/v1/trash/notes',
       '/api/v1/chat/groups',
       '/api/v1/calendar/events',

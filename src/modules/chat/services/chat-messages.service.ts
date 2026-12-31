@@ -31,6 +31,7 @@ import {
 import { dashboardRealtimeHub } from '@/modules/dashboard/realtime/dashboard.realtime.js'
 import type {
   ChatArchiveResponse,
+  ChatConversationClearedEvent,
   ChatMessageAttachment,
   ChatMessageItem,
   ChatMessagePage,
@@ -135,6 +136,7 @@ export interface ChatMessagesRepositoryContract {
   ) => PromiseLike<unknown | null>
   recallMessage?: (groupId: string, messageId: string, recalledAt: Date) => PromiseLike<unknown | null>
   deleteMessageForUser?: (groupId: string, messageId: string, userId: string) => PromiseLike<unknown | null>
+  clearHistoryForUser?: (groupId: string, userId: string, clearedAt: Date) => PromiseLike<unknown>
   savePoll?: (groupId: string, messageId: string, poll: ChatMessagePoll) => PromiseLike<unknown | null>
   findPinnedMessages?: (groupId: string, visibleAfter?: Date, viewerUserId?: string) => PromiseLike<unknown[]>
   pinMessage?: (
@@ -493,7 +495,7 @@ export const createChatMessagesService = (
       if (input.replyToMessageId) {
         const replyTargetRaw = await repository.findMessageById(groupId, input.replyToMessageId, visibleAfter)
         const replyTarget = replyTargetRaw as PersistedMessage | null
-        if (!replyTarget) {
+        if (!replyTarget || isDeletedForViewer(replyTarget, userId)) {
           throw new AppError(404, 'CHAT_REPLY_TARGET_NOT_FOUND', 'Không tìm thấy tin nhắn cần trả lời.')
         }
         if (replyTarget.isDeletedByAdmin || replyTarget.isRecalled) {
@@ -686,6 +688,18 @@ export const createChatMessagesService = (
       }
       await repository.deleteMessageForUser?.(groupId, messageId, userId)
       return { messageId }
+    },
+
+    async clearHistoryForMe(userId: string, groupId: string): Promise<ChatConversationClearedEvent> {
+      await requireMembership(groupId, userId)
+      const clearedAt = new Date()
+      await repository.clearHistoryForUser?.(groupId, userId, clearedAt)
+      dashboardRealtimeHub.emitToUser(userId, 'dashboard:message-changed', {
+        action: 'read',
+        conversationType: 'group',
+        conversationId: groupId,
+      })
+      return { conversationType: 'group', conversationId: groupId, clearedAt: clearedAt.toISOString() }
     },
 
     async getPinnedMessages(userId: string, groupId: string): Promise<ChatPinnedMessageItem[]> {

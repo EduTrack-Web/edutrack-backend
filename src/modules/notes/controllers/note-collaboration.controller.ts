@@ -49,6 +49,16 @@ export const createNoteAccessRequest: RequestHandler = async (request, response)
   })
 }
 
+export const getUnseenNoteAccessRequestCount: RequestHandler = async (_request, response) => {
+  const unseenCount = await noteAccessRequestsService.countUnseen(readUserId(response.locals))
+  response.json({ success: true, data: { unseenCount } })
+}
+
+export const markNoteAccessRequestsSeen: RequestHandler = async (request, response) => {
+  const unseenCount = await noteAccessRequestsService.markSeen(readUserId(response.locals), request.body)
+  response.json({ success: true, data: { unseenCount } })
+}
+
 export const getNoteAccessRequests: RequestHandler = async (request, response) => {
   const requests = await noteAccessRequestsService.listPendingRequests(
     readUserId(response.locals),

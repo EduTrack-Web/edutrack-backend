@@ -43,6 +43,7 @@ import {
   uploadChatGroupAvatar,
 } from '@/modules/chat/controllers/chat-groups.controller.js'
 import {
+  clearChatGroupHistoryForMe,
   closeChatGroupPoll,
   createChatGroupMessage,
   deleteChatGroupMessageForMe,
@@ -58,9 +59,11 @@ import {
 } from '@/modules/chat/controllers/chat-messages.controller.js'
 import {
   getChatPreferences,
+  markChatComposerGuideSeen,
   updateChatPreferences,
 } from '@/modules/chat/controllers/chat-preferences.controller.js'
 import {
+  clearDirectConversationHistoryForMe,
   createDirectConversationMessage,
   deleteDirectConversationMessageForMe,
   editDirectConversationMessage,
@@ -145,6 +148,7 @@ chatRouter.delete('/groups/:groupId/invitations/:invitationId', requireCsrf, can
 chatRouter.post('/groups/:groupId/join-requests/:requestId/approve', requireCsrf, approveChatGroupJoinRequest)
 chatRouter.post('/groups/:groupId/join-requests/:requestId/reject', requireCsrf, rejectChatGroupJoinRequest)
 chatRouter.post('/groups/:groupId/read', requireCsrf, markChatGroupAsRead)
+chatRouter.delete('/groups/:groupId/history/me', requireCsrf, clearChatGroupHistoryForMe)
 chatRouter.get('/groups/:groupId/pinned-messages', getChatGroupPinnedMessages)
 chatRouter.get('/groups/:groupId/archive', getChatGroupArchive)
 chatRouter.get('/groups/:groupId/messages', getChatGroupMessages)
@@ -167,6 +171,7 @@ chatRouter.get('/direct-conversations', getDirectConversations)
 chatRouter.post('/direct-conversations/self', requireCsrf, openSelfDirectConversation)
 chatRouter.get('/direct-conversations/:conversationId', getDirectConversation)
 chatRouter.post('/direct-conversations/:conversationId/read', requireCsrf, markDirectConversationAsRead)
+chatRouter.delete('/direct-conversations/:conversationId/history/me', requireCsrf, clearDirectConversationHistoryForMe)
 chatRouter.get('/direct-conversations/:conversationId/pinned-messages', getDirectConversationPinnedMessages)
 chatRouter.get('/direct-conversations/:conversationId/archive', getDirectConversationArchive)
 chatRouter.get('/direct-conversations/:conversationId/messages', getDirectConversationMessages)
@@ -180,6 +185,7 @@ chatRouter.delete('/direct-conversations/:conversationId/messages/:messageId/pin
 chatRouter.put('/direct-conversations/:conversationId/messages/:messageId/reaction', requireCsrf, toggleDirectConversationMessageReaction)
 chatRouter.get('/preferences', getChatPreferences)
 chatRouter.patch('/preferences', requireCsrf, updateChatPreferences)
+chatRouter.post('/composer-guide/seen', requireCsrf, markChatComposerGuideSeen)
 chatRouter.get('/channels', getChannels)
 chatRouter.get('/friendships', getFriends)
 chatRouter.get('/friend-candidates', searchFriendUsers)

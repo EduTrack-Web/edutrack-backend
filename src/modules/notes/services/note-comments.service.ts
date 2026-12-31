@@ -3,11 +3,12 @@ import { isValidObjectId } from 'mongoose'
 import { noteCommentsRepository } from '@/modules/notes/repositories/note-comments.repository.js'
 import { notesRealtimeHub } from '@/modules/notes/realtime/notes.realtime.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
-import type { NoteCommentItem } from '@/modules/notes/types/notes.types.js'
+import type { NoteCommentAnchor, NoteCommentItem } from '@/modules/notes/types/notes.types.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
 const NOTE_COMMENT_MAX_LENGTH = 1000
 const NOTE_COMMENT_QUOTE_MAX_LENGTH = 300
+const NOTE_COMMENT_CONTEXT_MAX_LENGTH = 60
 
 interface PopulatedAuthor {
   _id: unknown
@@ -22,13 +23,14 @@ interface PersistedComment {
   authorId: unknown
   content: string
   quote?: string | null
+  anchor?: NoteCommentAnchor | null
   createdAt: Date
 }
 
 export interface NoteCommentsRepositoryContract {
   findByNoteId: (noteId: string) => PromiseLike<unknown[]>
   findByIdInNote: (noteId: string, commentId: string) => PromiseLike<unknown | null>
-  create: (noteId: string, authorId: string, content: string, quote?: string) => PromiseLike<unknown>
+  create: (noteId: string, authorId: string, content: string, quote?: string, anchor?: NoteCommentAnchor) => PromiseLike<unknown>
   deleteById: (noteId: string, commentId: string) => PromiseLike<{ deletedCount: number }>
   deleteByNoteId: (noteId: string) => PromiseLike<unknown>
 }
@@ -46,7 +48,16 @@ const requireValidObjectId = (id: string, code: string, message: string): void =
   }
 }
 
-const normalizeCommentInput = (input: unknown): { content: string; quote: string } => {
+const readAnchor = (value: unknown): NoteCommentAnchor | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
+  const { before, after, start } = value as Record<string, unknown>
+  const isContext = (text: unknown): text is string => typeof text === 'string' && text.length <= NOTE_COMMENT_CONTEXT_MAX_LENGTH
+  return isContext(before) && isContext(after) && Number.isSafeInteger(start) && Number(start) >= 0
+    ? { before, after, start: Number(start) }
+    : null
+}
+
+const normalizeCommentInput = (input: unknown): { content: string; quote: string; anchor?: NoteCommentAnchor } => {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     throw new AppError(422, 'VALIDATION_ERROR', 'Nội dung nhận xét không hợp lệ.', {
       content: 'Vui lòng nhập nội dung nhận xét.',
@@ -79,11 +90,14 @@ const normalizeCommentInput = (input: unknown): { content: string; quote: string
     }
   }
 
+  const anchor = record.anchor === undefined || record.anchor === null ? null : readAnchor(record.anchor)
+  if (record.anchor && !anchor) fieldErrors.quote ??= 'Đoạn trích dẫn không hợp lệ.'
+
   if (Object.keys(fieldErrors).length > 0) {
     throw new AppError(422, 'VALIDATION_ERROR', 'Nội dung nhận xét không hợp lệ.', fieldErrors)
   }
 
-  return { content, quote }
+  return { content, quote, ...(quote && anchor ? { anchor } : {}) }
 }
 
 const toCommentItem = (raw: PersistedComment, viewerId: string, isNoteOwner: boolean): NoteCommentItem => {
@@ -97,6 +111,7 @@ const toCommentItem = (raw: PersistedComment, viewerId: string, isNoteOwner: boo
     noteId: String(raw.noteId),
     content: raw.content,
     ...(quote ? { quote } : {}),
+    ...(quote && raw.anchor ? { anchor: { before: raw.anchor.before, after: raw.anchor.after, start: raw.anchor.start } } : {}),
     createdAt: raw.createdAt instanceof Date ? raw.createdAt.toISOString() : new Date(raw.createdAt).toISOString(),
     author: {
       id: authorId,
@@ -134,8 +149,8 @@ export const createNoteCommentsService = ({
     if (!resolved.access.canComment) {
       throw new AppError(403, 'NOTE_COMMENT_FORBIDDEN', 'Bạn không có quyền nhận xét trên ghi chú này.')
     }
-    const { content, quote } = normalizeCommentInput(input)
-    const created = await comments.create(noteId, userId, content, quote)
+    const { content, quote, anchor } = normalizeCommentInput(input)
+    const created = await comments.create(noteId, userId, content, quote, anchor)
     const item = toCommentItem(created as PersistedComment, userId, resolved.access.role === 'owner')
     emitCreated(noteId, { ...item, canDelete: false })
     return item

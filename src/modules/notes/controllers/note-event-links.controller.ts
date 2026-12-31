@@ -16,6 +16,11 @@ const readEventIdFromBody = (body: unknown): string => {
   return typeof eventId === 'string' ? eventId.trim() : ''
 }
 
+const readTarget = (source: unknown) => {
+  const { scope, occurrence } = readBodyObject(source)
+  return { scope, occurrence }
+}
+
 const readEventPermissionFromBody = (body: unknown): unknown => readBodyObject(body).eventPermission
 
 export const searchLinkableEvents: RequestHandler = async (request, response) => {
@@ -37,11 +42,12 @@ export const getLinkedEvents: RequestHandler = async (request, response) => {
 }
 
 export const getLinkedNotes: RequestHandler = async (request, response) => {
-  const notes = await noteEventLinksService.getForEvent(
+  const linked = await noteEventLinksService.getForEvent(
     readUserId(response.locals),
     readRouteParam(request.params.eventId),
+    request.query.occurrence,
   )
-  response.json({ success: true, data: { notes } })
+  response.json({ success: true, data: linked })
 }
 
 export const createLinkedNote: RequestHandler = async (request, response) => {
@@ -49,6 +55,8 @@ export const createLinkedNote: RequestHandler = async (request, response) => {
     readUserId(response.locals),
     readRouteParam(request.params.eventId),
     readEventPermissionFromBody(request.body),
+    request.body,
+    readTarget(request.body),
   )
   response.status(201).json({ success: true, data: { note } })
 }
@@ -59,6 +67,7 @@ export const linkEvent: RequestHandler = async (request, response) => {
     readRouteParam(request.params.noteId),
     readEventIdFromBody(request.body),
     readEventPermissionFromBody(request.body),
+    readTarget(request.body),
   )
   response.status(201).json({ success: true, data: { event }, message: 'Liên kết sự kiện thành công' })
 }
@@ -78,6 +87,7 @@ export const unlinkEvent: RequestHandler = async (request, response) => {
     readUserId(response.locals),
     readRouteParam(request.params.noteId),
     readRouteParam(request.params.eventId),
+    readTarget({ ...request.query }),
   )
   response.json({ success: true, data: {}, message: 'Hủy liên kết thành công' })
 }

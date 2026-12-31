@@ -72,7 +72,7 @@ test.describe('Lịch Google trong EduTrack', () => {
     const api = await apiAs(seeded)
     const created = await api.post('/calendar/events', { title: 'Có ghi chú', entryType: 'event', startDate: todayAt(2), endDate: todayAt(3) })
     const eventId = created.body.data.event.id as string
-    const note = await api.post(`/notes/events/${eventId}/linked-notes`, { eventPermission: 'view' })
+    const note = await api.post(`/notes/events/${eventId}/linked-notes`, { eventPermission: 'view', title: 'Ghi chú thử' })
     expect(note.status, JSON.stringify(note.body)).toBe(201)
     const noteId = note.body.data.note.id as string
     await page.goto('/calendar/list')

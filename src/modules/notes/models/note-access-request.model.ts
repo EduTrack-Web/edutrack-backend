@@ -9,6 +9,7 @@ const noteAccessRequestSchema = new Schema(
     status: { type: String, enum: ['pending', 'approved', 'rejected'], required: true, default: 'pending' },
     respondedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     respondedAt: { type: Date, default: null },
+    ownerSeenAt: { type: Date, default: null },
   },
   { timestamps: true, versionKey: false },
 )

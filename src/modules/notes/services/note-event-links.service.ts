@@ -6,7 +6,18 @@ import { noteEventLinksRepository } from '@/modules/notes/repositories/note-even
 import { notesRepository } from '@/modules/notes/repositories/notes.repository.js'
 import { notesService } from '@/modules/notes/services/notes.service.js'
 import { noteSharesService, type ResolvedNoteAccess } from '@/modules/notes/services/note-shares.service.js'
-import type { NoteEventSharePermission } from '@/modules/notes/types/notes.types.js'
+import {
+  addRange,
+  coversDay,
+  describeLinkedOccurrence,
+  firstDayOf,
+  isRecurring,
+  readLinkRange,
+  readOccurrenceDay,
+  readRanges,
+  subtractRange,
+} from '@/modules/notes/services/note-link-occurrences.js'
+import type { NoteEventSharePermission, NoteLinkDayRange } from '@/modules/notes/types/notes.types.js'
 import { AppError } from '@/shared/errors/app-error.js'
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -62,17 +73,27 @@ const toLinkedEventSummary = (event: CalendarEventResponse) => ({
   endDate: event.endDate,
 })
 
+interface LinkTarget {
+  scope?: unknown
+  occurrence?: unknown
+}
+
 interface Dependencies {
   links: {
-    findByNote: (noteId: string) => PromiseLike<Array<{ eventId: unknown; eventPermission?: NoteEventSharePermission }>>
-    findByEvent: (eventId: string) => PromiseLike<Array<{ noteId: unknown; eventPermission?: NoteEventSharePermission }>>
-    findOne: (noteId: string, eventId: string) => PromiseLike<unknown | null>
+    findByNote: (noteId: string) => PromiseLike<Array<{ eventId: unknown; eventPermission?: NoteEventSharePermission; occurrences?: unknown }>>
+    findByEvent: (eventId: string) => PromiseLike<Array<{ noteId: unknown; eventPermission?: NoteEventSharePermission; occurrences?: unknown }>>
+    findOne: (
+      noteId: string,
+      eventId: string,
+    ) => PromiseLike<{ eventPermission?: NoteEventSharePermission; occurrences?: unknown } | null>
     create: (
       noteId: string,
       eventId: string,
       createdBy: string,
       eventPermission?: NoteEventSharePermission,
+      occurrences?: NoteLinkDayRange[],
     ) => PromiseLike<unknown>
+    setOccurrences: (noteId: string, eventId: string, occurrences: NoteLinkDayRange[]) => PromiseLike<unknown>
     updateEventPermission?: (
       noteId: string,
       eventId: string,
@@ -88,7 +109,7 @@ interface Dependencies {
   findAccessibleEvent: (userId: string, eventId: string) => PromiseLike<CalendarEventResponse | null>
   eventExists: (eventId: string) => PromiseLike<unknown | null>
   canModifyEvent: (userId: string, eventId: string) => PromiseLike<boolean>
-  createNote: (userId: string) => PromiseLike<{ id: string }>
+  createNote: (userId: string, input: unknown) => PromiseLike<{ id: string }>
   deleteCreatedNote: (userId: string, noteId: string) => PromiseLike<unknown>
 }
 
@@ -190,27 +211,29 @@ export const createNoteEventLinksService = ({
         noteLinks.map(async (link) => ({
           event: await findAccessibleEvent(userId, String(link.eventId)),
           eventPermission: normalizeEventPermission(link.eventPermission),
+          occurrences: link.occurrences,
         })),
       )
 
       return resolvedEvents
-        .filter((item): item is { event: CalendarEventResponse; eventPermission: NoteEventSharePermission } =>
+        .filter((item): item is { event: CalendarEventResponse; eventPermission: NoteEventSharePermission; occurrences: unknown } =>
           Boolean(item.event),
         )
-        .sort((left, right) => new Date(left.event.startDate).getTime() - new Date(right.event.startDate).getTime())
         .map((item) => ({
           ...toLinkedEventSummary(item.event),
+          ...describeLinkedOccurrence(item.event, item.occurrences),
           eventPermission: item.eventPermission,
           canManageEventPermission: resolved.access.canManageAccess,
         }))
+        .sort((left, right) => new Date(left.startDate).getTime() - new Date(right.startDate).getTime())
     },
 
-    async getForEvent(userId: string, eventId: string) {
-      await requireEvent(userId, eventId)
-      const eventLinks = await links.findByEvent(eventId)
-      if (eventLinks.length === 0) {
-        return []
-      }
+    async getForEvent(userId: string, eventId: string, rawOccurrence?: unknown) {
+      const event = await requireEvent(userId, eventId)
+      const canScope = isRecurring(event)
+      const day = canScope ? readOccurrenceDay(event, rawOccurrence) : null
+      const eventLinks = (await links.findByEvent(eventId))
+        .filter((link) => !day || coversDay(readRanges(link.occurrences), day))
 
       const notes = await Promise.all(
         eventLinks.map(async (link) => {
@@ -224,27 +247,37 @@ export const createNoteEventLinksService = ({
             canEdit: resolved.access.canEdit,
             eventPermission: normalizeEventPermission(link.eventPermission),
             canManageEventPermission: resolved.access.canEdit && resolved.access.canManageAccess,
+            ...(canScope ? { occurrences: readRanges(link.occurrences) } : {}),
           }
         }),
       )
-      return notes.filter((note): note is {
+      const visibleNotes = notes.filter((note): note is {
         id: string
         title: string
         canEdit: boolean
         eventPermission: NoteEventSharePermission
         canManageEventPermission: boolean
+        occurrences?: NoteLinkDayRange[]
       } => note !== null)
+      return { notes: visibleNotes, canScope }
     },
 
-    async createLinkedNote(userId: string, eventId: string, rawEventPermission?: unknown) {
+    async createLinkedNote(
+      userId: string,
+      eventId: string,
+      rawEventPermission?: unknown,
+      input?: unknown,
+      target: LinkTarget = {},
+    ) {
       const eventPermission = parseEventPermission(rawEventPermission, 'view')
-      await requireEvent(userId, eventId)
+      const event = await requireEvent(userId, eventId)
+      const range = readLinkRange(event, target.scope, target.occurrence)
       if (!await canModifyEvent(userId, eventId)) {
         throw new AppError(403, 'EVENT_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa sự kiện này')
       }
-      const note = await createNote(userId)
+      const note = await createNote(userId, input)
       try {
-        await links.create(note.id, eventId, userId, eventPermission)
+        await links.create(note.id, eventId, userId, eventPermission, range ? [range] : [])
       } catch (error) {
         await deleteCreatedNote(userId, note.id)
         throw error
@@ -252,7 +285,13 @@ export const createNoteEventLinksService = ({
       return { ...note, eventPermission }
     },
 
-    async link(userId: string, noteId: string, eventId: string, rawEventPermission?: unknown) {
+    async link(
+      userId: string,
+      noteId: string,
+      eventId: string,
+      rawEventPermission?: unknown,
+      target: LinkTarget = {},
+    ) {
       const eventPermission = parseEventPermission(rawEventPermission, 'none')
       await requireNote(userId, noteId, true, eventPermission !== 'none')
       if (!eventId) {
@@ -261,11 +300,19 @@ export const createNoteEventLinksService = ({
         })
       }
       const event = await requireEvent(userId, eventId)
-      if (await links.findOne(noteId, eventId)) {
-        throw new AppError(409, 'NOTE_EVENT_ALREADY_LINKED', 'Ghi chú đã được liên kết với sự kiện này.')
+      const range = readLinkRange(event, target.scope, target.occurrence)
+      const existing = await links.findOne(noteId, eventId)
+      if (existing) {
+        const current = readRanges(existing.occurrences)
+        const next = addRange(current, range, firstDayOf(event))
+        if (!isRecurring(event) || JSON.stringify(next) === JSON.stringify(current)) {
+          throw new AppError(409, 'NOTE_EVENT_ALREADY_LINKED', 'Ghi chú đã được liên kết với sự kiện này.')
+        }
+        await links.setOccurrences(noteId, eventId, next)
+        return { ...toLinkedEventSummary(event), eventPermission: normalizeEventPermission(existing.eventPermission) }
       }
       try {
-        await links.create(noteId, eventId, userId, eventPermission)
+        await links.create(noteId, eventId, userId, eventPermission, range ? [range] : [])
       } catch (error) {
         if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
           throw new AppError(409, 'NOTE_EVENT_ALREADY_LINKED', 'Ghi chú đã được liên kết với sự kiện này.')
@@ -293,7 +340,7 @@ export const createNoteEventLinksService = ({
       return { noteId, eventId, eventPermission }
     },
 
-    async unlink(userId: string, noteId: string, eventId: string) {
+    async unlink(userId: string, noteId: string, eventId: string, target: LinkTarget = {}) {
       requireId(noteId)
       requireId(eventId)
       const resolved = await getNoteAccess(userId, noteId)
@@ -305,6 +352,18 @@ export const createNoteEventLinksService = ({
           throw new AppError(404, 'NOTE_NOT_FOUND', 'Ghi chú hoặc sự kiện không còn tồn tại.')
         }
         throw new AppError(403, 'NOTE_EDIT_FORBIDDEN', 'Bạn không có quyền chỉnh sửa ghi chú này')
+      }
+      if (target.scope !== undefined && target.scope !== 'all') {
+        const event = await requireEvent(userId, eventId)
+        const range = readLinkRange(event, target.scope, target.occurrence)
+        const existing = await links.findOne(noteId, eventId)
+        if (range && existing) {
+          const next = subtractRange(readRanges(existing.occurrences), range, firstDayOf(event))
+          if (next) {
+            await links.setOccurrences(noteId, eventId, next)
+            return
+          }
+        }
       }
       const result = await links.delete(noteId, eventId)
       if (!result.deletedCount) {
@@ -337,6 +396,6 @@ export const noteEventLinksService = createNoteEventLinksService({
   findAccessibleEvent: (userId, eventId) => calendarService.findAccessibleEventById(userId, eventId),
   eventExists: (eventId) => calendarService.eventExists(eventId),
   canModifyEvent: (userId, eventId) => calendarService.canModifyEventById(userId, eventId),
-  createNote: (userId) => notesService.createNote(userId),
+  createNote: (userId, input) => notesService.createNote(userId, input),
   deleteCreatedNote: (userId, noteId) => notesRepository.deleteOwnedActiveNote(userId, noteId),
 })

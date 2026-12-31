@@ -27,6 +27,13 @@ export const chatPreferencesRepository = {
       { upsert: true, setDefaultsOnInsert: true },
     ),
 
+  markComposerGuideSeen: (userId: string) =>
+    ChatPreferenceModel.updateOne(
+      { userId },
+      { $set: { composerGuideSeenAt: new Date() }, $setOnInsert: { userId } },
+      { upsert: true, setDefaultsOnInsert: true },
+    ),
+
   upsertByUserId: (userId: string, update: ChatPreferencesUpdate) =>
     ChatPreferenceModel.findOneAndUpdate(
       { userId },

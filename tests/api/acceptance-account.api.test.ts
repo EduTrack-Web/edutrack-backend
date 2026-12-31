@@ -136,6 +136,49 @@ describe('Tiêu chí chấp nhận – xác thực và tài khoản', { skip: sk
     assert.equal((await secrets(owner.id))?.googleId, 'sub-link')
   })
 
+  test('[US-10.AC1] sửa mã người dùng trong state hoặc đổi phiên giữa chừng: không gắn Google vào tài khoản người khác', async () => {
+    const victim = await seedUser()
+    const attacker = await seedUser()
+    const start = async (client: InstanceType<typeof ApiClient>, action: 'login' | 'link') => {
+      googleProfile = { sub: 'sub-attacker', email: attacker.email, name: 'Kẻ xấu', email_verified: true }
+      const response = await client.get(`/auth/google/authorizations${action === 'link' ? '?action=link' : ''}`)
+      return new URL(response.headers.get('location')!).searchParams.get('state')!
+    }
+    const finish = async (client: InstanceType<typeof ApiClient>, state: string) => {
+      const done = await client.get(`/auth/google/callback?code=abc&state=${encodeURIComponent(state)}`)
+      return new URL(done.headers.get('location')!)
+    }
+    const forge = (state: string) => {
+      const payload = JSON.parse(Buffer.from(state, 'base64url').toString('utf8')) as Record<string, unknown>
+      return Buffer.from(JSON.stringify({ ...payload, action: `link:${victim.id}` })).toString('base64url')
+    }
+
+    const signedIn = clientFor(server.baseUrl, attacker)
+    const visitor = anonymous()
+    const cases = [
+      [signedIn, forge(await start(signedIn, 'link'))],
+      [visitor, forge(await start(visitor, 'login'))],
+    ] as const
+    for (const [client, state] of cases) {
+      const target = await finish(client, state)
+      assert.equal(target.pathname, '/account')
+      assert.equal(target.searchParams.get('oauthError'), 'GOOGLE_AUTH_SESSION_EXPIRED')
+      assert.equal((await secrets(victim.id))?.googleId, undefined)
+    }
+
+    const switched = clientFor(server.baseUrl, victim)
+    const state = await start(switched, 'link')
+    switched.cookies.set('edutrack_access', clientFor(server.baseUrl, attacker).cookies.get('edutrack_access')!)
+    assert.equal((await finish(switched, state)).searchParams.get('oauthError'), 'GOOGLE_AUTH_SESSION_EXPIRED')
+
+    const signedOut = clientFor(server.baseUrl, victim)
+    const pending = await start(signedOut, 'link')
+    signedOut.cookies.delete('edutrack_access')
+    assert.equal((await finish(signedOut, pending)).searchParams.get('oauthError'), 'GOOGLE_AUTH_SESSION_EXPIRED')
+    assert.equal((await secrets(victim.id))?.googleId, undefined)
+    assert.equal((await secrets(attacker.id))?.googleId, undefined)
+  })
+
   test('[US-10.AC3] Google hết hạn hoặc gián đoạn khi liên kết: báo lỗi, liên kết không đổi', async () => {
     const user = await seedUser()
     for (const [failure, code] of [['invalid_grant', 'GOOGLE_AUTH_SESSION_EXPIRED'], ['network', 'GOOGLE_PROVIDER_UNAVAILABLE']] as const) {
