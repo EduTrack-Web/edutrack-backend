@@ -185,6 +185,8 @@ export const createChatSocketServer = (httpServer: HttpServer): ChatSocketServer
   const io: ChatSocketServer = new Server(httpServer, {
     path: CHAT_SOCKET_PATH,
     cors: { origin: env.clientOrigins, credentials: true },
+    // CORS không áp dụng cho WebSocket nên phải tự chặn trang web lạ dùng cookie của người dùng.
+    allowRequest: ({ headers }, callback) => callback(null, !headers.origin || env.clientOrigins.includes(headers.origin)),
   })
   activeChatIo = io
   onNotificationCreated((userId) => { io.to(userRoom(userId)).emit('notification:created') })

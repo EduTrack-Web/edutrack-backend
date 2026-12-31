@@ -194,6 +194,8 @@ test('2FA send/enable/disable and Google unlink & account deletion enforce secur
     attempts: 0,
     save: async () => undefined,
   } as unknown as AuthOtpDoc))
+  t.mock.method(authRepository, 'reserveOtpAttempt', async () => ({}) as unknown as AuthOtpDoc)
+  t.mock.method(authRepository, 'consumeOtp', async () => ({}) as unknown as AuthOtpDoc)
   await accountService.enable2fa(userId, 'otp-id', '112233')
   assert.equal(twoFaUser.twoFactorEnabled, true)
 

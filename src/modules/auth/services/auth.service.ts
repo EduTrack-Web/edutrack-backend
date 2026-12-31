@@ -15,6 +15,7 @@ const OTP_RESEND_DELAY_MS = 10 * 1000
 const OTP_WINDOW_MS = 60 * 60 * 1000
 const MAX_OTP_PER_WINDOW = 15
 const MAX_LOGIN_ATTEMPTS = 5
+const MAX_OTP_ATTEMPTS = 5
 const LOGIN_LOCK_MS = 15 * 60 * 1000
 
 const toSafeUser = (user: {
@@ -83,15 +84,10 @@ export const verifyOtp = async (otpId: string, code: string, purpose: OtpPurpose
   const otp = await authRepository.findOtpById(otpId)
   if (!otp || otp.purpose !== purpose || otp.usedAt) throw new AppError(400, 'OTP_INVALID', 'Mã OTP không hợp lệ.')
   if (otp.expiresAt.getTime() < Date.now()) throw new AppError(400, 'OTP_EXPIRED', 'Mã OTP đã hết hạn.')
-  if (otp.attempts >= 5) throw new AppError(429, 'OTP_ATTEMPTS_EXCEEDED', 'Mã OTP đã bị vô hiệu hóa.')
-  const matches = await bcrypt.compare(code, otp.codeHash)
-  if (!matches) {
-    otp.attempts += 1
-    await otp.save()
-    throw new AppError(400, 'OTP_INCORRECT', 'Mã OTP không đúng.')
-  }
-  otp.usedAt = new Date()
-  await otp.save()
+  // Giữ lượt thử trước khi so mã để các yêu cầu song song không vượt quá giới hạn.
+  if (!(await authRepository.reserveOtpAttempt(otpId, MAX_OTP_ATTEMPTS))) throw new AppError(429, 'OTP_ATTEMPTS_EXCEEDED', 'Mã OTP đã bị vô hiệu hóa.')
+  if (!(await bcrypt.compare(code, otp.codeHash))) throw new AppError(400, 'OTP_INCORRECT', 'Mã OTP không đúng.')
+  if (!(await authRepository.consumeOtp(otpId))) throw new AppError(400, 'OTP_INVALID', 'Mã OTP không hợp lệ.')
   return otp
 }
 
@@ -145,12 +141,8 @@ export const authService = {
     if (user.lockUntil && user.lockUntil.getTime() > Date.now()) throw new AppError(429, 'LOGIN_TEMPORARILY_LOCKED', 'Tài khoản tạm khóa đăng nhập. Vui lòng thử lại sau.')
 
     if (!(await bcrypt.compare(password, user.passwordHash))) {
-      user.failedLoginAttempts += 1
-      if (user.failedLoginAttempts >= MAX_LOGIN_ATTEMPTS) {
-        user.lockUntil = new Date(Date.now() + LOGIN_LOCK_MS)
-        user.failedLoginAttempts = 0
-      }
-      await user.save()
+      const failed = await authRepository.recordFailedLogin(String(user._id))
+      if (failed && failed.failedLoginAttempts >= MAX_LOGIN_ATTEMPTS) await authRepository.lockLogin(String(user._id), new Date(Date.now() + LOGIN_LOCK_MS))
       throw new AppError(401, 'INVALID_CREDENTIALS', 'Thông tin đăng nhập không chính xác.')
     }
 

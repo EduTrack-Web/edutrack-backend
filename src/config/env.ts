@@ -22,6 +22,8 @@ const parseOrigins = (value: string | undefined): string[] => {
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: parsePort(process.env.PORT),
+  // Số yêu cầu tối đa mỗi phút từ một IP; 0 là tắt.
+  apiRateLimitPerMinute: Number(process.env.API_RATE_LIMIT_PER_MINUTE ?? (process.env.NODE_ENV === 'production' ? 1200 : 0)),
   mongoUri: process.env.MONGODB_URI,
   clientOrigins: parseOrigins(process.env.CLIENT_ORIGINS),
   frontendUrl: process.env.FRONTEND_URL ?? DEFAULT_CLIENT_ORIGIN,

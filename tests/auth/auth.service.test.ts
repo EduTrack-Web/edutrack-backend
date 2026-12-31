@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import bcrypt from 'bcrypt'
 import { Types } from 'mongoose'
 
@@ -60,8 +60,9 @@ const makeFakeUser = (overrides: Record<string, unknown> = {}): UserDoc =>
     ...overrides,
   }) as unknown as UserDoc
 
+let currentOtp: OtpDoc
 const makeOtpRecord = (userId: string, purpose: string, codeHash: string, overrides: Record<string, unknown> = {}): OtpDoc =>
-  ({
+  (currentOtp = {
     _id: new Types.ObjectId(),
     userId: new Types.ObjectId(userId),
     purpose,
@@ -72,7 +73,19 @@ const makeOtpRecord = (userId: string, purpose: string, codeHash: string, overri
     createdAt: new Date(),
     save: async () => undefined,
     ...overrides,
-  }) as unknown as OtpDoc
+  } as unknown as OtpDoc)
+
+const mockOtpWrites = (t: TestContext) => {
+  t.mock.method(authRepository, 'reserveOtpAttempt', async (_id: string, max: number) => {
+    if (currentOtp.attempts >= max) return null as never
+    currentOtp.attempts += 1
+    return currentOtp as never
+  })
+  t.mock.method(authRepository, 'consumeOtp', async () => {
+    currentOtp.usedAt = new Date()
+    return currentOtp as never
+  })
+}
 
 test('register creates pending user, hashes password, and sends verification OTP; rejects duplicates and bad inputs', async (t) => {
   await assert.rejects(
@@ -130,6 +143,7 @@ test('register creates pending user, hashes password, and sends verification OTP
 })
 
 test('verifyRegistration activates pending user on valid OTP and rejects invalid, expired, or locked OTPs', async (t) => {
+  mockOtpWrites(t)
   const userId = new Types.ObjectId().toString()
   const validHash = await bcrypt.hash('123456', 10)
 
@@ -189,6 +203,15 @@ test('login handles lockouts, 5-attempt threshold, pending verification, 2FA cha
 
   const almostLockedUser = makeFakeUser({ _id: userId, passwordHash, failedLoginAttempts: 4 })
   t.mock.method(authRepository, 'findUserByIdentifier', async () => almostLockedUser)
+  t.mock.method(authRepository, 'recordFailedLogin', async () => {
+    almostLockedUser.failedLoginAttempts += 1
+    return almostLockedUser as never
+  })
+  t.mock.method(authRepository, 'lockLogin', async (_id: string, until: Date) => {
+    almostLockedUser.failedLoginAttempts = 0
+    almostLockedUser.lockUntil = until
+    return null as never
+  })
   await assert.rejects(
     authService.login('an@example.com', 'WrongPass@1', {}),
     (err: unknown) => err instanceof AppError && err.code === 'INVALID_CREDENTIALS',
@@ -221,6 +244,7 @@ test('login handles lockouts, 5-attempt threshold, pending verification, 2FA cha
 })
 
 test('verifyTwoFactor, forgotPassword, resendOtp, and resetPassword enforce security rules', async (t) => {
+  mockOtpWrites(t)
   const userId = new Types.ObjectId().toString()
   const codeHash = await bcrypt.hash('654321', 10)
   const oldPasswordHash = await bcrypt.hash('OldPass@1', 10)
