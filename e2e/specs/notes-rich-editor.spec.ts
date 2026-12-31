@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { apiAs, befriend, expect, findOne, saveNoteByLeaving, seedUser, signIn, test, type Seeded } from '../fixtures.js'
+import { apiAs, befriend, expect, findOne, saveNoteByLeaving, selectToLineStart, seedUser, signIn, test, type Seeded } from '../fixtures.js'
 
 type Json = { type: string; attrs?: Record<string, unknown>; marks?: Array<{ type: string; attrs?: Record<string, unknown> }>; text?: string; content?: Json[] }
 
@@ -48,7 +48,7 @@ test.describe('Ghi chú: trình soạn nâng cao', () => {
     await expect(editor(page)).toBeFocused()
     await page.keyboard.press('Enter')
     await page.keyboard.type('quan trọng')
-    await page.keyboard.press('Shift+Home')
+    await selectToLineStart(page)
     await tool(page, 'Tô nền chữ').click()
     await page.getByRole('button', { name: 'Màu nền 1' }).click()
     await tool(page, 'Căn lề và thụt lề').click()
@@ -57,8 +57,12 @@ test.describe('Ghi chú: trình soạn nâng cao', () => {
     await page.getByRole('button', { name: 'Tăng thụt lề' }).click()
     await page.keyboard.press('Escape')
     await expect(editor(page)).toBeFocused()
-    await page.waitForTimeout(100)
-    await page.keyboard.press('End')
+    await expect(async () => {
+      await page.keyboard.press('End')
+      expect(await page.evaluate(() => new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done(window.getSelection()?.isCollapsed)))
+      }))).toBe(true)
+    }).toPass()
     await page.keyboard.press('Enter')
     await tool(page, 'Liên kết').click()
     const address = page.getByRole('textbox', { name: 'Địa chỉ liên kết' })

@@ -109,7 +109,7 @@ test('lưu lỗi: có nút Thử lại; từ sự kiện chỉ có một nút, l
   await page.unroute(/\/api\/v1\/notes\/[a-f0-9]{24}$/, blockSave)
   await retry.click()
   await expect(retry).toHaveCount(0)
-  expect((await notesOf(seeded))[0]?.title).toBe('Bị lỗi')
+  await expect.poll(async () => (await notesOf(seeded))[0]?.title).toBe('Bị lỗi')
 
   await page.goto(`/notes/${noteId}?returnEventId=${eventId}`)
   const back = page.getByRole('button', { name: 'Lưu và về sự kiện', exact: true })

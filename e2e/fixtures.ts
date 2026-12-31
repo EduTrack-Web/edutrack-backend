@@ -62,6 +62,12 @@ export const apiAs = async (seeded: Seeded) => {
   return { get: (p: string) => call('GET', p), post: (p: string, b?: unknown) => call('POST', p, b), put: (p: string, b?: unknown) => call('PUT', p, b), patch: (p: string, b?: unknown) => call('PATCH', p, b), delete: (p: string, b?: unknown) => call('DELETE', p, b) }
 }
 
+export const selectToLineStart = async (page: Page): Promise<void> => {
+  await page.keyboard.press('Shift+Home')
+  // Nút này chỉ hiện khi trình soạn thảo đã ghi nhận vùng chọn.
+  await expect(page.getByRole('button', { name: 'Nhận xét đoạn này' })).toBeVisible()
+}
+
 export const saveNoteByLeaving = async (page: Page): Promise<void> => {
   const noteUrl = page.url()
   await page.getByRole('button', { name: 'Trở lại danh sách ghi chú' }).click()

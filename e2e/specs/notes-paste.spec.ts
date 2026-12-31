@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { apiAs, expect, findOne, saveNoteByLeaving, test, type Seeded } from '../fixtures.js'
+import { apiAs, expect, findOne, saveNoteByLeaving, selectToLineStart, test, type Seeded } from '../fixtures.js'
 
 type Json = { type: string; attrs?: Record<string, unknown>; marks?: unknown[]; text?: string; content?: Json[] }
 
@@ -175,7 +175,7 @@ test.describe('Ghi chú: dán công thức và bảng có màu', () => {
     await expect(dialog.getByRole('group', { name: 'Xem trước công thức' }).locator('.katex-display')).toBeVisible()
     await dialog.getByRole('button', { name: 'Chèn', exact: true }).click()
     await page.keyboard.type('\\(y_1\\)')
-    await page.keyboard.press('Shift+Home')
+    await selectToLineStart(page)
     await openDialog()
     await expect(dialog.getByRole('textbox')).toHaveValue('y_1')
     await dialog.getByRole('button', { name: 'Chèn', exact: true }).click()

@@ -71,6 +71,7 @@ test.describe('Biểu mẫu dài trên điện thoại', () => {
     const dialog = page.getByRole('dialog').first()
     const description = dialog.getByPlaceholder(/Thêm nội dung mô tả/)
     const save = dialog.getByRole('button', { name: 'Lưu', exact: true })
+    await expect(dialog.getByPlaceholder('Thêm tiêu đề sự kiện...')).toBeFocused()
     for (const placeholder of ['Thêm tiêu đề sự kiện...', 'Thêm tiêu đề nhiệm vụ...']) {
       const title = dialog.getByPlaceholder(placeholder)
       await description.scrollIntoViewIfNeeded()
